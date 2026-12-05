@@ -51,6 +51,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Surface
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -156,6 +158,8 @@ import com.beatwave.music.extensions.toMediaItem
 import com.beatwave.music.models.toMediaMetadata
 import com.beatwave.music.playback.ExoDownloadService
 import com.beatwave.music.playback.queues.ListQueue
+import com.beatwave.music.utils.playlist.LocalPlaylistIoManager
+import com.beatwave.music.utils.playlist.PlaylistFileCodec
 import com.beatwave.music.ui.component.ActionPromptDialog
 import com.beatwave.music.ui.component.AlbumStyleHeroImage
 import com.beatwave.music.ui.component.ChromeScrim
@@ -1104,6 +1108,41 @@ fun LocalPlaylistScreen(
                     )
                 } else {
                     Spacer(Modifier.weight(1f))
+                }
+
+                val exportM3uLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.CreateDocument(PlaylistFileCodec.Format.M3U8.mimeType),
+                ) { destUri ->
+                    if (destUri != null) {
+                        coroutineScope.launch {
+                            val result = LocalPlaylistIoManager.exportToUri(
+                                context = context,
+                                destinationUri = destUri,
+                                songs = songs,
+                                format = PlaylistFileCodec.Format.M3U8,
+                            )
+                            result.onSuccess { count ->
+                                snackbarHostState.showSnackbar("Exported $count tracks to M3U8")
+                            }.onFailure { err ->
+                                snackbarHostState.showSnackbar(err.message ?: "Export failed")
+                            }
+                        }
+                    }
+                }
+
+                GlassCircleButton(
+                    onClick = {
+                        val safeName = (playlist?.playlist?.name ?: "playlist")
+                            .replace(Regex("[^a-zA-Z0-9._ -]"), "_")
+                            .trim()
+                            .ifBlank { "playlist" }
+                        exportM3uLauncher.launch("$safeName.m3u8")
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.FileDownload,
+                        contentDescription = "Export M3U8 playlist",
+                    )
                 }
 
                 GlassCircleButton(onClick = { isSearching = true }) {

@@ -47,6 +47,7 @@ import com.beatwave.music.ui.screens.equalizer.EqScreen
 import com.beatwave.music.ui.screens.equalizer.axion.AxionEqScreen
 import com.beatwave.music.ui.screens.library.LibraryScreen
 import com.beatwave.music.ui.screens.library.LocalFolderScreen
+import com.beatwave.music.ui.screens.library.LocalGenresScreen
 import com.beatwave.music.ui.screens.library.LocalMusicScreen
 import com.beatwave.music.ui.screens.library.LocalSongsScreen
 import com.beatwave.music.ui.screens.playlist.AutoPlaylistScreen
@@ -314,6 +315,12 @@ fun NavGraphBuilder.navigationBuilder(
         route = "local_music",
     ) {
         LocalMusicScreen(navController, scrollBehavior)
+    }
+
+    sharedComposable(
+        route = "local_genres",
+    ) {
+        LocalGenresScreen(navController)
     }
 
     sharedComposable(
