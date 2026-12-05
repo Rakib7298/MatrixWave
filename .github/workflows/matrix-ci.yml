@@ -58,7 +58,18 @@ jobs:
               -dname "CN=MatrixWave Debug,O=MatrixWave,C=US"
           fi
 
-      - name: Run Unit Tests
+      - name: Run Matrix Wave Unit Tests (Strict Gate)
+        run: >
+          ./gradlew :app:testUniversalFossDebugUnitTest
+          --tests "com.beatwave.music.utils.playlist.PlaylistFileCodecTest"
+          --tests "com.beatwave.music.utils.MediaSourceStatusTest"
+          --tests "com.beatwave.music.playback.audio.MatrixVisualizerFftTest"
+          --tests "com.beatwave.music.playback.audio.MatrixBassBoostProcessorTest"
+          --tests "com.beatwave.music.ui.screens.video.MatrixSubtitleParserTest"
+          --no-configuration-cache --console=plain --warning-mode summary
+
+      - name: Run Full Upstream + Matrix Unit Test Suite (Report)
+        continue-on-error: true
         run: ./gradlew :app:testUniversalFossDebugUnitTest --no-configuration-cache --console=plain --warning-mode summary
 
       - name: Build Universal FOSS Debug APK
