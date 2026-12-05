@@ -116,6 +116,7 @@ app/keystore/
 *.md
 !README.md
 !SECURITY.md
+!docs/*.md
 !.github/CONTRIBUTING.md
 !.github/pull_request_template.md
 app/src/main/kotlin/com/designRefrence/
