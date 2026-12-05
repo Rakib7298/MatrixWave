@@ -93,7 +93,11 @@ import com.beatwave.music.ui.screens.settings.integrations.DiscordSettings
 import com.beatwave.music.ui.screens.settings.integrations.IntegrationScreen
 import com.beatwave.music.ui.screens.settings.integrations.LastFMSettings
 import com.beatwave.music.ui.screens.settings.integrations.ListenTogetherSettings
+import com.beatwave.music.ui.screens.video.AddIptvPlaylistScreen
+import com.beatwave.music.ui.screens.video.IptvPlaylistManagerScreen
 import com.beatwave.music.ui.screens.video.MatrixVideoPlayerScreen
+import com.beatwave.music.ui.screens.video.VideoHomeScreen
+import com.beatwave.music.ui.screens.video.VideoSettingsScreen
 import com.beatwave.music.ui.screens.wrapped.WrappedScreen
 import com.beatwave.music.ui.utils.LocalNavAnimatedVisibilityScope
 import com.beatwave.music.ui.utils.hasMorphSource
@@ -128,6 +132,26 @@ fun NavGraphBuilder.navigationBuilder(
     // had the mode on must still resolve after it is turned off.
     sharedComposable(Screens.Songs.route) {
         LocalSongsScreen(navController)
+    }
+
+    sharedComposable(Screens.Video.route) {
+        VideoHomeScreen(navController)
+    }
+
+    sharedComposable("video/playlists") {
+        IptvPlaylistManagerScreen(navController)
+    }
+
+    sharedComposable("video/add_playlist") {
+        AddIptvPlaylistScreen(navController)
+    }
+
+    sharedComposable("video/settings") {
+        VideoSettingsScreen(navController)
+    }
+
+    sharedComposable("video_player") {
+        MatrixVideoPlayerScreen(navController)
     }
 
     sharedComposable(Screens.Library.route) {

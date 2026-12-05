@@ -63,6 +63,12 @@ sealed class Screens(
         icon = R.drawable.music_note,
     )
 
+    object Video : Screens(
+        titleId = R.string.video,
+        route = "video",
+        icon = R.drawable.ic_nav_video,
+    )
+
     object Library : Screens(
         titleId = R.string.filter_library,
         route = "library",
@@ -80,19 +86,18 @@ sealed class Screens(
         // tab: as a pager page it sat between Search and Library, so every tab switch
         // that crossed it flashed the screen on the way past.
         val MainScreens: List<Screens>
-            get() = listOf(Home, Search, Library)
+            get() = listOf(Home, Video, Search, Library)
 
         /**
          * The bar's contents for the current mode. Local-only mode promotes [Songs] to a
          * tab, sitting after Home; Search is filtered out of the row by the floating bar
-         * and drawn as the standalone circle on the right either way, so inserting here
-         * puts Songs second in the visible row.
+         * and drawn as the standalone circle on the right either way.
          */
         fun mainScreens(localOnly: Boolean): List<Screens> =
-            if (localOnly) listOf(Home, Songs, Search, Library) else MainScreens
+            if (localOnly) listOf(Home, Songs, Video, Search, Library) else MainScreens
 
         /** Every route that counts as a tab root, in either mode. */
         val MainRoutes: Set<String>
-            get() = setOf(Home.route, Search.route, Library.route, Songs.route)
+            get() = setOf(Home.route, Search.route, Video.route, Library.route, Songs.route)
     }
 }

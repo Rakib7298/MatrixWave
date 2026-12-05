@@ -17,6 +17,8 @@ import com.beatwave.music.db.InternalDatabase
 import com.beatwave.music.db.MusicDatabase
 import com.beatwave.music.listentogether.ListenTogetherClient
 import com.beatwave.music.listentogether.ListenTogetherManager
+import com.beatwave.music.video.data.VideoIptvDao
+import com.beatwave.music.video.data.VideoIptvDatabase
 import com.beatwave.music.utils.dataStore
 import com.beatwave.music.utils.get
 import dagger.Module
@@ -115,4 +117,16 @@ object AppModule {
         @ApplicationContext context: Context,
         client: ListenTogetherClient,
     ): ListenTogetherManager = ListenTogetherManager(client, context)
+
+    @Singleton
+    @Provides
+    fun provideVideoIptvDatabase(
+        @ApplicationContext context: Context,
+    ): VideoIptvDatabase = VideoIptvDatabase.create(context)
+
+    @Singleton
+    @Provides
+    fun provideVideoIptvDao(
+        database: VideoIptvDatabase,
+    ): VideoIptvDao = database.videoIptvDao()
 }

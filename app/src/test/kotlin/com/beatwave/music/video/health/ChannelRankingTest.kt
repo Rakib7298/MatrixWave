@@ -1,0 +1,70 @@
+package com.beatwave.music.video.health
+
+import com.beatwave.music.video.data.ChannelHealthStates
+import com.beatwave.music.video.data.IptvChannelEntity
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class ChannelRankingTest {
+
+    private fun ch(
+        id: String,
+        name: String,
+        status: String = ChannelHealthStates.UNTESTED,
+        connectMs: Long? = null,
+        startupMs: Long? = null,
+        favorite: Boolean = false,
+        lastPlayedAt: Long? = null,
+        customOrder: Int = 0,
+    ) = IptvChannelEntity(
+        id = id,
+        playlistId = "pl1",
+        name = name,
+        streamUrl = "https://example.com/$id.m3u8",
+        healthStatus = status,
+        connectTimeMs = connectMs,
+        startupTimeMs = startupMs,
+        isFavorite = favorite,
+        lastPlayedAt = lastPlayedAt,
+        customOrder = customOrder,
+    )
+
+    @Test
+    fun bestConnectionRanksVerifiedFastestOnlineAboveUntestedAndOffline() {
+        val list = listOf(
+            ch("offline", "Offline TV", status = ChannelHealthStates.UNREACHABLE),
+            ch("untested", "Untested TV", status = ChannelHealthStates.UNTESTED),
+            ch("slow", "Slow Online", status = ChannelHealthStates.ONLINE, connectMs = 420),
+            ch("fast", "Fast Online", status = ChannelHealthStates.ONLINE, connectMs = 85),
+            ch("timeout", "Timeout TV", status = ChannelHealthStates.TIMEOUT),
+        )
+
+        val sorted = ChannelRanking.sort(list, ChannelSortMode.BEST_CONNECTION)
+        assertEquals(listOf("fast", "slow", "untested", "timeout", "offline"), sorted.map { it.id })
+    }
+
+    @Test
+    fun bestConnectionPrefersMeasuredStartupTimeWhenAvailable() {
+        val list = listOf(
+            ch("a", "Channel A", status = ChannelHealthStates.ONLINE, connectMs = 50, startupMs = 900),
+            ch("b", "Channel B", status = ChannelHealthStates.ONLINE, connectMs = 120, startupMs = 300),
+        )
+
+        val sorted = ChannelRanking.sort(list, ChannelSortMode.BEST_CONNECTION)
+        assertEquals(listOf("b", "a"), sorted.map { it.id })
+    }
+
+    @Test
+    fun recentlyActiveAndFavoritesAndCustomOrderSortAccurately() {
+        val list = listOf(
+            ch("1", "Zeta", favorite = false, lastPlayedAt = 1000L, customOrder = 2),
+            ch("2", "Alpha", favorite = true, lastPlayedAt = 5000L, customOrder = 0),
+            ch("3", "Beta", favorite = false, lastPlayedAt = null, customOrder = 1),
+        )
+
+        assertEquals(listOf("2", "1", "3"), ChannelRanking.sort(list, ChannelSortMode.RECENTLY_ACTIVE).map { it.id })
+        assertEquals(listOf("2", "3", "1"), ChannelRanking.sort(list, ChannelSortMode.FAVORITES).map { it.id })
+        assertEquals(listOf("2", "3", "1"), ChannelRanking.sort(list, ChannelSortMode.NAME).map { it.id })
+        assertEquals(listOf("2", "3", "1"), ChannelRanking.sort(list, ChannelSortMode.CUSTOM_ORDER).map { it.id })
+    }
+}

@@ -1,64 +1,100 @@
 /**
- * Matrix Wave (BeatWave Derivative) (C) 2026
+ * Matrix Wave — Unified Local Video & IPTV Cinema Player (C) 2026
  * Licensed under GPL-3.0
  */
 
 package com.beatwave.music.ui.screens.video
 
+import android.app.Activity
+import android.app.PictureInPictureParams
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
+import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
+import android.os.SystemClock
 import android.provider.OpenableColumns
+import android.util.Rational
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Audiotrack
+import androidx.compose.material.icons.rounded.Brightness6
+import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Forward10
-import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -70,14 +106,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -87,21 +131,31 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.navigation.NavController
+import coil3.compose.AsyncImage
 import com.beatwave.music.LocalPlayerConnection
-import com.beatwave.music.ui.component.MatrixFloatingControlButton
-import com.beatwave.music.ui.component.MatrixGlassCard
+import com.beatwave.music.constants.VideoGesturesEnabledKey
+import com.beatwave.music.constants.VideoResumePlaybackKey
 import com.beatwave.music.ui.theme.LocalMatrixPalette
-import com.beatwave.music.utils.playlist.PlaylistFileCodec
+import com.beatwave.music.utils.rememberPreference
+import com.beatwave.music.video.PlayableVideoEntry
+import com.beatwave.music.video.data.ChannelHealthStates
+import com.beatwave.music.video.data.VideoMediaTypes
+import com.beatwave.music.video.data.VideoPlaybackHistoryEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.net.URL
+import okhttp3.OkHttpClient
 import java.util.Locale
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private enum class CaptionPreset(
@@ -115,34 +169,68 @@ private enum class CaptionPreset(
     HIGH_CONTRAST("High Contrast", Color.White, Color(0xE6000000)),
 }
 
+private enum class AspectResizeMode(val label: String, val mode: Int) {
+    FIT("Fit", AspectRatioFrameLayout.RESIZE_MODE_FIT),
+    ZOOM("Zoom", AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
+    FILL("Fill", AspectRatioFrameLayout.RESIZE_MODE_FILL),
+}
+
 private data class VideoTrackOption(
     val label: String,
     val group: Tracks.Group,
     val trackIndex: Int,
 )
 
+private val FrostedCapsuleColor = Color(0xA6161922)
+private val FrostedCapsuleBorder = Color.White.copy(alpha = 0.16f)
+
 /**
- * Isolated Matrix Video & Subtitles module built on an independent Media3 [ExoPlayer] instance.
+ * Full-screen Cinematic Liquid Glass Video & IPTV Player.
  *
- * - Never touches [com.beatwave.music.playback.MusicService] state (only pauses music when starting video).
- * - Supports device video files, validated network streams & M3U/M3U8/PLS playlists,
- *   external SRT/VTT/ASS/SSA subtitles with ms sync delay & custom styling, and embedded audio/text track switching.
- * - Codec support depends on Android Media3 extractors and device hardware MediaCodec.
+ * Visual layout follows the supplied cinema player reference:
+ * - Edge-to-edge full-screen playback surface with floating frosted glass control capsules.
+ * - Top-left: Back + Title (+ Channel logo & LIVE badge for IPTV).
+ * - Top-right: Frosted glass capsule (Audio/Tracks · CC · More).
+ * - Center: Floating white transport controls (Previous · Play/Pause · Next).
+ * - Lower bar: Clean white timeline with elapsed & total duration (or LIVE telemetry bar for non-seekable live IPTV).
+ * - Bottom-left glass capsule: Aspect Ratio · Queue/Channels · Favorite.
+ * - Bottom-right glass capsule: Rotate/Fullscreen · PiP · Playback Speed · Retry · Screen Lock.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
-@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MatrixVideoPlayerScreen(
     navController: NavController,
+    viewModel: VideoHubViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
+    val activity = remember(context) { context.findActivity() }
     val musicConnection = LocalPlayerConnection.current
     val palette = LocalMatrixPalette.current
     val scope = rememberCoroutineScope()
 
-    // Dedicated, self-contained ExoPlayer released when leaving this screen
+    val session by viewModel.sessionHolder.session.collectAsState()
+    val allChannels by viewModel.allChannels.collectAsState()
+    val localFavoriteUris by viewModel.localFavoriteUris.collectAsState()
+
+    val resumeEnabled by rememberPreference(VideoResumePlaybackKey, defaultValue = true)
+    val gesturesEnabled by rememberPreference(VideoGesturesEnabledKey, defaultValue = true)
+
+    // Dedicated ExoPlayer with OkHttp redirect-following HTTP datasource for reliable IPTV + local playback
     val videoPlayer = remember(context) {
+        val okClient = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+        val httpFactory = OkHttpDataSource.Factory(okClient)
+            .setUserAgent("MatrixWave/1.0.2")
+        val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
+
         ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -154,12 +242,39 @@ fun MatrixVideoPlayerScreen(
             .build()
     }
 
-    var currentTitle by remember { mutableStateOf("No video loaded") }
     var isPlaying by remember { mutableStateOf(false) }
+    var isBuffering by remember { mutableStateOf(false) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
+    var isCurrentStreamLive by remember { mutableStateOf(false) }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
+    var aspectMode by remember { mutableStateOf(AspectResizeMode.FIT) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    // Observed real stream telemetry from ExoPlayer
+    var observedResolution by remember { mutableStateOf<String?>(null) }
+    var observedVideoCodec by remember { mutableStateOf<String?>(null) }
+    var observedAudioCodec by remember { mutableStateOf<String?>(null) }
+    var observedBitrateKbps by remember { mutableStateOf<Int?>(null) }
+    var loadStartElapsedMs by remember { mutableLongStateOf(0L) }
+    var recordedSuccessForCurrentLoad by remember { mutableStateOf(false) }
+
+    // HUD, Lock & Gesture Overlays
+    var hudVisible by remember { mutableStateOf(true) }
+    var hudInteractionTick by remember { mutableIntStateOf(0) }
+    var isLocked by remember { mutableStateOf(false) }
+    var isLandscape by remember { mutableStateOf(false) }
+    var gestureBannerText by remember { mutableStateOf<String?>(null) }
+    var gestureBannerIcon by remember { mutableStateOf<String?>(null) } // BRIGHTNESS, VOLUME, SEEK
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubPreviewMs by remember { mutableLongStateOf(0L) }
+
+    // Sheets & Menus
+    var showTracksSheet by remember { mutableStateOf(false) }
+    var showSubtitleSheet by remember { mutableStateOf(false) }
+    var showQueueSheet by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+    var showInfoDialog by remember { mutableStateOf(false) }
 
     // External parsed subtitles + sync & style
     var externalCues by remember { mutableStateOf<List<MatrixSubtitleParser.Cue>>(emptyList()) }
@@ -172,41 +287,171 @@ fun MatrixVideoPlayerScreen(
     // Embedded audio/text track options
     var audioTracks by remember { mutableStateOf<List<VideoTrackOption>>(emptyList()) }
     var textTracks by remember { mutableStateOf<List<VideoTrackOption>>(emptyList()) }
-    var showTracksDialog by remember { mutableStateOf(false) }
 
-    // Network stream / M3U / PLS playlist items
-    var streamEntries by remember { mutableStateOf<List<PlaylistFileCodec.Entry>>(emptyList()) }
-    var activeStreamIndex by remember { mutableIntStateOf(-1) }
-    var showStreamDialog by remember { mutableStateOf(false) }
-    var streamUrlInput by remember { mutableStateOf("") }
+    val activeEntry: PlayableVideoEntry? = session.current
+    val activeChannelEntity = remember(activeEntry, allChannels) {
+        activeEntry?.channelId?.let { cid -> allChannels.firstOrNull { it.id == cid } }
+    }
+    val isCurrentFavorite = remember(activeEntry, activeChannelEntity, localFavoriteUris) {
+        when {
+            activeChannelEntity != null -> activeChannelEntity.isFavorite
+            activeEntry != null -> activeEntry.uri in localFavoriteUris
+            else -> false
+        }
+    }
 
-    fun playMediaUri(uri: Uri, title: String) {
+    fun persistCurrentProgress() {
+        val entry = activeEntry ?: return
+        val pos = videoPlayer.currentPosition.coerceAtLeast(0L)
+        val dur = videoPlayer.duration.coerceAtLeast(entry.durationMs)
+        scope.launch {
+            viewModel.repository.savePlaybackProgress(
+                VideoPlaybackHistoryEntity(
+                    mediaKey = entry.mediaKey,
+                    mediaType = if (entry.channelId != null) VideoMediaTypes.IPTV_CHANNEL else VideoMediaTypes.LOCAL_VIDEO,
+                    title = entry.title,
+                    uri = entry.uri,
+                    subtitle = entry.subtitle,
+                    logoOrThumbUrl = entry.logoUrl,
+                    positionMs = if (entry.isLiveIptv || isCurrentStreamLive) 0L else pos,
+                    durationMs = if (entry.isLiveIptv || isCurrentStreamLive) 0L else dur,
+                    playedAt = System.currentTimeMillis(),
+                    isLive = entry.isLiveIptv || isCurrentStreamLive,
+                    channelId = entry.channelId,
+                ),
+            )
+        }
+    }
+
+    fun loadEntryIntoPlayer(entry: PlayableVideoEntry) {
         errorMessage = null
+        isBuffering = true
+        observedResolution = null
+        observedVideoCodec = null
+        observedAudioCodec = null
+        observedBitrateKbps = null
+        recordedSuccessForCurrentLoad = false
+        loadStartElapsedMs = SystemClock.elapsedRealtime()
+
         // Pause background music cleanly so audio streams never overlap
         runCatching {
             if (musicConnection?.player?.isPlaying == true) {
                 musicConnection.player.pause()
             }
         }
-        currentTitle = title
-        videoPlayer.setMediaItem(MediaItem.fromUri(uri))
+
+        val mediaItem = MediaItem.fromUri(Uri.parse(entry.uri))
+        videoPlayer.setMediaItem(mediaItem)
         videoPlayer.prepare()
+        if (!entry.isLiveIptv && resumeEnabled && entry.resumePositionMs > 2_000L) {
+            videoPlayer.seekTo(entry.resumePositionMs)
+        }
         videoPlayer.playWhenReady = true
+        hudInteractionTick++
     }
 
+    // Load whenever the active entry in VideoSessionHolder changes
+    LaunchedEffect(activeEntry?.mediaKey, activeEntry?.uri) {
+        val entry = activeEntry
+        if (entry != null) {
+            loadEntryIntoPlayer(entry)
+        }
+    }
+
+    // Immersive full-screen system bars handling + restore on exit
+    DisposableEffect(activity, view) {
+        val window = activity?.window
+        val controller = if (window != null) WindowCompat.getInsetsController(window, view) else null
+        controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller?.hide(WindowInsetsCompat.Type.systemBars())
+
+        onDispose {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+            // Restore normal orientation cleanly so user is never stuck in landscape
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
+    // Toggle system bars along with HUD visibility
+    LaunchedEffect(hudVisible, isLocked) {
+        val window = activity?.window ?: return@LaunchedEffect
+        val controller = WindowCompat.getInsetsController(window, view)
+        if (hudVisible && !isLocked) {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    // Auto-hide HUD after 4 seconds while playing
+    LaunchedEffect(hudVisible, hudInteractionTick, isPlaying, isLocked, showQueueSheet, showTracksSheet, showSubtitleSheet) {
+        if (hudVisible && isPlaying && !isLocked && !showQueueSheet && !showTracksSheet && !showSubtitleSheet) {
+            delay(4_000L)
+            hudVisible = false
+        }
+    }
+
+    // ExoPlayer listener + real telemetry recording + clean release
     DisposableEffect(videoPlayer) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
             }
 
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                isBuffering = playbackState == Player.STATE_BUFFERING
+                if (playbackState == Player.STATE_READY) {
+                    isCurrentStreamLive = videoPlayer.isCurrentMediaItemLive || (activeEntry?.isLiveIptv == true && videoPlayer.duration <= 0L)
+                    if (!recordedSuccessForCurrentLoad) {
+                        recordedSuccessForCurrentLoad = true
+                        val startupMs = (SystemClock.elapsedRealtime() - loadStartElapsedMs).coerceAtLeast(1L)
+                        val cid = activeEntry?.channelId
+                        if (cid != null) {
+                            scope.launch {
+                                viewModel.repository.recordChannelPlaybackSuccess(
+                                    channelId = cid,
+                                    startupMs = startupMs,
+                                    resolution = observedResolution,
+                                    videoCodec = observedVideoCodec,
+                                    audioCodec = observedAudioCodec,
+                                    bitrateKbps = observedBitrateKbps,
+                                )
+                            }
+                        }
+                        persistCurrentProgress()
+                    }
+                } else if (playbackState == Player.STATE_ENDED) {
+                    persistCurrentProgress()
+                    // Auto-advance for local video queues (not live IPTV)
+                    val cur = activeEntry
+                    if (cur != null && !cur.isLiveIptv && session.currentIndex + 1 < session.queue.size) {
+                        viewModel.sessionHolder.selectIndex(session.currentIndex + 1)
+                    }
+                }
+            }
+
             override fun onTracksChanged(tracks: Tracks) {
                 val foundAudio = mutableListOf<VideoTrackOption>()
                 val foundText = mutableListOf<VideoTrackOption>()
+                var res: String? = null
+                var vCodec: String? = null
+                var aCodec: String? = null
+                var bitrate: Int? = null
+
                 for (group in tracks.groups) {
                     for (i in 0 until group.length) {
-                        if (!group.isTrackSupported(i)) continue
                         val fmt = group.getTrackFormat(i)
+                        if (group.type == C.TRACK_TYPE_VIDEO && group.isTrackSelected(i)) {
+                            if (fmt.width > 0 && fmt.height > 0) {
+                                res = "${fmt.width}x${fmt.height}"
+                            }
+                            vCodec = fmt.sampleMimeType?.substringAfter('/')?.uppercase(Locale.US)
+                            if (fmt.bitrate > 0) bitrate = fmt.bitrate / 1000
+                        }
+                        if (group.type == C.TRACK_TYPE_AUDIO && group.isTrackSelected(i)) {
+                            aCodec = fmt.sampleMimeType?.substringAfter('/')?.uppercase(Locale.US)
+                        }
+                        if (!group.isTrackSupported(i)) continue
                         val label = listOfNotNull(
                             fmt.label?.takeIf { it.isNotBlank() },
                             fmt.language?.takeIf { it.isNotBlank() }?.uppercase(Locale.US),
@@ -220,36 +465,70 @@ fun MatrixVideoPlayerScreen(
                 }
                 audioTracks = foundAudio
                 textTracks = foundText
+                if (res != null) observedResolution = res
+                if (vCodec != null) observedVideoCodec = vCodec
+                if (aCodec != null) observedAudioCodec = aCodec
+                if (bitrate != null) observedBitrateKbps = bitrate
+
+                // Update channel metadata in Room if we already succeeded
+                val cid = activeEntry?.channelId
+                if (cid != null && recordedSuccessForCurrentLoad && (res != null || vCodec != null)) {
+                    scope.launch {
+                        viewModel.repository.recordChannelPlaybackSuccess(
+                            channelId = cid,
+                            startupMs = null,
+                            resolution = observedResolution,
+                            videoCodec = observedVideoCodec,
+                            audioCodec = observedAudioCodec,
+                            bitrateKbps = observedBitrateKbps,
+                        )
+                    }
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                errorMessage = "Playback error (${error.errorCodeName}): ${error.message ?: "Unsupported format or unreachable stream"}"
+                isBuffering = false
+                errorMessage = "Playback failed (${error.errorCodeName}): ${error.localizedMessage ?: "Stream unreachable or unsupported codec"}"
+                hudVisible = true
+                val cid = activeEntry?.channelId
+                if (cid != null) {
+                    scope.launch {
+                        viewModel.repository.recordChannelPlaybackFailure(cid, ChannelHealthStates.ERROR)
+                    }
+                }
             }
         }
         videoPlayer.addListener(listener)
         onDispose {
+            persistCurrentProgress()
             videoPlayer.removeListener(listener)
             videoPlayer.release()
         }
     }
 
-    // Position ticker (updates progress bar & external subtitle overlay)
+    // Position ticker + periodic resume save
     LaunchedEffect(videoPlayer) {
+        var tick = 0
         while (true) {
-            positionMs = videoPlayer.currentPosition.coerceAtLeast(0L)
-            durationMs = videoPlayer.duration.coerceAtLeast(0L)
-            delay(120L)
+            if (!isScrubbing) {
+                positionMs = videoPlayer.currentPosition.coerceAtLeast(0L)
+            }
+            val dur = videoPlayer.duration
+            durationMs = if (dur != C.TIME_UNSET && dur > 0L) dur else (activeEntry?.durationMs ?: 0L)
+            tick++
+            if (tick % 40 == 0 && isPlaying) {
+                persistCurrentProgress()
+            }
+            delay(150L)
         }
     }
 
+    // File pickers for Quick Open Video & External Subtitles
     val pickVideoLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
-            val name = resolveFileName(context, uri) ?: "Local Video"
-            streamEntries = emptyList()
-            activeStreamIndex = -1
-            playMediaUri(uri, name)
+            viewModel.openSafVideo(context, uri) {}
         }
     }
 
@@ -270,9 +549,6 @@ fun MatrixVideoPlayerScreen(
                     externalSubtitleName = name ?: "External Subtitles"
                     externalCues = cues
                     subtitlesVisible = true
-                    errorMessage = if (cues.isEmpty()) "No subtitle cues found in file." else null
-                }.onFailure { err ->
-                    errorMessage = err.message ?: "Could not parse subtitle file"
                 }
             }
         }
@@ -282,466 +558,1087 @@ fun MatrixVideoPlayerScreen(
         if (!subtitlesVisible) null else MatrixSubtitleParser.activeTextAt(externalCues, positionMs, subtitleDelayMs)
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Matrix Video & Subtitles",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+    val isEffectivelyLive = isCurrentStreamLive || (activeEntry?.isLiveIptv == true && durationMs <= 0L)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black),
+    ) {
+        // 1. Full-screen Video Surface
+        AndroidView(
+            factory = { ctx ->
+                PlayerView(ctx).apply {
+                    player = videoPlayer
+                    useController = false
+                    keepScreenOn = true
+                    resizeMode = aspectMode.mode
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
                     )
-                },
-                navigationIcon = {
-                    IconButton(onClick = { navController.navigateUp() }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { showTracksDialog = true }) {
-                        Icon(imageVector = Icons.Rounded.Audiotrack, contentDescription = "Tracks")
-                    }
-                },
-            )
-        },
-    ) { innerPadding ->
-        Column(
+                }
+            },
+            update = { playerView ->
+                playerView.resizeMode = aspectMode.mode
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        // 2. Gesture Capture Layer (Safely inset from edges; handles tap, double-tap, brightness, volume, seek)
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            // Video Viewport + External Subtitle Overlay
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color.Black),
-            ) {
-                AndroidView(
-                    factory = { ctx ->
-                        PlayerView(ctx).apply {
-                            player = videoPlayer
-                            useController = false
-                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                            layoutParams = FrameLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                            )
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
-
-                if (!activeSubtitleText.isNullOrBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = 16.dp, vertical = 14.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(captionPreset.backgroundColor)
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Text(
-                            text = activeSubtitleText,
-                            color = captionPreset.textColor,
-                            fontSize = subtitleFontSizeSp.sp,
-                            textAlign = TextAlign.Center,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                }
-            }
-
-            // Title & Error Status
-            Text(
-                text = currentTitle,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-
-            errorMessage?.let { msg ->
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0x33F87171),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = msg,
-                        color = Color(0xFFFCA5A5),
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(12.dp),
-                    )
-                }
-            }
-
-            // Seek Bar & Transport Controls
-            MatrixGlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    val safeDuration = durationMs.coerceAtLeast(1L)
-                    Slider(
-                        value = (positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f),
-                        onValueChange = { frac ->
-                            videoPlayer.seekTo((frac * safeDuration).toLong())
+                .pointerInput(isLocked, gesturesEnabled, isEffectivelyLive) {
+                    detectTapGestures(
+                        onTap = {
+                            hudVisible = !hudVisible
+                            hudInteractionTick++
+                        },
+                        onDoubleTap = { offset ->
+                            if (isLocked || !gesturesEnabled) return@detectTapGestures
+                            val third = size.width / 3f
+                            when {
+                                !isEffectivelyLive && offset.x < third -> {
+                                    val target = (videoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)
+                                    videoPlayer.seekTo(target)
+                                    gestureBannerIcon = "SEEK"
+                                    gestureBannerText = "-10s • ${formatVideoDuration(target)}"
+                                }
+                                !isEffectivelyLive && offset.x > third * 2f -> {
+                                    val maxDur = videoPlayer.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+                                    val target = (videoPlayer.currentPosition + 10_000L).coerceAtMost(maxDur)
+                                    videoPlayer.seekTo(target)
+                                    gestureBannerIcon = "SEEK"
+                                    gestureBannerText = "+10s • ${formatVideoDuration(target)}"
+                                }
+                                else -> {
+                                    if (videoPlayer.isPlaying) videoPlayer.pause() else videoPlayer.play()
+                                }
+                            }
+                            hudInteractionTick++
                         },
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(formatTime(positionMs), style = MaterialTheme.typography.labelSmall)
-                        Text(formatTime(durationMs), style = MaterialTheme.typography.labelSmall)
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        MatrixFloatingControlButton(
-                            icon = Icons.Rounded.Replay10,
-                            contentDescriptionText = "Rewind 10 seconds",
-                            onClick = { videoPlayer.seekTo((videoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)) },
-                        )
-                        MatrixFloatingControlButton(
-                            icon = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescriptionText = if (isPlaying) "Pause" else "Play",
-                            size = 60.dp,
-                            iconSize = 30.dp,
-                            highlighted = true,
-                            onClick = {
-                                if (videoPlayer.isPlaying) videoPlayer.pause() else videoPlayer.play()
-                            },
-                        )
-                        MatrixFloatingControlButton(
-                            icon = Icons.Rounded.Forward10,
-                            contentDescriptionText = "Forward 10 seconds",
-                            onClick = { videoPlayer.seekTo(videoPlayer.currentPosition + 10_000L) },
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text("Speed: ${String.format(Locale.US, "%.2fx", playbackSpeed)}", style = MaterialTheme.typography.labelMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { spd ->
-                                FilterChip(
-                                    selected = playbackSpeed == spd,
-                                    onClick = {
-                                        playbackSpeed = spd
-                                        videoPlayer.playbackParameters = PlaybackParameters(spd)
-                                    },
-                                    label = { Text("${spd}x") },
-                                )
-                            }
-                        }
-                    }
                 }
-            }
+                .pointerInput(isLocked, gesturesEnabled, isEffectivelyLive, durationMs) {
+                    var dragMode = 0 // 0=none, 1=brightness, 2=volume, 3=seek
+                    var startBrightness = 0.5f
+                    var startVolume = 0
+                    var maxVolume = 15
+                    var startPos = 0L
+                    var accX = 0f
+                    var accY = 0f
 
-            // Source Picker Actions
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    detectDragGestures(
+                        onDragStart = { startOffset ->
+                            if (isLocked || !gesturesEnabled) {
+                                dragMode = 0
+                                return@detectDragGestures
+                            }
+                            // Inset 40px from screen borders to avoid fighting Android system edge gestures
+                            val edgeInset = 40f
+                            if (startOffset.x < edgeInset || startOffset.x > size.width - edgeInset ||
+                                startOffset.y < edgeInset || startOffset.y > size.height - edgeInset
+                            ) {
+                                dragMode = 0
+                                return@detectDragGestures
+                            }
+                            dragMode = -1 // undecided
+                            accX = 0f
+                            accY = 0f
+                            startPos = videoPlayer.currentPosition.coerceAtLeast(0L)
+                            val win = activity?.window
+                            val curB = win?.attributes?.screenBrightness ?: -1f
+                            startBrightness = if (curB in 0f..1f) curB else 0.5f
+                            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                            maxVolume = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                            startVolume = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+                        },
+                        onDrag = { change, dragAmount ->
+                            if (dragMode == 0) return@detectDragGestures
+                            accX += dragAmount.x
+                            accY += dragAmount.y
+                            if (dragMode == -1) {
+                                if (abs(accX) > 20f || abs(accY) > 20f) {
+                                    dragMode = if (abs(accX) > abs(accY) && !isEffectivelyLive && durationMs > 0L) {
+                                        isScrubbing = true
+                                        3
+                                    } else if (change.position.x < size.width / 2f) {
+                                        1
+                                    } else {
+                                        2
+                                    }
+                                }
+                            }
+                            when (dragMode) {
+                                1 -> { // Brightness
+                                    val delta = -accY / (size.height * 0.7f)
+                                    val newB = (startBrightness + delta).coerceIn(0.05f, 1f)
+                                    activity?.window?.let { win ->
+                                        val lp = win.attributes
+                                        lp.screenBrightness = newB
+                                        win.attributes = lp
+                                    }
+                                    gestureBannerIcon = "BRIGHTNESS"
+                                    gestureBannerText = "Brightness ${(newB * 100).roundToInt()}%"
+                                }
+                                2 -> { // Volume
+                                    val delta = -accY / (size.height * 0.7f)
+                                    val targetVol = (startVolume + delta * maxVolume).roundToInt().coerceIn(0, maxVolume)
+                                    val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                                    am.setStreamVolume(AudioManager.STREAM_MUSIC, targetVol, 0)
+                                    val pct = ((targetVol.toFloat() / maxVolume.toFloat()) * 100f).roundToInt()
+                                    gestureBannerIcon = "VOLUME"
+                                    gestureBannerText = "Volume $pct%"
+                                }
+                                3 -> { // Horizontal seek
+                                    val deltaMs = ((accX / size.width.coerceAtLeast(1)) * 90_000f).toLong()
+                                    val target = (startPos + deltaMs).coerceIn(0L, durationMs.coerceAtLeast(1L))
+                                    scrubPreviewMs = target
+                                    positionMs = target
+                                    gestureBannerIcon = "SEEK"
+                                    gestureBannerText = "${formatVideoDuration(target)} / ${formatVideoDuration(durationMs)}"
+                                }
+                            }
+                        },
+                        onDragEnd = {
+                            if (dragMode == 3) {
+                                videoPlayer.seekTo(scrubPreviewMs)
+                                isScrubbing = false
+                            }
+                            dragMode = 0
+                            gestureBannerText = null
+                            gestureBannerIcon = null
+                        },
+                        onDragCancel = {
+                            isScrubbing = false
+                            dragMode = 0
+                            gestureBannerText = null
+                            gestureBannerIcon = null
+                        },
+                    )
+                },
+        )
+
+        // Clear double-tap gesture banner automatically after 900ms
+        LaunchedEffect(gestureBannerText, isScrubbing) {
+            if (gestureBannerText != null && !isScrubbing) {
+                delay(900L)
+                gestureBannerText = null
+                gestureBannerIcon = null
+            }
+        }
+
+        // 3. External Subtitle Overlay (SRT / VTT / ASS / SSA)
+        if (!activeSubtitleText.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 24.dp, vertical = if (hudVisible && !isLocked) 118.dp else 32.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(captionPreset.backgroundColor)
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
             ) {
-                Button(
-                    onClick = { pickVideoLauncher.launch(arrayOf("video/*", "*/*")) },
-                    modifier = Modifier.weight(1f),
+                Text(
+                    text = activeSubtitleText,
+                    color = captionPreset.textColor,
+                    fontSize = subtitleFontSizeSp.sp,
+                    textAlign = TextAlign.Center,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
+
+        // 4. Gesture HUD Indicator (Brightness / Volume / Seek)
+        gestureBannerText?.let { banner ->
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = FrostedCapsuleColor,
+                border = BorderStroke(1.dp, FrostedCapsuleBorder),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 64.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(imageVector = Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.padding(horizontal = 3.dp))
-                    Text("Local Video")
-                }
-                OutlinedButton(
-                    onClick = { showStreamDialog = true },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(imageVector = Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.padding(horizontal = 3.dp))
-                    Text("URL / M3U")
+                    when (gestureBannerIcon) {
+                        "BRIGHTNESS" -> Icon(Icons.Rounded.Brightness6, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        "VOLUME" -> Icon(Icons.Rounded.VolumeUp, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
+                    Text(banner, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 }
             }
+        }
 
-            // Stream Playlist Selector (when M3U/M3U8/PLS loaded)
-            if (streamEntries.isNotEmpty()) {
-                MatrixGlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+        // 5. Buffering Spinner
+        if (isBuffering && errorMessage == null) {
+            Box(
+                modifier = Modifier.align(Alignment.Center),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = FrostedCapsuleColor,
+                    border = BorderStroke(1.dp, FrostedCapsuleBorder),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text(
-                            text = "Playlist Streams (${streamEntries.size})",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            color = Color.White,
+                            strokeWidth = 2.5.dp,
                         )
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            contentPadding = PaddingValues(vertical = 2.dp),
+                        Text(
+                            text = if (activeEntry?.channelId != null) "Connecting stream..." else "Buffering...",
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
+            }
+        }
+
+        // 6. Error Recovery Card (Retry / Next Channel / Open File)
+        errorMessage?.let { err ->
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = Color(0xD9121620),
+                border = BorderStroke(1.dp, Color(0x88F87171)),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 24.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("Stream / Video Unavailable", color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(err, color = Color(0xFFFCA5A5), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = { activeEntry?.let(::loadEntryIntoPlayer) },
                         ) {
-                            itemsIndexed(streamEntries) { idx, entry ->
-                                FilterChip(
-                                    selected = idx == activeStreamIndex,
-                                    onClick = {
-                                        activeStreamIndex = idx
-                                        playMediaUri(
-                                            Uri.parse(entry.location),
-                                            entry.title ?: "Stream ${idx + 1}",
-                                        )
-                                    },
-                                    label = { Text(entry.title ?: "Stream ${idx + 1}", maxLines = 1) },
-                                )
+                            Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Retry")
+                        }
+                        if (session.currentIndex + 1 < session.queue.size) {
+                            OutlinedButton(
+                                onClick = { viewModel.sessionHolder.selectIndex(session.currentIndex + 1) },
+                            ) {
+                                Text("Next", color = Color.White)
                             }
                         }
                     }
                 }
             }
+        }
 
-            // Subtitles Controls (SRT / VTT / ASS / SSA)
-            MatrixGlassCard(modifier = Modifier.fillMaxWidth()) {
+        // 7. Empty State (if player opened directly with no active video)
+        if (activeEntry == null) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = FrostedCapsuleColor,
+                border = BorderStroke(1.dp, FrostedCapsuleBorder),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(24.dp),
+            ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("No Video Selected", color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(onClick = { pickVideoLauncher.launch(arrayOf("video/*")) }) {
+                            Icon(Icons.Rounded.FolderOpen, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Pick Video")
+                        }
+                        OutlinedButton(onClick = { navController.navigateUp() }) {
+                            Text("Back to Video Hub", color = Color.White)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 8. Lock-Only Unlock Pill (when screen is locked and user taps)
+        AnimatedVisibility(
+            visible = isLocked && hudVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .statusBarsPadding()
+                .padding(16.dp),
+        ) {
+            Surface(
+                onClick = {
+                    isLocked = false
+                    hudVisible = true
+                    hudInteractionTick++
+                },
+                shape = CircleShape,
+                color = FrostedCapsuleColor,
+                border = BorderStroke(1.dp, FrostedCapsuleBorder),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(Icons.Rounded.LockOpen, contentDescription = "Unlock", tint = Color.White, modifier = Modifier.size(18.dp))
+                    Text("Unlock", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+
+        // 9. Reference-Matched Liquid Glass Cinema HUD Overlay
+        AnimatedVisibility(
+            visible = hudVisible && !isLocked,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                // Subtle cinema top & bottom gradient scrims for effortless white-icon contrast
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(120.dp)
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent),
+                            ),
+                        ),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(168.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.80f)),
+                            ),
+                        ),
+                )
+
+                // TOP BAR: Title on Left · Floating Dark Frosted Capsule (Audio · CC · ⋮) on Right
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        IconButton(onClick = { navController.navigateUp() }) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
+                        }
+                        if (!activeEntry?.logoUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = activeEntry?.logoUrl,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(RoundedCornerShape(8.dp)),
+                                contentScale = ContentScale.Fit,
+                            )
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Subtitles (SRT / VTT / ASS / SSA)",
-                                style = MaterialTheme.typography.titleSmall,
+                                text = activeEntry?.title ?: "Matrix Wave Video",
+                                color = Color.White,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                            Text(
-                                text = externalSubtitleName?.let { "$it (${externalCues.size} cues)" }
-                                    ?: "Load external subtitle or switch embedded tracks",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            val sub = listOfNotNull(
+                                activeEntry?.subtitle?.takeIf { it.isNotBlank() },
+                                observedResolution,
+                                observedVideoCodec,
+                            ).joinToString(" • ")
+                            if (sub.isNotBlank()) {
+                                Text(
+                                    text = sub,
+                                    color = Color.White.copy(alpha = 0.74f),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
-                        OutlinedButton(
-                            onClick = { pickSubtitleLauncher.launch(arrayOf("*/*")) },
+                    }
+
+                    // Reference Top-Right Frosted Glass Capsule Pill
+                    Surface(
+                        shape = CircleShape,
+                        color = FrostedCapsuleColor,
+                        border = BorderStroke(1.dp, FrostedCapsuleBorder),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(imageVector = Icons.Rounded.Subtitles, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.padding(horizontal = 3.dp))
-                            Text("Load")
+                            IconButton(
+                                onClick = {
+                                    showTracksSheet = true
+                                    hudInteractionTick++
+                                },
+                                modifier = Modifier.size(40.dp),
+                            ) {
+                                Icon(Icons.Rounded.Audiotrack, contentDescription = "Audio Tracks", tint = Color.White, modifier = Modifier.size(20.dp))
+                            }
+                            IconButton(
+                                onClick = {
+                                    showSubtitleSheet = true
+                                    hudInteractionTick++
+                                },
+                                modifier = Modifier.size(40.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.ClosedCaption,
+                                    contentDescription = "Subtitles",
+                                    tint = if (subtitlesVisible && externalCues.isNotEmpty()) palette.secondaryAccent else Color.White,
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
+                            Box {
+                                IconButton(
+                                    onClick = {
+                                        showMoreMenu = true
+                                        hudInteractionTick++
+                                    },
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Icon(Icons.Rounded.MoreVert, contentDescription = "More", tint = Color.White, modifier = Modifier.size(20.dp))
+                                }
+                                DropdownMenu(
+                                    expanded = showMoreMenu,
+                                    onDismissRequest = { showMoreMenu = false },
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Open Local Video File") },
+                                        leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            pickVideoLauncher.launch(arrayOf("video/*"))
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Stream & Codec Details") },
+                                        leadingIcon = { Icon(Icons.Rounded.Info, null) },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            showInfoDialog = true
+                                        },
+                                    )
+                                }
+                            }
                         }
                     }
+                }
 
+                // CENTER: Pure Floating White Transport Controls (Previous · Play/Pause · Next)
+                if (!isBuffering && errorMessage == null && activeEntry != null) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.align(Alignment.Center),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(42.dp),
                     ) {
-                        Text("Sync Delay: ${subtitleDelayMs} ms", style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = { subtitleDelayMs = 0L }) { Text("Reset") }
-                    }
-                    Slider(
-                        value = subtitleDelayMs.toFloat(),
-                        onValueChange = { subtitleDelayMs = (it / 100f).roundToInt() * 100L },
-                        valueRange = -5000f..5000f,
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text("Text Size: ${subtitleFontSizeSp.roundToInt()} sp", style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = { subtitlesVisible = !subtitlesVisible }) {
-                            Text(if (subtitlesVisible) "Hide Captions" else "Show Captions")
+                        IconButton(
+                            onClick = {
+                                if (session.currentIndex > 0) {
+                                    persistCurrentProgress()
+                                    viewModel.sessionHolder.selectIndex(session.currentIndex - 1)
+                                } else if (!isEffectivelyLive) {
+                                    videoPlayer.seekTo((videoPlayer.currentPosition - 10_000L).coerceAtLeast(0L))
+                                }
+                                hudInteractionTick++
+                            },
+                            modifier = Modifier.size(54.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SkipPrevious,
+                                contentDescription = "Previous",
+                                tint = Color.White,
+                                modifier = Modifier.size(38.dp),
+                            )
                         }
-                    }
-                    Slider(
-                        value = subtitleFontSizeSp,
-                        onValueChange = { subtitleFontSizeSp = it },
-                        valueRange = 14f..32f,
-                    )
 
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        itemsIndexed(CaptionPreset.entries) { _, preset ->
-                            FilterChip(
-                                selected = captionPreset == preset,
-                                onClick = { captionPreset = preset },
-                                label = { Text(preset.label) },
+                        IconButton(
+                            onClick = {
+                                if (videoPlayer.isPlaying) videoPlayer.pause() else videoPlayer.play()
+                                hudInteractionTick++
+                            },
+                            modifier = Modifier.size(68.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = if (isPlaying) "Pause" else "Play",
+                                tint = Color.White,
+                                modifier = Modifier.size(52.dp),
+                            )
+                        }
+
+                        IconButton(
+                            onClick = {
+                                if (session.currentIndex + 1 < session.queue.size) {
+                                    persistCurrentProgress()
+                                    viewModel.sessionHolder.selectIndex(session.currentIndex + 1)
+                                } else if (!isEffectivelyLive) {
+                                    videoPlayer.seekTo(videoPlayer.currentPosition + 10_000L)
+                                }
+                                hudInteractionTick++
+                            },
+                            modifier = Modifier.size(54.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SkipNext,
+                                contentDescription = "Next",
+                                tint = Color.White,
+                                modifier = Modifier.size(38.dp),
                             )
                         }
                     }
                 }
-            }
 
-            Text(
-                text = "Note: Video container & codec playback uses Android Media3 + your device's hardware decoders. Exotic codecs not supported by the device MediaCodec are reported gracefully.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 24.dp),
-            )
+                // BOTTOM STACK: Clean White Timeline (or LIVE badge bar) + Dual Floating Frosted Glass Capsules
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (isEffectivelyLive) {
+                        // Honest Live IPTV Bar (no broken seekbar!)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = Color(0xFFDC2626),
+                                ) {
+                                    Text(
+                                        text = "● LIVE",
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                    )
+                                }
+                                val techLine = listOfNotNull(
+                                    observedResolution,
+                                    observedVideoCodec,
+                                    observedAudioCodec,
+                                    observedBitrateKbps?.let { "${it} kbps" },
+                                ).joinToString(" • ")
+                                if (techLine.isNotBlank()) {
+                                    Text(
+                                        text = techLine,
+                                        color = Color.White.copy(alpha = 0.85f),
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "${session.currentIndex + 1} / ${session.queue.size.coerceAtLeast(1)}",
+                                color = Color.White.copy(alpha = 0.78f),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    } else {
+                        // Reference Clean White Seekbar Row: 01:15 ————●———— 05:00
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = formatVideoDuration(positionMs),
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            val safeDur = durationMs.coerceAtLeast(1L)
+                            Slider(
+                                value = (positionMs.toFloat() / safeDur.toFloat()).coerceIn(0f, 1f),
+                                onValueChange = { frac ->
+                                    isScrubbing = true
+                                    positionMs = (frac * safeDur).toLong()
+                                    hudInteractionTick++
+                                },
+                                onValueChangeFinished = {
+                                    videoPlayer.seekTo(positionMs)
+                                    isScrubbing = false
+                                },
+                                colors = SliderDefaults.colors(
+                                    thumbColor = Color.White,
+                                    activeTrackColor = Color.White,
+                                    inactiveTrackColor = Color.White.copy(alpha = 0.30f),
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(24.dp),
+                            )
+                            Text(
+                                text = formatVideoDuration(durationMs),
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+
+                    // Dual Bottom Frosted Glass Capsules matching the reference image
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        // Bottom-Left Frosted Capsule: Aspect Ratio · Queue/Channels · Favorite
+                        Surface(
+                            shape = CircleShape,
+                            color = FrostedCapsuleColor,
+                            border = BorderStroke(1.dp, FrostedCapsuleBorder),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        val nextIdx = (aspectMode.ordinal + 1) % AspectResizeMode.entries.size
+                                        aspectMode = AspectResizeMode.entries[nextIdx]
+                                        gestureBannerIcon = null
+                                        gestureBannerText = "Aspect: ${aspectMode.label}"
+                                        hudInteractionTick++
+                                    },
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Icon(Icons.Rounded.AspectRatio, contentDescription = "Aspect Ratio", tint = Color.White, modifier = Modifier.size(20.dp))
+                                }
+                                IconButton(
+                                    onClick = {
+                                        showQueueSheet = true
+                                        hudInteractionTick++
+                                    },
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = if (activeEntry?.channelId != null) Icons.Rounded.LiveTv else Icons.AutoMirrored.Rounded.QueueMusic,
+                                        contentDescription = "Channels / Queue",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        val ch = activeChannelEntity
+                                        val cur = activeEntry
+                                        if (ch != null) {
+                                            viewModel.toggleChannelFavorite(ch)
+                                        } else if (cur != null) {
+                                            scope.launch {
+                                                viewModel.repository.toggleLocalVideoFavorite(
+                                                    cur.uri,
+                                                    cur.title,
+                                                    cur.uri in localFavoriteUris,
+                                                )
+                                            }
+                                        }
+                                        hudInteractionTick++
+                                    },
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = if (isCurrentFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                        contentDescription = "Favorite",
+                                        tint = if (isCurrentFavorite) Color(0xFFF43F5E) else Color.White,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        // Bottom-Right Frosted Capsule: Rotate · PiP · Speed · Retry · Lock
+                        Surface(
+                            shape = CircleShape,
+                            color = FrostedCapsuleColor,
+                            border = BorderStroke(1.dp, FrostedCapsuleBorder),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                // Fullscreen / Rotate
+                                IconButton(
+                                    onClick = {
+                                        isLandscape = !isLandscape
+                                        activity?.requestedOrientation = if (isLandscape) {
+                                            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                        } else {
+                                            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                        }
+                                        hudInteractionTick++
+                                    },
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Icon(Icons.Rounded.ScreenRotation, contentDescription = "Rotate", tint = Color.White, modifier = Modifier.size(19.dp))
+                                }
+
+                                // Picture-in-Picture (API 26+)
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                    IconButton(
+                                        onClick = {
+                                            runCatching {
+                                                val params = PictureInPictureParams.Builder()
+                                                    .setAspectRatio(Rational(16, 9))
+                                                    .build()
+                                                activity?.enterPictureInPictureMode(params)
+                                            }
+                                        },
+                                        modifier = Modifier.size(40.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = "PiP", tint = Color.White, modifier = Modifier.size(19.dp))
+                                    }
+                                }
+
+                                // Playback Speed Pill (cycles 0.75x → 1.0x → 1.25x → 1.5x → 2.0x)
+                                if (!isEffectivelyLive) {
+                                    TextButton(
+                                        onClick = {
+                                            val speeds = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+                                            val next = speeds[(speeds.indexOf(playbackSpeed) + 1) % speeds.size]
+                                            playbackSpeed = next
+                                            videoPlayer.playbackParameters = PlaybackParameters(next)
+                                            hudInteractionTick++
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                        modifier = Modifier.height(36.dp),
+                                    ) {
+                                        Text(
+                                            text = "${playbackSpeed}x",
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
+
+                                // Refresh / Reconnect stream
+                                IconButton(
+                                    onClick = {
+                                        activeEntry?.let(::loadEntryIntoPlayer)
+                                        hudInteractionTick++
+                                    },
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = "Reconnect", tint = Color.White, modifier = Modifier.size(19.dp))
+                                }
+
+                                // Screen Lock
+                                IconButton(
+                                    onClick = {
+                                        isLocked = true
+                                        hudVisible = false
+                                    },
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Lock, contentDescription = "Lock Controls", tint = Color.White, modifier = Modifier.size(19.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
-    // Network URL / M3U / PLS Dialog
-    if (showStreamDialog) {
-        AlertDialog(
-            onDismissRequest = { showStreamDialog = false },
-            title = { Text("Open Network Video or M3U/PLS") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Enter an http(s) direct stream URL or an M3U / M3U8 / PLS playlist URL.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    OutlinedTextField(
-                        value = streamUrlInput,
-                        onValueChange = { streamUrlInput = it },
-                        placeholder = { Text("https://example.com/stream.m3u8") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val trimmed = streamUrlInput.trim()
-                        val validated = PlaylistFileCodec.validateLocation(trimmed)
-                        if (validated == null || !validated.isNetwork) {
-                            errorMessage = "Invalid or unsafe URL. Only valid http:// or https:// URLs are allowed."
-                            showStreamDialog = false
-                            return@TextButton
-                        }
-                        showStreamDialog = false
-                        val lower = trimmed.lowercase()
-                        if (lower.endsWith(".pls") || lower.endsWith(".m3u")) {
-                            scope.launch {
-                                val parsed = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        val body = URL(trimmed).openConnection().apply {
-                                            connectTimeout = 10_000
-                                            readTimeout = 10_000
-                                        }.getInputStream().bufferedReader().use { it.readText() }
-                                        PlaylistFileCodec.parse(body, trimmed)
+    // Channel / Queue Quick-Switch Sheet (switches in-place without leaving player!)
+    if (showQueueSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showQueueSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = palette.surfaceDeep,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = if (activeEntry?.channelId != null) {
+                        "Quick Channel Switcher (${session.queue.size})"
+                    } else {
+                        "Up Next Queue (${session.queue.size})"
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                LazyColumn(
+                    modifier = Modifier.height(360.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    itemsIndexed(session.queue, key = { idx, e -> "${idx}_${e.mediaKey}" }) { idx, entry ->
+                        val isCurrent = idx == session.currentIndex
+                        Surface(
+                            onClick = {
+                                persistCurrentProgress()
+                                viewModel.sessionHolder.selectIndex(idx)
+                                showQueueSheet = false
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isCurrent) palette.primaryAccent.copy(alpha = 0.22f) else Color.Transparent,
+                            border = if (isCurrent) BorderStroke(1.dp, palette.secondaryAccent.copy(alpha = 0.5f)) else null,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    text = "${idx + 1}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = entry.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    entry.subtitle?.let {
+                                        Text(
+                                            text = it,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                        )
                                     }
                                 }
-                                parsed.onSuccess { res ->
-                                    val netEntries = res.entries.filter { it.isNetworkUrl }
-                                    if (netEntries.isEmpty()) {
-                                        errorMessage = "No valid network stream entries found in playlist."
-                                    } else {
-                                        streamEntries = netEntries
-                                        activeStreamIndex = 0
-                                        val first = netEntries.first()
-                                        playMediaUri(Uri.parse(first.location), first.title ?: "Network Stream")
-                                    }
-                                }.onFailure { err ->
-                                    errorMessage = "Could not load playlist: ${err.message}"
+                                if (isCurrent) {
+                                    Text("Playing", style = MaterialTheme.typography.labelSmall, color = palette.secondaryAccent)
                                 }
                             }
-                        } else {
-                            streamEntries = emptyList()
-                            activeStreamIndex = -1
-                            playMediaUri(Uri.parse(trimmed), trimmed.substringAfterLast('/').ifBlank { "Network Stream" })
-                        }
-                    },
-                ) {
-                    Text("Play")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showStreamDialog = false }) { Text("Cancel") }
-            },
-        )
-    }
-
-    // Embedded Audio & Subtitle Track Switcher Dialog
-    if (showTracksDialog) {
-        AlertDialog(
-            onDismissRequest = { showTracksDialog = false },
-            title = { Text("Audio & Embedded Subtitles") },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text("Audio Tracks", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    if (audioTracks.isEmpty()) {
-                        Text("No alternate audio tracks detected.", style = MaterialTheme.typography.bodySmall)
-                    } else {
-                        audioTracks.forEach { opt ->
-                            Text(
-                                text = "• ${opt.label}",
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        videoPlayer.trackSelectionParameters = videoPlayer.trackSelectionParameters
-                                            .buildUpon()
-                                            .setOverrideForType(
-                                                TrackSelectionOverride(opt.group.mediaTrackGroup, opt.trackIndex),
-                                            )
-                                            .build()
-                                        showTracksDialog = false
-                                    }
-                                    .padding(vertical = 6.dp),
-                            )
                         }
                     }
+                }
+                Spacer(Modifier.height(14.dp))
+            }
+        }
+    }
 
-                    Spacer(Modifier.height(4.dp))
-                    Text("Embedded Subtitle Tracks", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    if (textTracks.isEmpty()) {
-                        Text("No embedded subtitle tracks detected.", style = MaterialTheme.typography.bodySmall)
-                    } else {
-                        textTracks.forEach { opt ->
-                            Text(
-                                text = "• ${opt.label}",
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        videoPlayer.trackSelectionParameters = videoPlayer.trackSelectionParameters
-                                            .buildUpon()
-                                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                                            .setOverrideForType(
-                                                TrackSelectionOverride(opt.group.mediaTrackGroup, opt.trackIndex),
-                                            )
-                                            .build()
-                                        showTracksDialog = false
-                                    }
-                                    .padding(vertical = 6.dp),
-                            )
-                        }
+    // Audio & Embedded Subtitle Tracks Sheet
+    if (showTracksSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showTracksSheet = false },
+            containerColor = palette.surfaceDeep,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("Audio & Embedded Tracks", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Audio Tracks", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                if (audioTracks.isEmpty()) {
+                    Text("Default audio track active (no alternate tracks detected).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    audioTracks.forEach { opt ->
+                        Text(
+                            text = "• ${opt.label}",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    videoPlayer.trackSelectionParameters = videoPlayer.trackSelectionParameters
+                                        .buildUpon()
+                                        .setOverrideForType(TrackSelectionOverride(opt.group.mediaTrackGroup, opt.trackIndex))
+                                        .build()
+                                    showTracksSheet = false
+                                }
+                                .padding(vertical = 8.dp),
+                        )
+                    }
+                }
+
+                Text("Embedded Subtitles", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                if (textTracks.isEmpty()) {
+                    Text("No embedded subtitle tracks detected.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    TextButton(
+                        onClick = {
+                            videoPlayer.trackSelectionParameters = videoPlayer.trackSelectionParameters
+                                .buildUpon()
+                                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                                .build()
+                            showTracksSheet = false
+                        },
+                    ) { Text("Disable Embedded Subtitles") }
+                    textTracks.forEach { opt ->
+                        Text(
+                            text = "• ${opt.label}",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    videoPlayer.trackSelectionParameters = videoPlayer.trackSelectionParameters
+                                        .buildUpon()
+                                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                        .setOverrideForType(TrackSelectionOverride(opt.group.mediaTrackGroup, opt.trackIndex))
+                                        .build()
+                                    showTracksSheet = false
+                                }
+                                .padding(vertical = 8.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+            }
+        }
+    }
+
+    // External Subtitle & Styling Sheet (SRT / VTT / ASS / SSA)
+    if (showSubtitleSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showSubtitleSheet = false },
+            containerColor = palette.surfaceDeep,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Subtitles (SRT / VTT / ASS / SSA)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = externalSubtitleName?.let { "$it (${externalCues.size} cues)" } ?: "Load external subtitle file",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    OutlinedButton(onClick = { pickSubtitleLauncher.launch(arrayOf("*/*")) }) {
+                        Icon(Icons.Rounded.Subtitles, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Load")
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Sync Delay: ${subtitleDelayMs} ms", style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { subtitleDelayMs = 0L }) { Text("Reset") }
+                }
+                Slider(
+                    value = subtitleDelayMs.toFloat(),
+                    onValueChange = { subtitleDelayMs = (it / 100f).roundToInt() * 100L },
+                    valueRange = -5000f..5000f,
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Size: ${subtitleFontSizeSp.roundToInt()} sp", style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { subtitlesVisible = !subtitlesVisible }) {
+                        Text(if (subtitlesVisible) "Hide Captions" else "Show Captions")
+                    }
+                }
+                Slider(
+                    value = subtitleFontSizeSp,
+                    onValueChange = { subtitleFontSizeSp = it },
+                    valueRange = 14f..32f,
+                )
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    itemsIndexed(CaptionPreset.entries) { _, preset ->
+                        FilterChip(
+                            selected = captionPreset == preset,
+                            onClick = { captionPreset = preset },
+                            label = { Text(preset.label) },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+            }
+        }
+    }
+
+    // Stream & Technical Details Dialog
+    if (showInfoDialog) {
+        AlertDialog(
+            onDismissRequest = { showInfoDialog = false },
+            title = { Text("Playback Details") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Title: ${activeEntry?.title ?: "None"}", style = MaterialTheme.typography.bodySmall)
+                    Text("Type: ${if (isEffectivelyLive) "Live IPTV Stream" else "Local / VOD Video"}", style = MaterialTheme.typography.bodySmall)
+                    observedResolution?.let { Text("Resolution: $it", style = MaterialTheme.typography.bodySmall) }
+                    observedVideoCodec?.let { Text("Video Codec: $it", style = MaterialTheme.typography.bodySmall) }
+                    observedAudioCodec?.let { Text("Audio Codec: $it", style = MaterialTheme.typography.bodySmall) }
+                    observedBitrateKbps?.let { Text("Bitrate: $it kbps", style = MaterialTheme.typography.bodySmall) }
+                    activeEntry?.uri?.let {
+                        Text("Source: $it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showTracksDialog = false }) { Text("Close") }
+                TextButton(onClick = { showInfoDialog = false }) { Text("Close") }
             },
         )
     }
 }
 
-private fun formatTime(ms: Long): String {
-    val totalSec = (ms / 1000L).coerceAtLeast(0L)
-    val h = totalSec / 3600L
-    val m = (totalSec % 3600L) / 60L
-    val s = totalSec % 60L
-    return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s)
-    else String.format(Locale.US, "%02d:%02d", m, s)
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
-private fun resolveFileName(context: android.content.Context, uri: Uri): String? =
+private fun resolveFileName(context: Context, uri: Uri): String? =
     runCatching {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null

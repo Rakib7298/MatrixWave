@@ -24,7 +24,6 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.PlaylistAdd
-import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -163,17 +162,6 @@ fun LibraryScreen(navController: NavController) {
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Rounded.PlaylistAdd,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    },
-                )
-                AssistChip(
-                    onClick = { navController.navigate("matrix_video") },
-                    label = { Text("Video") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.VideoLibrary,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )

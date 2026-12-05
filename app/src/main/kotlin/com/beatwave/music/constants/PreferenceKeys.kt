@@ -163,6 +163,13 @@ val MatrixVisualizerEnabledKey = booleanPreferencesKey("matrixVisualizerEnabled"
 val MatrixVisualizerStyleKey = stringPreferencesKey("matrixVisualizerStyle")
 val MatrixBassBoostStrengthKey = floatPreferencesKey("matrixBassBoostStrength")
 val MatrixWelcomeNoteSeenKey = booleanPreferencesKey("matrixWelcomeNoteSeen")
+
+// Video & IPTV module settings
+val VideoAutoSyncEnabledKey = booleanPreferencesKey("videoAutoSyncEnabled")
+val VideoAutoSyncIntervalHoursKey = intPreferencesKey("videoAutoSyncIntervalHours")
+val VideoResumePlaybackKey = booleanPreferencesKey("videoResumePlayback")
+val VideoGesturesEnabledKey = booleanPreferencesKey("videoGesturesEnabled")
+val VideoDefaultSortKey = stringPreferencesKey("videoDefaultSort")
 /** Folder paths (LocalFolderIndex.Folder.path) excluded from local scanning, joined by "". Empty = nothing excluded. */
 val LocalExcludedFoldersKey = stringPreferencesKey("localExcludedFolders") // delimiter-joined paths; see LocalFolderExclusion.kt
 val ListenBrainzEnabledKey = booleanPreferencesKey("listenbrainz_enabled")

@@ -4,6 +4,28 @@ All notable Matrix Player customizations layered onto upstream **BeatWave** (`vo
 
 ---
 
+## [Matrix Wave 1.0.2] — 2026-12-05
+
+### Added
+- **Dedicated Bottom Navigation Video Tab (`Screens.Video`):**
+  - Integrated a native **Video** destination (`ic_nav_video.xml`) directly into Matrix Wave's floating Liquid Glass navigation bar (`Home · Songs · Video · Library · Settings` in Local mode; `Home · Video · Library · Settings` in Hybrid mode) and removed the old duplicate `Video` chip from `LibraryScreen`.
+- **Redesigned Liquid Glass Video Home (`VideoHomeScreen.kt`):**
+  - Unified Local Video Library & IPTV Hub with Continue Watching strip, category filters (`All Videos`, `IPTV Channels`, `Folders`, `Recently Added`, `Recently Played`, `Favorites`, `Playlists`), global search, folder hide/restore, duplicate detector, and custom local video playlists.
+- **Local Video Library Engine (`LocalVideoScanner.kt`, `LocalVideoThumbnailLoader.kt`):**
+  - Multi-volume MediaStore scanner with `READ_MEDIA_VIDEO` / `READ_EXTERNAL_STORAGE` support, SAF single-file playback, live `ContentObserver` incremental updates, 12 MB LRU thumbnail cache, and folder/duplicate indexing.
+- **Permanent IPTV Playlist & Git Integration (`IptvPlaylistParser.kt`, `PlaylistSyncEngine.kt`, `IptvPlaylistScreens.kt`, `VideoIptvDatabase.kt`):**
+  - Dedicated isolated Room database (`video_iptv.db`, WAL mode) preserving playlists, channels, favorites, playback progress, custom video playlists, and hidden folders without altering `song.db`.
+  - Supports M3U, M3U8, PLS, Direct HLS disambiguation, local playlist import, and read-only GitHub/GitLab raw URL conversion + repo playlist discovery with live Import Preview.
+  - Background WorkManager periodic auto-sync (`IptvPlaylistSyncWorker`) with smart diffing that preserves favorites, custom order, and telemetry, and never wipes saved channels on sync failures.
+- **Real Channel Health Monitoring & Details (`ChannelHealthMonitor.kt`, `IptvChannelDetailsSheet.kt`):**
+  - Bounded 4-socket real HTTP HEAD / 1-byte ranged GET reachability & connect-time probe, real ExoPlayer startup-latency & codec/resolution observation, honest ranking (`ChannelRanking`), and rich Channel Details sheet.
+- **Cinematic Liquid Glass Video & IPTV Player (`MatrixVideoPlayerScreen.kt`):**
+  - Redesigned edge-to-edge full-screen cinema player with dual floating dark frosted glass control capsules, clean white transport controls and seekbar (or `● LIVE` telemetry bar for non-seekable live IPTV), swipe gestures (brightness, volume, seek, ±10s double-tap), screen lock, orientation toggle, Android Picture-in-Picture, in-place quick channel/queue switcher, external SRT/VTT/ASS/SSA subtitles, and audio/text track switching.
+- **Unit Tests & CI Gate:**
+  - Added `IptvPlaylistParserTest`, `ChannelRankingTest`, and `PlaylistSyncDiffTest` to the strict GitHub Actions CI gate.
+
+---
+
 ## [Matrix Wave 1.0.1] — 2026-12-05
 
 ### Added

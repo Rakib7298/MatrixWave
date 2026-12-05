@@ -66,6 +66,9 @@ jobs:
           --tests "com.beatwave.music.playback.audio.MatrixVisualizerFftTest"
           --tests "com.beatwave.music.playback.audio.MatrixBassBoostProcessorTest"
           --tests "com.beatwave.music.ui.screens.video.MatrixSubtitleParserTest"
+          --tests "com.beatwave.music.video.iptv.IptvPlaylistParserTest"
+          --tests "com.beatwave.music.video.health.ChannelRankingTest"
+          --tests "com.beatwave.music.video.sync.PlaylistSyncDiffTest"
           --no-configuration-cache --console=plain --warning-mode summary
 
       - name: Run Full Upstream + Matrix Unit Test Suite (Report)

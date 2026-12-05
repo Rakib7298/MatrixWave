@@ -369,7 +369,7 @@ private val themeColorCache = android.util.LruCache<String, androidx.compose.ui.
 // Measured 2026-08-05 on SM-M346B, Home scroll p50: true => record 1.9ms / issue 4.6ms,
 // false => record 16.9ms / issue 19.7ms. The gap is the forced full-tree re-record in
 // LayerBackdropNode.draw(); the fix is to give the subtree RenderNodes, not to drop glass.
-private val TabRootRoutes = setOf(Screens.Home.route, Screens.Library.route, Screens.Settings.route)
+private val TabRootRoutes = setOf(Screens.Home.route, Screens.Songs.route, Screens.Video.route, Screens.Library.route, Screens.Settings.route)
 
 private const val DIAG_DISABLE_BACKDROP = false
 
@@ -1452,6 +1452,7 @@ class MainActivity : ComponentActivity() {
                     shouldShowTopBar = !showRail &&
                         effectiveRoute in topLevelScreens &&
                         effectiveRoute != "settings" &&
+                        effectiveRoute != Screens.Video.route &&
                         !(isListenTogetherScreen && listenTogetherInTopBar)
                 }
 
@@ -1496,6 +1497,7 @@ class MainActivity : ComponentActivity() {
                 val currentTitleRes = remember(effectiveRoute) {
                     when (effectiveRoute) {
                         Screens.Home.route -> R.string.music
+                        Screens.Video.route -> R.string.video
                         Screens.Search.route -> R.string.search
                         Screens.Library.route -> R.string.filter_library
                         Screens.ListenTogether.route -> R.string.together
@@ -1911,7 +1913,10 @@ class MainActivity : ComponentActivity() {
                             // Pre-calculate values for graphicsLayer to avoid reading state during composition
                             val navBarTotalHeight = bottomInset + NavigationBarHeight
 
-                            if (!showRail && !showSettingDialoge && currentRoute?.startsWith("settings/") != true && currentRoute !in setOf("wrapped", "update", "listen_together/chat", "login", "equalizer", "ambient_mode")) {
+                            val isImmersiveVideoRoute = currentRoute == "matrix_video" ||
+                                currentRoute?.startsWith("video_player") == true ||
+                                currentRoute?.startsWith("video/") == true
+                            if (!showRail && !showSettingDialoge && !isImmersiveVideoRoute && currentRoute?.startsWith("settings/") != true && currentRoute !in setOf("wrapped", "update", "listen_together/chat", "login", "equalizer", "ambient_mode")) {
                                 Box {
                                     // Apple Music-style progressive scrim: content fades out under
                                     // the floating glass bar instead of hard-clipping, so the bar
@@ -2022,7 +2027,7 @@ class MainActivity : ComponentActivity() {
 
                                 }
                             } else {
-                                if (currentRoute != "wrapped" && currentRoute != "update" && currentRoute != "listen_together/chat" && currentRoute != "ambient_mode") {
+                                if (!isImmersiveVideoRoute && currentRoute != "wrapped" && currentRoute != "update" && currentRoute != "listen_together/chat" && currentRoute != "ambient_mode") {
                                     BottomSheetPlayer(
                                         state = playerBottomSheetState,
                                         navController = navController,
