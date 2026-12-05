@@ -76,7 +76,7 @@ jobs:
         run: ./gradlew :app:assembleUniversalFossDebug --no-configuration-cache --console=plain --warning-mode summary -x lint
 
       - name: Build Arm64 GMS Release APK
-        if: github.event_name == 'workflow_dispatch' || inputs.build_release != false
+        if: github.event_name == 'push' || inputs.build_release != false
         env:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}

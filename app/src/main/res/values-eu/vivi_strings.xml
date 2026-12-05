@@ -57,7 +57,7 @@
     <string name="excluded_folders">Baztertutako karpetak</string>
     <string name="excluded_folders_desc">Aukeratu tokiko moduak gailuko zein karpeta eskaneatzen dituen</string>
     <string name="excluded_folders_empty">Oraindik ez da musikadun karpetarik aurkitu. Sakatu Eskaneatu gailua berriro bilatzeko.</string>
-    <string name="excluded_folders_permission">BeatWave-k gailu honetako audioa irakurtzeko baimena behar du zure karpetak zerrendatu aurretik.</string>
+    <string name="excluded_folders_permission">Matrix Wave-k gailu honetako audioa irakurtzeko baimena behar du zure karpetak zerrendatu aurretik.</string>
     <string name="excluded_folders_custom">Eskuz baztertuak</string>
     <string name="exclude_folder_add">Gehitu karpeta</string>
     <string name="excluded_folders_song_count">%1$d abesti</string>
@@ -136,13 +136,13 @@
     <string name="vivimusic_canvas_desc">Erreproduzigailuko albumaren azal finkoa begizta-bideo animatu batekin ordezten du, uneko abestirako bat dagoenean</string>
     <string name="canvas_source">Canvas iturria</string>
     <string name="canvas_source_auto">Automatikoa</string>
-    <string name="canvas_source_auto_desc">Lehenik Echo Music probatzen du, eta gero Apple Music, BeatWave eta Tidal. Uneko abestirako egokiena automatikoki aukeratzen du</string>
+    <string name="canvas_source_auto_desc">Lehenik Echo Music probatzen du, eta gero Apple Music, Matrix Wave eta Tidal. Uneko abestirako egokiena automatikoki aukeratzen du</string>
     <string name="canvas_source_echo_music">Echo Music</string>
     <string name="canvas_source_echo_music_desc">Komunitateak kudeatzen duen Echo Music canvas datu-basea soilik erabiltzen du. Erreproduzitzen ari den abestirako bat ekarri bada soilik erakusten du canvas bat</string>
     <string name="canvas_source_apple_music">Apple Music</string>
     <string name="canvas_source_apple_music_desc">Apple Music-en ikusizko animazioak soilik erabiltzen ditu. Apple Music-ek erreproduzitzen ari den abestirako bat badu soilik erakusten du canvas bat</string>
-    <string name="canvas_source_vivimusic">BeatWave</string>
-    <string name="canvas_source_vivimusic_desc">BeatWave-k hautatutako canvas liburutegia soilik erabiltzen du. Erreproduzitzen ari den abestirako bat gehitu bada soilik erakusten du canvas bat</string>
+    <string name="canvas_source_vivimusic">Matrix Wave</string>
+    <string name="canvas_source_vivimusic_desc">Matrix Wave-k hautatutako canvas liburutegia soilik erabiltzen du. Erreproduzitzen ari den abestirako bat gehitu bada soilik erakusten du canvas bat</string>
     <string name="canvas_source_tidal">Tidal</string>
     <string name="canvas_source_tidal_desc">Tidal-en ikusizko animazioak soilik erabiltzen ditu. Tidal-ek erreproduzitzen ari den abestirako bat badu soilik erakusten du canvas bat</string>
     <string name="show_album_canvas">Erakutsi albumaren canvas-a</string>
@@ -232,7 +232,7 @@
     <string name="slim">Argala</string>
     <string name="waveform">Uhin-forma</string>
     <string name="brand_font">Bistaratze-letra</string>
-    <string name="brand_font_desc">Erabili Chillax BEATWAVE logotipoan eta artistaren orriko izenburuan</string>
+    <string name="brand_font_desc">Erabili Chillax MATRIX WAVE logotipoan eta artistaren orriko izenburuan</string>
     <string name="custom_font">Letra-tipo pertsonalizatua</string>
     <string name="custom_font_none">Sakatu .ttf edo .otf letra-tipo bat instalatzeko, aplikazio osoan aplikatzen dena</string>
     <string name="custom_font_set">Letra-tipo pertsonalizatua instalatuta. Sakatu ordezteko</string>
@@ -461,7 +461,7 @@
     <string name="enable_scrobbling">Gaitu scrobbling-a</string>
     <string name="lastfm_now_playing">Bidali orain entzuten ari zarena</string>
     <string name="last_fm_send_likes">Bidali gogokoak/ez-gogokoak</string>
-    <string name="last_fm_send_likes_description">Markatu abestiak maite/ez-maite gisa Last.fm-n BeatWave-n gogoko/ez-gogoko gisa markatzean</string>
+    <string name="last_fm_send_likes_description">Markatu abestiak maite/ez-maite gisa Last.fm-n Matrix Wave-n gogoko/ez-gogoko gisa markatzean</string>
     <string name="logging_in">Saioa hasten…</string>
 
     <string name="scrobbling_configuration">Scrobbling-aren konfigurazioa</string>
@@ -529,7 +529,7 @@
     <string name="karaoke">Karaokea</string>
     <string name="apple_music_style">Apple Music</string>
     <string name="apple_music_style_letter">Apple Music V2 (letraz letra)</string>
-    <string name="vivimusic_1">BeatWave (jariakorra)</string>
+    <string name="vivimusic_1">Matrix Wave (jariakorra)</string>
     <string name="apple_music_lyrics_blur">Apple Music letren lausotzea</string>
     <string name="apple_music_lyrics_blur_desc">Lausotu lerro inaktiboak, letra aktiboan arreta jartzeko</string>
     <string name="lyrics_v2_fluid">Letrak V2 (jariakorra)</string>
@@ -559,19 +559,19 @@
     <string name="wrapped_total_artists_subtitle">artista desberdin</string>
     <string name="wrapped_total_songs_title">Entzun dituzunak:</string>
     <string name="wrapped_total_songs_subtitle">abesti desberdin</string>
-    <string name="wrapped_intro_title">BeatWave</string>
+    <string name="wrapped_intro_title">Matrix Wave</string>
     <string name="wrapped_intro_subtitle">iritsi da zer entzun duzun ikusteko unea</string>
     <string name="wrapped_intro_button">goazen!</string>
-    <string name="wrapped_end_thanks">Eskerrik asko BeatWave-rekin entzuteagatik!</string>
+    <string name="wrapped_end_thanks">Eskerrik asko Matrix Wave-rekin entzuteagatik!</string>
     <string name="wrapped_end_create_playlist">Sortu zure urteko laburpenaren zerrenda</string>
     <string name="wrapped_end_creating_playlist">Sortzen...</string>
     <string name="wrapped_end_playlist_saved">Erreprodukzio-zerrenda gordeta</string>
-    <string name="wrapped_logo_content_description">BeatWave logotipoa</string>
+    <string name="wrapped_logo_content_description">Matrix Wave logotipoa</string>
     <string name="wrapped_year">2025</string>
     <string name="wrapped_ready_title">ZURE URTEKO LABURPENA PREST DAGO!</string>
     <string name="wrapped_ready_subtitle">Ikus dezagun zer maite izan duzun aurten.</string>
     <string name="wrapped_thank_you">Eskerrik asko entzuteagatik</string>
-    <string name="wrapped_special_thanks">Esker bereziak Vividh-i, BeatWave oinarritzat duen aplikazioa sortzeagatik</string>
+    <string name="wrapped_special_thanks">Esker bereziak Vividh-i, Matrix Wave oinarritzat duen aplikazioa sortzeagatik</string>
     <string name="wrapped_close">Itxi laburpena</string>
     <string name="wrapped_playlist_title">Zure %s laburpena</string>
     <string name="wrapped_create_playlist">Sortu erreprodukzio-zerrenda</string>
@@ -645,9 +645,9 @@
     <string name="plays">entzunaldi</string>
     <string name="casting_to">Hona igortzen: %s</string>
     <string name="progress_percent">Aurrerapena: %%%s</string>
-    <string name="listening_to_vivimusic">BeatWave entzuten</string>
+    <string name="listening_to_vivimusic">Matrix Wave entzuten</string>
     <string name="listen_on_youtube_music">Entzun YouTube Music-en</string>
-    <string name="visit_vivimusic">Bisitatu BeatWave</string>
+    <string name="visit_vivimusic">Bisitatu Matrix Wave</string>
     <string name="open">Ireki</string>
     <string name="failed_to_create_image">Ezin izan da irudia sortu: %s</string>
     <string name="copied_title">Izenburua kopiatuta</string>
@@ -664,13 +664,13 @@
     <!-- Widget strings -->
     <string name="album_art">Albumaren azala</string>
     <string name="no_song_playing">Ez dago abestirik erreproduzitzen</string>
-    <string name="tap_to_open">Sakatu BeatWave irekitzeko</string>
+    <string name="tap_to_open">Sakatu Matrix Wave irekitzeko</string>
     <string name="previous">Aurrekoa</string>
     <string name="play_pause">Erreproduzitu/Pausatu</string>
     <string name="next">Hurrengoa</string>
     <string name="like">Gogoko</string>
     <string name="not_playing">Ez dago abestirik erreproduzitzen</string>
-    <string name="tap_to_play">Sakatu BeatWave irekitzeko</string>
+    <string name="tap_to_play">Sakatu Matrix Wave irekitzeko</string>
     <string name="widget_description">Erreprodukzio-kontrolak dituen musika-widgeta</string>
     <string name="queue_widget_description">Ilararen aurrebista duen musika-erreproduzigailua</string>
     <string name="turntable_widget_description">Musika-widget biribila, erreproduzitzeko eta gogoko egiteko kontrolekin</string>
@@ -880,7 +880,7 @@
     <string name="crash_share_logs">Partekatu erregistroak</string>
     <string name="copy_logs">Kopiatu erregistroak</string>
     <string name="crash_share_title">Partekatu hutsegite-txostena</string>
-    <string name="crash_report_subject">BeatWave hutsegite-txostena</string>
+    <string name="crash_report_subject">Matrix Wave hutsegite-txostena</string>
     <string name="crash_close">Itxi</string>
     <string name="crash_no_log">Ez dago hutsegite-erregistrorik</string>
 
@@ -934,7 +934,7 @@
     <string name="delete_from_history">Ezabatu historiatik</string>
     <string name="re_listen">Entzun berriro</string>
     <string name="hold_to_recognize">Eduki sakatuta bilaketa-ikonoa musika ezagutzeko</string>
-    <string name="play_on_app">Erreproduzitu BeatWave-n</string>
+    <string name="play_on_app">Erreproduzitu Matrix Wave-n</string>
     <string name="recognized_track">Ezagututako abestia</string>
 
     <!-- CSV Import Strings -->
@@ -973,9 +973,9 @@
     <string name="discord_rpc_preview">Rich Presence aurrebista</string>
     <string name="discord_presence">Presentzia</string>
     <string name="discord_connect_description">Hasi saioa Discorden zer entzuten ari zaren partekatzeko</string>
-    <string name="discord_playing_vivimusic">BeatWave-n jolasten</string>
-    <string name="discord_watching_vivimusic">BeatWave ikusten</string>
-    <string name="discord_competing_vivimusic">BeatWave-n lehiatzen</string>
+    <string name="discord_playing_vivimusic">Matrix Wave-n jolasten</string>
+    <string name="discord_watching_vivimusic">Matrix Wave ikusten</string>
+    <string name="discord_competing_vivimusic">Matrix Wave-n lehiatzen</string>
     <string name="discord_activity_name">Jardueraren izena</string>
     <string name="discord_activity_name_description">Jardueraren izen pertsonalizatua (utzi hutsik lehenetsia erabiltzeko)</string>
     <string name="discord_advanced_mode">Modu aurreratua</string>
@@ -1035,7 +1035,7 @@
 
     <string name="perm_required">Beharrezko</string>
     <string name="perm_permissions">baimenak</string>
-    <string name="perm_intro_text">Baimen hauek beharrezkoak dira BeatWave-k ondo funtziona dezan. Eman itzazu jarraitzeko.</string>
+    <string name="perm_intro_text">Baimen hauek beharrezkoak dira Matrix Wave-k ondo funtziona dezan. Eman itzazu jarraitzeko.</string>
 
     <string name="perm_notif_title">Jakinarazpenak</string>
     <string name="perm_notif_desc">Jakin berehala musika erreproduzitzen ari denean, eta kontrolatu jakinarazpen-barratik.</string>
@@ -1045,7 +1045,7 @@
 
     <string name="feat_discover">Ezagutu</string>
     <string name="feat_features">ezaugarriak</string>
-    <string name="feat_intro">Arakatu BeatWave-k zure musika-bidaiarako eskaintzen duen guztia.</string>
+    <string name="feat_intro">Arakatu Matrix Wave-k zure musika-bidaiarako eskaintzen duen guztia.</string>
 
     <string name="feat_lyrics_title">Letra adimendunak</string>
     <string name="feat_lyrics_desc">Gozatu hitzez hitz sinkronizatutako letrez milioika abestitan.</string>
@@ -1075,7 +1075,7 @@
     <string name="welcome_update_status">eguneratuta</string>
     <string name="welcome_update_intro">Azken ezaugarriak eta segurtasun-hobekuntzak dituzula ziurtatzen.</string>
     <string name="welcome_checking_updates">Eguneratzeak bilatzen…</string>
-    <string name="welcome_up_to_date">BeatWave eguneratuta dago!</string>
+    <string name="welcome_up_to_date">Matrix Wave eguneratuta dago!</string>
     <string name="welcome_update_available">Bertsio berria erabilgarri: %s</string>
     <string name="welcome_everything_ready">Dena eguneratuta dago orain</string>
     <string name="commits_title">Commit-ak</string>
@@ -1246,8 +1246,8 @@
     <string name="login_validation_failed_final">Saio-hasierak huts egin du. Itzuli atzera eta saiatu berriro.</string>
     <string name="support_section">Laguntza</string>
     <string name="support_upi">UPI</string>
-    <string name="donation_prompt_title">Gustatzen zaizu BeatWave?</string>
-    <string name="donation_prompt_message">BeatWave erabilgarria izan bazaizu, pentsatu ekarpen txiki bat egitea proiektuak aurrera jarrai dezan. Guztiz aukerakoa, inoiz ez derrigorrezkoa.</string>
+    <string name="donation_prompt_title">Gustatzen zaizu Matrix Wave?</string>
+    <string name="donation_prompt_message">Matrix Wave erabilgarria izan bazaizu, pentsatu ekarpen txiki bat egitea proiektuak aurrera jarrai dezan. Guztiz aukerakoa, inoiz ez derrigorrezkoa.</string>
     <string name="donation_prompt_upi">Lagundu UPI bidez</string>
     <string name="donation_prompt_later">Agian geroago</string>
     <string name="donation_prompt_dont_ask">Ez galdetu berriro</string>

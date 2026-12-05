@@ -398,7 +398,7 @@ fun AodScreen(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = mediaMetadata?.artists?.joinToString { it.name } ?: "BeatWave",
+                    text = mediaMetadata?.artists?.joinToString { it.name } ?: "Matrix Wave",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Normal,
                     color = Color.White.copy(alpha = (dimLevel * 0.6f).coerceIn(0.2f, 0.75f)),

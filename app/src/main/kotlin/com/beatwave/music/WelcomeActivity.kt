@@ -1,99 +1,62 @@
-@file:OptIn(ExperimentalTextApi::class)
+/**
+ * Matrix Wave (BeatWave Derivative) (C) 2026
+ * Licensed under GPL-3.0 | Preserves upstream BeatWave attribution
+ */
 
 package com.beatwave.music
 
 import android.Manifest
-import android.app.NotificationManager
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.CircularProgressIndicator
-import com.beatwave.music.utils.SpotifyLikedSongsImporter
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.CloudQueue
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.HighQuality
-import androidx.compose.material.icons.rounded.Lyrics
-import androidx.compose.material.icons.rounded.Gavel
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material.icons.rounded.BlurOn
-import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeFloatingActionButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -101,88 +64,40 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.ExperimentalTextApi
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.lifecycleScope
+import com.beatwave.music.constants.DefaultLocalOnlyMode
 import com.beatwave.music.constants.IsFirstRunKey
-import com.beatwave.music.constants.DataSyncIdKey
-import com.beatwave.music.constants.InnerTubeCookieKey
-import com.beatwave.music.constants.SpotifySessionKey
-import com.beatwave.music.constants.VisitorDataKey
-import com.beatwave.music.viewmodels.SpotifySession
-import com.music.innertube.YouTube
-import com.music.spotify.Spotify
-import com.music.spotify.SpotifyAuth
+import com.beatwave.music.constants.LocalOnlyModeKey
+import com.beatwave.music.constants.MatrixThemePresetKey
+import com.beatwave.music.ui.component.MatrixGlassCard
+import com.beatwave.music.ui.theme.LocalMatrixPalette
+import com.beatwave.music.ui.theme.MatrixPaletteTokens
+import com.beatwave.music.ui.theme.MatrixThemePreset
+import com.beatwave.music.ui.theme.rememberBrandFontFamily
 import com.beatwave.music.ui.theme.vivimusicTheme
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
-import com.beatwave.music.ui.utils.safeOpenUri
 import com.beatwave.music.utils.dataStore
 import com.beatwave.music.utils.get
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
+import com.beatwave.music.utils.rememberPreference
 import kotlinx.coroutines.launch
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
-import java.util.concurrent.atomic.AtomicReference
-import kotlin.math.absoluteValue
-import androidx.datastore.preferences.core.edit
-import android.graphics.Bitmap
-import android.view.ViewGroup
-import android.webkit.CookieManager
-import android.webkit.JavascriptInterface
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.TopAppBar
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.webkit.WebSettingsCompat
-import androidx.webkit.WebViewFeature
 
-data class OnboardingPageInfo(
-    val content: @Composable (onUpdateScrollState: (Boolean) -> Unit) -> Unit
-)
-
+/**
+ * Clean, minimalistic post-install Matrix Wave start screen styled in
+ * Matrix Wave's Super Crystal Liquid Glass aesthetic.
+ */
 class WelcomeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         runCatching { installSplashScreen() }
@@ -198,15 +113,12 @@ class WelcomeActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         setContent {
-            androidx.compose.runtime.CompositionLocalProvider(
-                LocalPlayerAwareWindowInsets provides androidx.compose.foundation.layout.WindowInsets.systemBars
+            CompositionLocalProvider(
+                LocalPlayerAwareWindowInsets provides WindowInsets.systemBars,
             ) {
-                vivimusicTheme {
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = MaterialTheme.colorScheme.background
-                    ) {
-                        WelcomePagerScreen(onFinished = {
+                vivimusicTheme(darkTheme = true, pureBlack = false) {
+                    MatrixWelcomeScreen(
+                        onFinished = {
                             lifecycleScope.launch {
                                 runCatching { dataStore.edit { it[IsFirstRunKey] = false } }
                                 if (forceShow) {
@@ -215,8 +127,8 @@ class WelcomeActivity : ComponentActivity() {
                                     finishOnboarding()
                                 }
                             }
-                        })
-                    }
+                        },
+                    )
                 }
             }
         }
@@ -230,1667 +142,561 @@ class WelcomeActivity : ComponentActivity() {
         }
         finish()
     }
-
 }
 
-@OptIn(ExperimentalTextApi::class)
-val GoogleSansFlex: FontFamily
-    get() = runCatching {
-        FontFamily(
-            Font(
-                resId = com.beatwave.music.R.font.google_sans_flex,
-                weight = FontWeight.Normal,
-                style = FontStyle.Normal
-            )
-        )
-    }.getOrDefault(FontFamily.Default)
-
-@OptIn(ExperimentalTextApi::class)
 @Composable
-fun WelcomePagerScreen(onFinished: () -> Unit) {
+private fun MatrixWelcomeScreen(
+    onFinished: () -> Unit,
+) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
-    val commonAnimSpec = tween<Float>(durationMillis = 200, easing = FastOutSlowInEasing)
-    val commonDpAnimSpec = tween<Dp>(durationMillis = 200, easing = FastOutSlowInEasing)
+    val palette = LocalMatrixPalette.current
+    val pagerState = rememberPagerState(pageCount = { 3 })
 
-    val topCardShape =
-        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
-    val middleCardShape = RoundedCornerShape(4.dp)
-    val bottomCardShape =
-        RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
+    var localOnlyMode by rememberPreference(LocalOnlyModeKey, DefaultLocalOnlyMode)
+    var presetName by rememberPreference(
+        MatrixThemePresetKey,
+        defaultValue = MatrixThemePreset.DYNAMIC_ALBUM_ART.name,
+    )
+    val selectedPreset = remember(presetName) { MatrixThemePreset.fromNameOrDefault(presetName) }
 
-    val customWelcomeFontFamily = remember {
-        runCatching {
-            FontFamily(
-                Font(
-                    resId = com.beatwave.music.R.font.sans_flex,
-                    weight = FontWeight.Light
-                )
-            )
-        }.getOrDefault(FontFamily.Default)
+    val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Manifest.permission.READ_MEDIA_AUDIO
+    } else {
+        Manifest.permission.READ_EXTERNAL_STORAGE
     }
 
-    val thinHeaderStyle = TextStyle(
-        fontFamily = customWelcomeFontFamily,
-        fontSize = 48.sp
-    )
-
+    var hasAudioPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED,
+        )
+    }
     var hasNotificationPermission by remember {
         mutableStateOf(
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                 ContextCompat.checkSelfPermission(
                     context,
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) == PackageManager.PERMISSION_GRANTED
-            } else true
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) == PackageManager.PERMISSION_GRANTED,
         )
     }
 
-    var canInstallPackages by remember {
-        mutableStateOf(
-            if (BuildConfig.FLAVOR.contains("gms") && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
-            } else true
-        )
-    }
-
-    var showYtLogin by remember { mutableStateOf(false) }
-    var showSpotifyLogin by remember { mutableStateOf(false) }
-    var isYtConnected by remember {
-        mutableStateOf(context.dataStore.get(InnerTubeCookieKey, "").isNotBlank())
-    }
-    var isSpotifyConnected by remember {
-        mutableStateOf(context.dataStore.get(SpotifySessionKey, "").isNotBlank())
-    }
-    var isImportingSpotifyLiked by remember { mutableStateOf(false) }
-    var spotifyLikedImportDone by remember { mutableStateOf(false) }
-    var importedSpotifyLikedCount by remember { mutableStateOf(0) }
-
-    var isLastPageScrolledToEnd by remember { mutableStateOf(true) }
-
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    hasNotificationPermission = ContextCompat.checkSelfPermission(
-                        context,
-                        Manifest.permission.POST_NOTIFICATIONS
-                    ) == PackageManager.PERMISSION_GRANTED
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    canInstallPackages = runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
-                }
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    val notificationLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-        onResult = { isGranted ->
-            hasNotificationPermission = isGranted
-        }
-    )
-
-    val installParamsLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            canInstallPackages = runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
-        }
-    }
-
-    val pages = listOf(
-        OnboardingPageInfo(
-            content = { _ ->
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.Start
-                ) {
-                    Spacer(modifier = Modifier.height(80.dp))
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
-                            border = androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
-                            shadowElevation = 8.dp,
-                            modifier = Modifier.size(58.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(10.dp)) {
-                                androidx.compose.foundation.Image(
-                                    painter = painterResource(com.beatwave.music.R.drawable.beatwave_logo),
-                                    contentDescription = "BeatWave Logo",
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = androidx.compose.ui.layout.ContentScale.Fit
-                                )
-                            }
-                        }
-                        Column {
-                            Text(
-                                text = stringResource(com.beatwave.music.R.string.welcome_to),
-                                style = thinHeaderStyle,
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                            Text(
-                                text = stringResource(com.beatwave.music.R.string.app_name).uppercase(),
-                                fontFamily = GoogleSansFlex,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 42.sp,
-                                color = MaterialTheme.colorScheme.primary,
-                                lineHeight = 46.sp
-                            )
-                        }
-                    }
-
-                    val flavorSuffix = if (BuildConfig.FLAVOR.contains("gms", ignoreCase = true)) "Gms Edition" else "Foss Edition"
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(start = 2.dp)
-                    ) {
-                        Text(
-                            text = flavorSuffix,
-                            fontFamily = GoogleSansFlex,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-
-                        Spacer(modifier = Modifier.width(8.dp))
-
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
-                        ) {
-                            Text(
-                                text = "v${BuildConfig.VERSION_NAME}",
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        BeatWaveSonicWaveformVisualizer(
-                            modifier = Modifier.size(280.dp)
-                        )
-
-                        Spacer(modifier = Modifier.height(32.dp))
-
-                        Text(
-                            text = stringResource(com.beatwave.music.R.string.welcome_preparing_subtitle),
-                            fontFamily = GoogleSansFlex,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                    Spacer(modifier = Modifier.weight(1.2f))
-                }
-            }
-        ),
-        OnboardingPageInfo(
-            content = { _ ->
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.Start
-                ) {
-                    Spacer(modifier = Modifier.height(80.dp))
-
-                    Text(
-                        text = stringResource(com.beatwave.music.R.string.perm_required),
-                        style = thinHeaderStyle,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = stringResource(com.beatwave.music.R.string.perm_permissions),
-                        fontFamily = GoogleSansFlex,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 48.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        lineHeight = 56.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = stringResource(com.beatwave.music.R.string.perm_intro_text),
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            fontFamily = GoogleSansFlex
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Spacer(modifier = Modifier.height(32.dp))
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                    ) {
-                        PermissionCard(
-                            icon = rememberVectorPainter(Icons.Rounded.Notifications),
-                            iconColor = Color(0xFFffaee4),
-                            iconTint = Color(0xFF8d0053),
-                            title = stringResource(com.beatwave.music.R.string.perm_notif_title),
-                            description = stringResource(com.beatwave.music.R.string.perm_notif_desc),
-                            shape = if (BuildConfig.FLAVOR.contains("gms", ignoreCase = true)) topCardShape else RoundedCornerShape(20.dp),
-                            control = {
-                                Switch(
-                                    checked = hasNotificationPermission,
-                                    onCheckedChange = {
-                                        if (hasNotificationPermission) {
-                                            val intent =
-                                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                                                    putExtra(
-                                                        Settings.EXTRA_APP_PACKAGE,
-                                                        context.packageName
-                                                    )
-                                                }
-                                            context.startActivity(intent)
-                                        } else {
-                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                            }
-                                        }
-                                    },
-                                    thumbContent = {
-                                        Icon(
-                                            imageVector = if (hasNotificationPermission) Icons.Rounded.Check else Icons.Rounded.Close,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                )
-                            },
-                            onClick = {
-                                if (hasNotificationPermission) {
-                                    val intent =
-                                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                                            putExtra(
-                                                Settings.EXTRA_APP_PACKAGE,
-                                                context.packageName
-                                            )
-                                        }
-                                    context.startActivity(intent)
-                                } else {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                        notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    }
-                                }
-                            }
-                        )
-
-                        if (BuildConfig.FLAVOR.contains("gms", ignoreCase = true)) {
-                            Spacer(modifier = Modifier.height(2.dp))
-
-                            PermissionCard(
-                                icon = rememberVectorPainter(Icons.Rounded.SystemUpdate),
-                                iconColor = Color(0xFFffb683),
-                                iconTint = Color(0xFF753403),
-                                title = stringResource(com.beatwave.music.R.string.perm_install_title),
-                                description = stringResource(com.beatwave.music.R.string.perm_install_desc),
-                                shape = bottomCardShape,
-                                control = {
-                                    Icon(
-                                        imageVector = if (canInstallPackages) Icons.Rounded.Check else Icons.Rounded.ChevronRight,
-                                        contentDescription = null,
-                                        tint = if (canInstallPackages) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                },
-                                onClick = {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                        val intent =
-                                            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
-                                                data = Uri.parse("package:${context.packageName}")
-                                            }
-                                        installParamsLauncher.launch(intent)
-                                    }
-                                }
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(100.dp))
-                    }
-                }
-            }
-        ),
-        OnboardingPageInfo(
-            content = { _ ->
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.Start
-                ) {
-                    Spacer(modifier = Modifier.height(80.dp))
-
-                    Text(
-                        text = "Connect Your",
-                        style = thinHeaderStyle,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = "Music Account",
-                        fontFamily = GoogleSansFlex,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 48.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        lineHeight = 56.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = "Sign in to YouTube Music or Spotify to sync your library, playlists, and recommendations. You can also skip and connect anytime.",
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            fontFamily = GoogleSansFlex
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Spacer(modifier = Modifier.height(32.dp))
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                    ) {
-                        PermissionCard(
-                            icon = painterResource(com.beatwave.music.R.drawable.music_note),
-                            iconColor = if (isYtConnected) Color(0xFF80da88) else Color(0xFFffb4ab),
-                            iconTint = if (isYtConnected) Color(0xFF00522c) else Color(0xFF93000a),
-                            title = "YouTube Music",
-                            description = if (isYtConnected) "Account connected! Playlists and history will sync automatically." else "Sync your playlists, subscriptions, history & liked songs.",
-                            shape = topCardShape,
-                            control = {
-                                if (isYtConnected) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = Color(0xFF80da88).copy(alpha = 0.2f),
-                                        modifier = Modifier.padding(end = 4.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = null,
-                                                tint = Color(0xFF00522c),
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = "Connected",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF00522c)
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Rounded.ChevronRight,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            },
-                            onClick = {
-                                showYtLogin = true
-                            }
-                        )
-
-                        Spacer(modifier = Modifier.height(2.dp))
-
-                        PermissionCard(
-                            icon = painterResource(com.beatwave.music.R.drawable.spotify),
-                            iconColor = if (isSpotifyConnected) Color(0xFF80da88) else Color(0xFFb2f5ea),
-                            iconTint = if (isSpotifyConnected) Color(0xFF00522c) else Color(0xFF005448),
-                            title = "Spotify",
-                            description = if (isSpotifyConnected) "Connected! Playlists, liked tracks & algorithm active." else "Import playlists, liked tracks & Spotify recommendation engine.",
-                            shape = if (isSpotifyConnected) middleCardShape else bottomCardShape,
-                            control = {
-                                if (isSpotifyConnected) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = Color(0xFF80da88).copy(alpha = 0.2f),
-                                        modifier = Modifier.padding(end = 4.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = null,
-                                                tint = Color(0xFF00522c),
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = "Connected",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF00522c)
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Rounded.ChevronRight,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            },
-                            onClick = {
-                                showSpotifyLogin = true
-                            }
-                        )
-
-                        if (isSpotifyConnected) {
-                            Spacer(modifier = Modifier.height(2.dp))
-
-                            PermissionCard(
-                                icon = painterResource(com.beatwave.music.R.drawable.favorite),
-                                iconColor = if (spotifyLikedImportDone) Color(0xFF80da88) else Color(0xFFffaee4),
-                                iconTint = if (spotifyLikedImportDone) Color(0xFF00522c) else Color(0xFF8d0053),
-                                title = "Import Spotify Liked Songs",
-                                description = when {
-                                    isImportingSpotifyLiked -> "Importing Spotify Liked Songs... ($importedSpotifyLikedCount)"
-                                    spotifyLikedImportDone -> "Imported $importedSpotifyLikedCount liked songs into BeatWave library!"
-                                    else -> "Sync your Spotify Liked Songs directly into your local library."
-                                },
-                                shape = bottomCardShape,
-                                control = {
-                                    if (spotifyLikedImportDone) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = Color(0xFF80da88).copy(alpha = 0.2f),
-                                            modifier = Modifier.padding(end = 4.dp)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.Check,
-                                                    contentDescription = null,
-                                                    tint = Color(0xFF00522c),
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text(
-                                                    text = "Imported",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = Color(0xFF00522c)
-                                                )
-                                            }
-                                        }
-                                    } else if (isImportingSpotifyLiked) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(20.dp),
-                                            strokeWidth = 2.dp,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Rounded.CloudDownload,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                },
-                                onClick = {
-                                    if (!isImportingSpotifyLiked && !spotifyLikedImportDone) {
-                                        isImportingSpotifyLiked = true
-                                        scope.launch {
-                                            val result = SpotifyLikedSongsImporter.importLikedSongs(
-                                                context = context,
-                                                onProgress = { done, _ -> importedSpotifyLikedCount = done }
-                                            )
-                                            isImportingSpotifyLiked = false
-                                            result.onSuccess { count ->
-                                                importedSpotifyLikedCount = count
-                                                spotifyLikedImportDone = true
-                                            }
-                                        }
-                                    }
-                                }
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(100.dp))
-                    }
-                }
-            }
-        ),
-        OnboardingPageInfo(
-            content = { _ ->
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.Start
-                ) {
-                    Spacer(modifier = Modifier.height(80.dp))
-
-                    Text(
-                        text = "Join our",
-                        style = thinHeaderStyle,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = "Community",
-                        fontFamily = GoogleSansFlex,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 48.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        lineHeight = 56.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = "BeatWave is open-source and depends on community support to grow. Your help makes a difference!",
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            fontFamily = GoogleSansFlex
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Spacer(modifier = Modifier.height(32.dp))
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                    ) {
-                        PermissionCard(
-                            icon = rememberVectorPainter(Icons.Rounded.Star),
-                            iconColor = Color(0xFFfff1a8),
-                            iconTint = Color(0xFF8d6e00),
-                            title = "Star on GitHub",
-                            description = "Help us reach more people by starring our repository.",
-                            shape = topCardShape,
-                            control = {
-                                Icon(
-                                    imageVector = Icons.Rounded.ChevronRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            onClick = {
-                                uriHandler.safeOpenUri(context, "https://github.com/beatlabs790/BeatWave")
-                            }
-                        )
-
-                        Spacer(modifier = Modifier.height(2.dp))
-
-                        PermissionCard(
-                            icon = painterResource(com.beatwave.music.R.drawable.discord),
-                            iconColor = Color(0xFF67d4ff),
-                            iconTint = Color(0xFF004e5d),
-                            title = "Join Discord",
-                            description = "Get the latest updates and chat with the community.",
-                            shape = bottomCardShape,
-                            control = {
-                                Icon(
-                                    imageVector = Icons.Rounded.ChevronRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            onClick = {
-                                uriHandler.safeOpenUri(context, "https://discord.gg/spbuDTePSR")
-                            }
-                        )
-
-                        Spacer(modifier = Modifier.height(100.dp))
-                    }
-                }
-            }
-        ),
-        OnboardingPageInfo(
-            content = { onUpdateScroll ->
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.Start
-                ) {
-                    Spacer(modifier = Modifier.height(80.dp))
-
-                    Column(modifier = Modifier.padding(bottom = 16.dp)) {
-                        Text(
-                            text = stringResource(com.beatwave.music.R.string.feat_discover),
-                            style = thinHeaderStyle,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = stringResource(com.beatwave.music.R.string.feat_features),
-                            fontFamily = GoogleSansFlex,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 48.sp,
-                            color = MaterialTheme.colorScheme.primary,
-                            lineHeight = 56.sp
-                        )
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Text(
-                            text = stringResource(com.beatwave.music.R.string.feat_intro),
-                            style = MaterialTheme.typography.bodyLarge.copy(
-                                fontFamily = GoogleSansFlex
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    Box(modifier = Modifier.weight(1f)) {
-                        val scrollState = rememberScrollState()
-
-                        val isAtBottom by remember {
-                            derivedStateOf {
-                                val layoutInfo = scrollState.maxValue
-                                layoutInfo == 0 || scrollState.value >= (layoutInfo - 20)
-                            }
-                        }
-
-                        LaunchedEffect(isAtBottom) {
-                            onUpdateScroll(isAtBottom)
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(scrollState)
-                        ) {
-                            FeatureCard(
-                                icon = rememberVectorPainter(Icons.Rounded.Lyrics),
-                                iconColor = Color(0xFFffaee4),
-                                iconTint = Color(0xFF8d0053),
-                                title = stringResource(com.beatwave.music.R.string.feat_lyrics_title),
-                                description = stringResource(com.beatwave.music.R.string.feat_lyrics_desc),
-                                shape = topCardShape
-                            )
-
-                            Spacer(modifier = Modifier.height(2.dp))
-
-                            FeatureCard(
-                                icon = rememberVectorPainter(Icons.Rounded.CloudDownload),
-                                iconColor = Color(0xFF80da88),
-                                iconTint = Color(0xFF00522c),
-                                shape = middleCardShape,
-                                title = stringResource(com.beatwave.music.R.string.feat_download_title),
-                                description = stringResource(com.beatwave.music.R.string.feat_download_desc)
-                            )
-
-                            Spacer(modifier = Modifier.height(2.dp))
-
-                            FeatureCard(
-                                icon = rememberVectorPainter(Icons.Rounded.HighQuality),
-                                iconColor = Color(0xFFffb683),
-                                iconTint = Color(0xFF753403),
-                                title = stringResource(com.beatwave.music.R.string.feat_quality_title),
-                                description = stringResource(com.beatwave.music.R.string.feat_quality_desc),
-                                shape = middleCardShape
-                            )
-
-                            Spacer(modifier = Modifier.height(2.dp))
-
-                            FeatureCard(
-                                icon = rememberVectorPainter(Icons.Rounded.BlurOn),
-                                iconColor = Color(0xFFcabeff),
-                                iconTint = Color(0xFF1c0062),
-                                title = stringResource(com.beatwave.music.R.string.feat_glass_title),
-                                description = stringResource(com.beatwave.music.R.string.feat_glass_desc),
-                                shape = middleCardShape
-                            )
-
-                            Spacer(modifier = Modifier.height(2.dp))
-
-                            FeatureCard(
-                                icon = rememberVectorPainter(Icons.Rounded.Forum),
-                                iconColor = Color(0xFF67d4ff),
-                                iconTint = Color(0xFF004e5d),
-                                title = stringResource(com.beatwave.music.R.string.feat_discord_title),
-                                description = stringResource(com.beatwave.music.R.string.feat_discord_desc),
-                                shape = middleCardShape
-                            )
-
-                            if (BuildConfig.FLAVOR.contains("gms", ignoreCase = true)) {
-                                Spacer(modifier = Modifier.height(2.dp))
-
-                                FeatureCard(
-                                    icon = rememberVectorPainter(Icons.Rounded.SystemUpdate),
-                                    iconColor = Color(0xFF67d4ff),
-                                    iconTint = Color(0xFF004e5d),
-                                    title = stringResource(com.beatwave.music.R.string.feat_update_title),
-                                    description = stringResource(com.beatwave.music.R.string.feat_update_desc),
-                                    shape = middleCardShape
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(2.dp))
-
-                            FeatureCard(
-                                icon = rememberVectorPainter(Icons.Rounded.Gavel),
-                                iconColor = Color(0xFFb6c6ed),
-                                iconTint = Color(0xFF001b3f),
-                                title = stringResource(com.beatwave.music.R.string.feat_license_title),
-                                description = stringResource(com.beatwave.music.R.string.feat_license_desc),
-                                shape = middleCardShape
-                            )
-
-                            Spacer(modifier = Modifier.height(2.dp))
-
-                            FeatureCard(
-                                icon = rememberVectorPainter(Icons.Rounded.Terminal),
-                                iconColor = Color(0xFFcabeff),
-                                iconTint = Color(0xFF1c0062),
-                                title = stringResource(com.beatwave.music.R.string.feat_github_title),
-                                description = stringResource(com.beatwave.music.R.string.feat_github_desc),
-                                shape = bottomCardShape
-                            )
-
-                            Spacer(modifier = Modifier.height(100.dp))
-                        }
-                    }
-                }
-            }
-        )
-    )
-
-    val pagerState = rememberPagerState(pageCount = { pages.size })
-    val isFirstPage = pagerState.currentPage == 0
-    val isLastPage = pagerState.currentPage == pages.size - 1
-
-    BackHandler(enabled = !isFirstPage) {
-        scope.launch {
-            pagerState.animateScrollToPage(
-                pagerState.currentPage - 1,
-                animationSpec = commonAnimSpec
-            )
-        }
-    }
+    val audioPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted -> hasAudioPermission = granted }
+
+    val notifPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted -> hasNotificationPermission = granted }
+
+    val bgTop by animateColorAsState(palette.backgroundBase, tween(400), label = "welcomeBgTop")
+    val bgBottom by animateColorAsState(palette.surfaceDeep, tween(400), label = "welcomeBgBottom")
 
     Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(bgTop, bgBottom, palette.backgroundBase))),
     ) {
+        // Subtle Matrix Wave ambient glow orbs
+        Box(
+            modifier = Modifier
+                .size(320.dp)
+                .align(Alignment.TopEnd)
+                .background(
+                    Brush.radialGradient(
+                        listOf(palette.secondaryAccent.copy(alpha = 0.18f), Color.Transparent),
+                    ),
+                    CircleShape,
+                ),
+        )
+        Box(
+            modifier = Modifier
+                .size(340.dp)
+                .align(Alignment.BottomStart)
+                .background(
+                    Brush.radialGradient(
+                        listOf(palette.primaryAccent.copy(alpha = 0.20f), Color.Transparent),
+                    ),
+                    CircleShape,
+                ),
+        )
+
         Column(
             modifier = Modifier
-                .widthIn(max = 700.dp)
                 .fillMaxSize()
-                .padding(24.dp)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            HorizontalPager(
-                state = pagerState,
-                userScrollEnabled = false,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) { index ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            val pageOffset = pagerState.getOffsetDistanceInPages(index)
-                            val absOffset = pageOffset.absoluteValue.coerceIn(0f, 1f)
-                            alpha = 1f - absOffset
-                            translationX = pageOffset * size.width * 0.15f
-                            scaleX = 1f - absOffset * 0.05f
-                            scaleY = 1f - absOffset * 0.05f
-                        }
-                ) {
-                    pages[index].content { scrolledToEnd ->
-                        if (index == pages.size - 1) {
-                            isLastPageScrolledToEnd = true
-                        }
+            // Minimal top bar with Skip
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "MATRIX WAVE",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontFamily = rememberBrandFontFamily(),
+                        letterSpacing = 2.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = Color.White.copy(alpha = 0.72f),
+                )
+                if (pagerState.currentPage < 2) {
+                    TextButton(onClick = onFinished) {
+                        Text(
+                            text = "Skip",
+                            color = Color.White.copy(alpha = 0.72f),
+                        )
                     }
                 }
             }
 
-            Row(
+            HorizontalPager(
+                state = pagerState,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 16.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) { page ->
+                when (page) {
+                    0 -> WelcomeHeroStep()
+                    1 -> WelcomePermissionsStep(
+                        hasAudioPermission = hasAudioPermission,
+                        hasNotificationPermission = hasNotificationPermission,
+                        onGrantAudio = { audioPermLauncher.launch(audioPermission) },
+                        onGrantNotifications = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        },
+                    )
+                    else -> WelcomePersonalizeStep(
+                        localOnlyMode = localOnlyMode,
+                        onLocalOnlyChange = { localOnlyMode = it },
+                        selectedPreset = selectedPreset,
+                        onSelectPreset = { presetName = it.name },
+                    )
+                }
+            }
+
+            // Minimal page dots
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(vertical = 18.dp),
             ) {
-                pages.indices.forEach { index ->
-                    val selected = index == pagerState.currentPage
-                    val dotWidth by animateDpAsState(
-                        targetValue = if (selected) 20.dp else 6.dp,
-                        animationSpec = commonDpAnimSpec,
-                        label = "dotWidth"
+                repeat(3) { idx ->
+                    val active = pagerState.currentPage == idx
+                    val width by animateDpAsState(
+                        targetValue = if (active) 24.dp else 7.dp,
+                        animationSpec = tween(250),
+                        label = "dotWidth",
                     )
                     Box(
                         modifier = Modifier
-                            .padding(horizontal = 3.dp)
-                            .height(6.dp)
-                            .width(dotWidth)
-                            .clip(RoundedCornerShape(50))
+                            .height(7.dp)
+                            .width(width)
+                            .clip(CircleShape)
                             .background(
-                                if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
-                            )
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            val backButtonWeight by animateFloatAsState(
-                targetValue = if (isFirstPage) 0.0001f else 1f,
-                animationSpec = commonAnimSpec,
-                label = "backWeight"
-            )
-
-            val spacerWeight by animateFloatAsState(
-                targetValue = if (isFirstPage) 0.0001f else 0.05f,
-                animationSpec = commonAnimSpec,
-                label = "spacerWeight"
-            )
-
-            val alphaBack by animateFloatAsState(
-                targetValue = if (isFirstPage) 0f else 1f,
-                animationSpec = commonAnimSpec,
-                label = "backAlpha"
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 24.dp)
-                    .height(64.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(backButtonWeight)
-                        .fillMaxHeight()
-                        .alpha(alphaBack)
-                ) {
-                    WelcomeExpressiveButton(
-                        text = stringResource(com.beatwave.music.R.string.back_button_desc),
-                        onClick = {
-                            if (!isFirstPage) {
-                                scope.launch {
-                                    pagerState.animateScrollToPage(
-                                        pagerState.currentPage - 1,
-                                        animationSpec = commonAnimSpec
-                                    )
-                                }
-                            }
-                        },
-                        containerColor = Color.Transparent,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxSize(),
-                        isOutlined = true
-                    )
-                }
-
-                Spacer(modifier = Modifier.weight(spacerWeight))
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                ) {
-                    val isNextEnabled = !isLastPage || isLastPageScrolledToEnd
-
-                    val alphaNext by animateFloatAsState(
-                        targetValue = if (isNextEnabled) 1f else 0.5f,
-                        label = "nextAlpha"
-                    )
-
-                    WelcomeExpressiveButton(
-                        text = if (isLastPage) stringResource(com.beatwave.music.R.string.get_started) else stringResource(
-                            com.beatwave.music.R.string.next
-                        ),
-                        onClick = {
-                            if (isLastPage) {
-                                if (isLastPageScrolledToEnd) onFinished()
-                            } else {
-                                scope.launch {
-                                    pagerState.animateScrollToPage(
-                                        pagerState.currentPage + 1,
-                                        animationSpec = commonAnimSpec
-                                    )
-                                }
-                            }
-                        },
-                        containerColor = MaterialTheme.colorScheme.primary.copy(alpha = alphaNext),
-                        contentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = alphaNext),
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-            }
-        }
-
-        if (showYtLogin) {
-            WelcomeYouTubeLoginDialog(
-                onDismiss = { showYtLogin = false },
-                onLoginSuccess = { cookie, visitorData, dataSyncId ->
-                    showYtLogin = false
-                    scope.launch(Dispatchers.IO) {
-                        context.dataStore.edit { prefs ->
-                            prefs[InnerTubeCookieKey] = cookie
-                            if (visitorData.isNotBlank()) prefs[VisitorDataKey] = visitorData
-                            if (dataSyncId.isNotBlank()) prefs[DataSyncIdKey] = dataSyncId
-                        }
-                        YouTube.cookie = cookie
-                        if (visitorData.isNotBlank()) YouTube.visitorData = visitorData
-                        if (dataSyncId.isNotBlank()) YouTube.dataSyncId = dataSyncId.ifBlank { null }
-                        isYtConnected = true
-                    }
-                }
-            )
-        }
-
-        if (showSpotifyLogin) {
-            WelcomeSpotifyLoginDialog(
-                onDismiss = { showSpotifyLogin = false },
-                onCookiesCaptured = { spDc, spKey ->
-                    showSpotifyLogin = false
-                    scope.launch(Dispatchers.IO) {
-                        runCatching {
-                            val token = SpotifyAuth.fetchAccessToken(spDc, spKey).getOrThrow()
-                            Spotify.accessToken = token.accessToken
-                            val profile = Spotify.me().getOrNull()
-                            val newSession = SpotifySession(
-                                spDc = spDc,
-                                spKey = spKey,
-                                accessToken = token.accessToken,
-                                expiresAt = token.accessTokenExpirationTimestampMs,
-                                accountName = profile?.displayName,
-                                accountAvatarUrl = profile?.images?.firstOrNull()?.url
-                            )
-                            context.dataStore.edit { prefs ->
-                                prefs[SpotifySessionKey] = Json { ignoreUnknownKeys = true }.encodeToString(newSession)
-                            }
-                            isSpotifyConnected = true
-                        }
-                    }
-                }
-            )
-        }
-    }
-}
-
-@Composable
-fun BeatWaveSonicWaveformVisualizer(modifier: Modifier = Modifier) {
-    val infiniteTransition = rememberInfiniteTransition(label = "beatwaveSonic")
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.06f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulseScale"
-    )
-    val ringRotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(28000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "ringRotation"
-    )
-
-    // Single phase animation drives all waveform bars cleanly without composable loop calls
-    val wavePhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 6.2831855f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1600, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "wavePhase"
-    )
-
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val secondaryColor = MaterialTheme.colorScheme.secondary
-    val tertiaryColor = MaterialTheme.colorScheme.tertiary
-
-    Box(
-        modifier = modifier,
-        contentAlignment = Alignment.Center
-    ) {
-        // Sonic Wave Rings - robust stroke without hardware-incompatible dash effects
-        androidx.compose.foundation.Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = pulseScale
-                    scaleY = pulseScale
-                    rotationZ = ringRotation
-                }
-        ) {
-            val maxRadius = size.minDimension / 2f
-
-            drawCircle(
-                color = primaryColor.copy(alpha = 0.18f),
-                radius = maxRadius * 0.95f,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
-            )
-
-            drawCircle(
-                color = secondaryColor.copy(alpha = 0.28f),
-                radius = maxRadius * 0.78f,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5f.dp.toPx())
-            )
-
-            drawCircle(
-                color = tertiaryColor.copy(alpha = 0.35f),
-                radius = maxRadius * 0.60f,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx())
-            )
-        }
-
-        // Animated soundwave bars driven safely from wavePhase
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.size(140.dp, 80.dp)
-        ) {
-            val barCount = 9
-            for (i in 0 until barCount) {
-                val factor = kotlin.math.sin(wavePhase + i * 0.7f).coerceIn(-1f, 1f)
-                val normalized = (factor + 1f) / 2f
-                val barHeight = (18 + normalized * 48).dp
-                val barColor = if (i % 2 == 0) primaryColor else secondaryColor
-                Box(
-                    modifier = Modifier
-                        .width(7.dp)
-                        .height(barHeight)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(barColor)
-                )
-            }
-        }
-
-        // Center circular BeatWave emblem
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surface,
-            border = androidx.compose.foundation.BorderStroke(2.5.dp, primaryColor.copy(alpha = 0.9f)),
-            shadowElevation = 14.dp,
-            modifier = Modifier.size(80.dp)
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(14.dp)
-            ) {
-                androidx.compose.foundation.Image(
-                    painter = painterResource(com.beatwave.music.R.drawable.beatwave_logo),
-                    contentDescription = "BeatWave Logo",
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = androidx.compose.ui.layout.ContentScale.Fit
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun PermissionCard(
-    icon: Painter,
-    iconColor: Color,
-    iconTint: Color,
-    title: String,
-    description: String,
-    shape: Shape,
-    control: @Composable () -> Unit,
-    onClick: () -> Unit
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val pressProgress by animateFloatAsState(
-        targetValue = if (isPressed) 1f else 0f,
-        animationSpec = tween(durationMillis = 200),
-        label = "anim_shape"
-    )
-
-    val animatedShape = remember(shape, pressProgress) {
-        if (shape is RoundedCornerShape) {
-            object : Shape {
-                override fun createOutline(
-                    size: Size,
-                    layoutDirection: LayoutDirection,
-                    density: Density
-                ): Outline {
-                    val targetPx = with(density) { 20.dp.toPx() }
-                    fun lerp(start: Float, stop: Float, fraction: Float) =
-                        (1 - fraction) * start + fraction * stop
-
-                    val ts = lerp(shape.topStart.toPx(size, density), targetPx, pressProgress)
-                    val te = lerp(shape.topEnd.toPx(size, density), targetPx, pressProgress)
-                    val bs = lerp(shape.bottomStart.toPx(size, density), targetPx, pressProgress)
-                    val be = lerp(shape.bottomEnd.toPx(size, density), targetPx, pressProgress)
-
-                    return Outline.Rounded(
-                        androidx.compose.ui.geometry.RoundRect(
-                            rect = androidx.compose.ui.geometry.Rect(
-                                0f,
-                                0f,
-                                size.width,
-                                size.height
+                                if (active) palette.secondaryAccent else Color.White.copy(alpha = 0.24f),
                             ),
-                            topLeft = androidx.compose.ui.geometry.CornerRadius(ts),
-                            topRight = androidx.compose.ui.geometry.CornerRadius(te),
-                            bottomRight = androidx.compose.ui.geometry.CornerRadius(be),
-                            bottomLeft = androidx.compose.ui.geometry.CornerRadius(bs)
-                        )
                     )
                 }
             }
-        } else shape
-    }
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(animatedShape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null, 
-                onClick = onClick
-            ),
-        shape = animatedShape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        ListItem(
-            headlineContent = {
-                Text(
-                    text = title,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = GoogleSansFlex
-                )
-            },
-            supportingContent = {
-                Text(
-                    text = description,
-                    fontFamily = GoogleSansFlex,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            leadingContent = {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = iconColor,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            painter = icon,
-                            contentDescription = null,
-                            tint = iconTint,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                }
-            },
-            trailingContent = control,
-            colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = Color.Transparent)
-        )
-    }
-}
-
-@Composable
-fun FeatureCard(
-    icon: Painter,
-    iconColor: Color,
-    iconTint: Color,
-    title: String,
-    description: String,
-    shape: Shape
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape),
-        shape = shape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        ListItem(
-            headlineContent = {
-                Text(
-                    text = title,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = GoogleSansFlex
-                )
-            },
-            supportingContent = {
-                Text(
-                    text = description,
-                    fontFamily = GoogleSansFlex,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            leadingContent = {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = iconColor,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            painter = icon,
-                            contentDescription = null,
-                            tint = iconTint,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                }
-            },
-            colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = Color.Transparent)
-        )
-    }
-}
-
-@Composable
-fun WelcomeExpressiveButton(
-    text: String,
-    onClick: () -> Unit,
-    containerColor: Color,
-    contentColor: Color,
-    modifier: Modifier = Modifier,
-    isOutlined: Boolean = false
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.95f else 1f,
-        label = "buttonScale"
-    )
-
-    Surface(
-        onClick = onClick,
-        modifier = modifier
-            .clip(CircleShape)
-            .then(if (isPressed) Modifier.rotate(0f) else Modifier), // placeholder for scale
-        color = containerColor,
-        contentColor = contentColor,
-        border = if (isOutlined) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)) else null,
-        shape = CircleShape,
-        interactionSource = interactionSource
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = text,
-                fontWeight = FontWeight.Bold,
-                fontFamily = GoogleSansFlex,
-                fontSize = 18.sp
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun WelcomeYouTubeLoginDialog(
-    onDismiss: () -> Unit,
-    onLoginSuccess: (cookie: String, visitorData: String, dataSyncId: String) -> Unit,
-) {
-    val context = LocalContext.current
-    var webView by remember { mutableStateOf<WebView?>(null) }
-    var pageProgress by remember { mutableStateOf(0) }
-    var isLoading by remember { mutableStateOf(true) }
-    var hasCompletedLogin by remember { mutableStateOf(false) }
-    val coroutineScope = rememberCoroutineScope()
-    val liveVisitorData = remember { AtomicReference("") }
-    val liveDataSyncId = remember { AtomicReference("") }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            webView?.stopLoading()
-            webView?.loadUrl("about:blank")
-            webView?.destroy()
-            webView = null
-        }
-    }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
-    ) {
-        Scaffold(
-            topBar = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    TopAppBar(
-                        title = { Text("Log in to YouTube Music") },
-                        navigationIcon = {
-                            IconButton(onClick = onDismiss) {
-                                Icon(
-                                    painterResource(com.beatwave.music.R.drawable.close),
-                                    contentDescription = "Close"
-                                )
-                            }
-                        },
-                        actions = {
-                            IconButton(onClick = { webView?.reload() }) {
-                                Icon(
-                                    painterResource(com.beatwave.music.R.drawable.sync),
-                                    contentDescription = "Reload"
-                                )
-                            }
-                        },
-                        windowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-                    )
-                    if (isLoading || pageProgress in 1..99) {
-                        LinearProgressIndicator(
-                            progress = { pageProgress / 100f },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant
-                        )
-                    }
-                }
-            }
-        ) { paddingValues ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues)
-            ) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { webViewContext ->
-                        try {
-                            WebView(webViewContext).apply {
-                                layoutParams = ViewGroup.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT
-                                )
-                                settings.apply {
-                                    javaScriptEnabled = true
-                                    domStorageEnabled = true
-                                    databaseEnabled = true
-                                    setSupportZoom(true)
-                                    builtInZoomControls = true
-                                    displayZoomControls = false
-                                    userAgentString = userAgentString.replace("; wv", "")
-                                }
-                                if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
-                                    WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
-                                }
-                                addJavascriptInterface(object {
-                                @JavascriptInterface
-                                fun onRetrieveVisitorData(newVisitorData: String?) {
-                                    if (!newVisitorData.isNullOrBlank() && newVisitorData != "null") {
-                                        val decoded = android.net.Uri.decode(newVisitorData)
-                                        liveVisitorData.set(decoded)
-                                    }
-                                }
-                                @JavascriptInterface
-                                fun onRetrieveDataSyncId(newDataSyncId: String?) {
-                                    if (!newDataSyncId.isNullOrBlank() && newDataSyncId != "null") {
-                                        liveDataSyncId.set(newDataSyncId)
-                                    }
-                                }
-                            }, "Android")
-
-                            webChromeClient = object : WebChromeClient() {
-                                override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                    pageProgress = newProgress
-                                    if (newProgress >= 100) isLoading = false
-                                }
-                            }
-
-                            webViewClient = object : WebViewClient() {
-                                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                                    isLoading = true
-                                }
-                                override fun onPageFinished(view: WebView, url: String?) {
-                                    isLoading = false
-                                    loadUrl("javascript:Android.onRetrieveVisitorData(window.yt.config_.VISITOR_DATA)")
-                                    loadUrl("javascript:Android.onRetrieveDataSyncId(window.yt.config_.DATASYNC_ID)")
-
-                                    if (url?.startsWith("https://music.youtube.com") == true && !hasCompletedLogin) {
-                                        val cookie = CookieManager.getInstance().getCookie(url)
-                                        if (cookie.isNullOrBlank()) return
-                                        hasCompletedLogin = true
-                                        coroutineScope.launch {
-                                            var waitedMs = 0
-                                            while (liveVisitorData.get().isBlank() && waitedMs < 5000) {
-                                                delay(100)
-                                                waitedMs += 100
-                                            }
-                                            val newVisitorData = liveVisitorData.get()
-                                            val syncId = liveDataSyncId.get()
-                                            onLoginSuccess(cookie, newVisitorData, syncId)
-                                        }
-                                    }
-                                }
-                            }
-                            webView = this
-                            loadUrl("https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com")
-                        }
-                    } catch (e: Throwable) {
-                        WebView(webViewContext).apply {
-                            webView = this
-                        }
+            // Clean primary action pill
+            Button(
+                onClick = {
+                    if (pagerState.currentPage < 2) {
+                        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                    } else {
+                        onFinished()
                     }
                 },
-                update = { view -> webView = view }
+                shape = RoundedCornerShape(999.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.primaryAccent,
+                    contentColor = Color.White,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+            ) {
+                Text(
+                    text = when (pagerState.currentPage) {
+                        0 -> "Get Started"
+                        1 -> "Continue"
+                        else -> "Enter Matrix Wave"
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
-        }
-    }
 
-    BackHandler(enabled = webView?.canGoBack() == true) {
-        webView?.goBack()
+            Spacer(Modifier.height(8.dp))
+        }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WelcomeSpotifyLoginDialog(
-    onDismiss: () -> Unit,
-    onCookiesCaptured: (spDc: String, spKey: String) -> Unit,
-) {
-    var webView by remember { mutableStateOf<WebView?>(null) }
-    var captured by remember { mutableStateOf(false) }
-    var pageProgress by remember { mutableStateOf(0) }
-    var isLoading by remember { mutableStateOf(true) }
+private fun WelcomeHeroStep() {
+    val palette = LocalMatrixPalette.current
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .size(164.dp)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(
+                                palette.primaryAccent.copy(alpha = 0.34f),
+                                palette.secondaryAccent.copy(alpha = 0.14f),
+                                Color.Transparent,
+                            ),
+                        ),
+                        CircleShape,
+                    ),
+            )
+            Image(
+                painter = painterResource(R.drawable.beatwave_logo),
+                contentDescription = "Matrix Wave Icon",
+                modifier = Modifier
+                    .size(112.dp)
+                    .clip(RoundedCornerShape(28.dp)),
+                contentScale = ContentScale.Fit,
+            )
+        }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            webView?.stopLoading()
-            webView?.loadUrl("about:blank")
-            webView?.destroy()
-            webView = null
+        Spacer(Modifier.height(32.dp))
+
+        Text(
+            text = "Matrix Wave",
+            style = MaterialTheme.typography.displaySmall.copy(
+                fontFamily = rememberBrandFontFamily(),
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp,
+            ),
+            color = Color.White,
+        )
+
+        Spacer(Modifier.height(10.dp))
+
+        Text(
+            text = "Super Crystal Liquid Glass audio player crafted for effortless offline listening, live PCM visualizers, and pure sound.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = Color.White.copy(alpha = 0.72f),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
+
+        Spacer(Modifier.height(28.dp))
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MinimalGlassPill("Local First")
+            MinimalGlassPill("10 Visualizers")
+            MinimalGlassPill("DSP Bass")
         }
     }
+}
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+@Composable
+private fun WelcomePermissionsStep(
+    hasAudioPermission: Boolean,
+    hasNotificationPermission: Boolean,
+    onGrantAudio: () -> Unit,
+    onGrantNotifications: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Scaffold(
-            topBar = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    TopAppBar(
-                        title = { Text(stringResource(com.beatwave.music.R.string.spotify_login_title)) },
-                        navigationIcon = {
-                            IconButton(onClick = onDismiss) {
-                                Icon(
-                                    painterResource(com.beatwave.music.R.drawable.close),
-                                    contentDescription = "Close"
-                                )
-                            }
-                        },
-                        actions = {
-                            IconButton(onClick = { webView?.reload() }) {
-                                Icon(
-                                    painterResource(com.beatwave.music.R.drawable.sync),
-                                    contentDescription = "Reload"
-                                )
-                            }
-                        },
-                        windowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-                    )
-                    if (isLoading || pageProgress in 1..99) {
-                        LinearProgressIndicator(
-                            progress = { pageProgress / 100f },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+        Text(
+            text = "Your Library, Ready",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "Grant access so Matrix Wave can index on-device audio and show playback controls.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color.White.copy(alpha = 0.70f),
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(28.dp))
+
+        PermissionGlassRow(
+            icon = Icons.Rounded.Folder,
+            title = "Local Audio Access",
+            subtitle = "Scan songs, albums, artists, genres & folders offline",
+            granted = hasAudioPermission,
+            onClick = onGrantAudio,
+        )
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Spacer(Modifier.height(12.dp))
+            PermissionGlassRow(
+                icon = Icons.Rounded.Notifications,
+                title = "Playback Notifications",
+                subtitle = "Lock-screen & notification media controls",
+                granted = hasNotificationPermission,
+                onClick = onGrantNotifications,
+            )
+        }
+    }
+}
+
+@Composable
+private fun WelcomePersonalizeStep(
+    localOnlyMode: Boolean,
+    onLocalOnlyChange: (Boolean) -> Unit,
+    selectedPreset: MatrixThemePreset,
+    onSelectPreset: (MatrixThemePreset) -> Unit,
+) {
+    val palette = LocalMatrixPalette.current
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = "Tailor Matrix Wave",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "Pick your starting playback mode and crystal glass theme. You can switch anytime.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color.White.copy(alpha = 0.70f),
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(22.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ModeChoiceCard(
+                icon = Icons.Rounded.CloudOff,
+                title = "Offline Local",
+                subtitle = "Device library first",
+                selected = localOnlyMode,
+                onClick = { onLocalOnlyChange(true) },
+                modifier = Modifier.weight(1f),
+            )
+            ModeChoiceCard(
+                icon = Icons.Rounded.CloudQueue,
+                title = "Hybrid Online",
+                subtitle = "Local + streaming",
+                selected = !localOnlyMode,
+                onClick = { onLocalOnlyChange(false) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        val presets = listOf(
+            MatrixThemePreset.DYNAMIC_ALBUM_ART,
+            MatrixThemePreset.MIDNIGHT_NEON,
+            MatrixThemePreset.AQUA_LIQUID_GLASS,
+        )
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            presets.forEach { preset ->
+                val active = preset == selectedPreset
+                val preview = MatrixPaletteTokens.paletteFor(preset, MatrixPaletteTokens.ElectricPurple)
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = preview.surfaceCard.copy(alpha = if (active) 0.92f else 0.56f),
+                    border = BorderStroke(
+                        width = if (active) 1.5.dp else 1.dp,
+                        color = if (active) palette.secondaryAccent else Color.White.copy(alpha = 0.14f),
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelectPreset(preset) },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.linearGradient(listOf(preview.primaryAccent, preview.secondaryAccent)),
+                                ),
                         )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = preset.displayName,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                            )
+                            Text(
+                                text = preset.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.68f),
+                                maxLines = 1,
+                            )
+                        }
+                        if (active) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = "Selected",
+                                tint = palette.secondaryAccent,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
             }
-        ) { paddingValues ->
+        }
+    }
+}
+
+@Composable
+private fun MinimalGlassPill(text: String) {
+    val palette = LocalMatrixPalette.current
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = palette.surfaceElevated.copy(alpha = 0.58f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White.copy(alpha = 0.88f),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        )
+    }
+}
+
+@Composable
+private fun PermissionGlassRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    granted: Boolean,
+    onClick: () -> Unit,
+) {
+    val palette = LocalMatrixPalette.current
+    MatrixGlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = !granted, onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues)
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(palette.primaryAccent.copy(alpha = 0.18f))
+                    .border(1.dp, palette.glassRimHighlight.copy(alpha = 0.45f), CircleShape),
+                contentAlignment = Alignment.Center,
             ) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { context ->
-                        try {
-                            WebView(context).apply {
-                                layoutParams = ViewGroup.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT
-                                )
-                                setBackgroundColor(android.graphics.Color.TRANSPARENT)
-
-                                val cookieManager = CookieManager.getInstance()
-                                cookieManager.setAcceptCookie(true)
-                                cookieManager.setAcceptThirdPartyCookies(this, true)
-
-                                settings.apply {
-                                    javaScriptEnabled = true
-                                    domStorageEnabled = true
-                                    databaseEnabled = true
-                                    allowFileAccess = true
-                                    allowContentAccess = true
-                                    loadWithOverviewMode = true
-                                    useWideViewPort = true
-                                    mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                                    setSupportZoom(true)
-                                    builtInZoomControls = true
-                                    displayZoomControls = false
-
-                                    val rawUa = userAgentString.orEmpty()
-                                    userAgentString = if (rawUa.contains("; wv")) {
-                                        rawUa.replace("; wv", "")
-                                    } else if (rawUa.isNotBlank()) {
-                                        rawUa
-                                    } else {
-                                        "Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-                                    }
-                                }
-
-                                webChromeClient = object : WebChromeClient() {
-                                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                        pageProgress = newProgress
-                                        if (newProgress >= 100) {
-                                            isLoading = false
-                                        }
-                                    }
-                                }
-
-                                webViewClient = object : WebViewClient() {
-                                    private fun captureCookies(url: String?): Boolean {
-                                        if (captured) return true
-                                        cookieManager.flush()
-                                        val allCookies = buildString {
-                                            append(cookieManager.getCookie("https://open.spotify.com") ?: "")
-                                            append(";")
-                                            append(cookieManager.getCookie("https://accounts.spotify.com") ?: "")
-                                            append(";")
-                                            append(cookieManager.getCookie("https://spotify.com") ?: "")
-                                            if (url != null) {
-                                                append(";")
-                                                append(cookieManager.getCookie(url) ?: "")
-                                            }
-                                        }
-                                        val cookies = allCookies.split(";").associate {
-                                            val parts = it.split("=")
-                                            val key = parts.firstOrNull()?.trim().orEmpty()
-                                            val valStr = parts.drop(1).joinToString("=").trim()
-                                            key to valStr
-                                        }
-                                        val spDc = cookies["sp_dc"].orEmpty()
-                                        if (spDc.isBlank()) return false
-                                        captured = true
-                                        val spKey = cookies["sp_key"].orEmpty()
-                                        onCookiesCaptured(spDc, spKey)
-                                        return true
-                                    }
-
-                                    override fun shouldOverrideUrlLoading(
-                                        view: WebView,
-                                        request: WebResourceRequest,
-                                    ): Boolean = captureCookies(request.url?.toString())
-
-                                    override fun onPageStarted(
-                                        view: WebView,
-                                        url: String?,
-                                        favicon: Bitmap?,
-                                    ) {
-                                        isLoading = true
-                                        captureCookies(url)
-                                    }
-
-                                    override fun onPageFinished(view: WebView, url: String?) {
-                                        isLoading = false
-                                        captureCookies(url)
-                                    }
-                                }
-
-                                webView = this
-                                cookieManager.removeAllCookies(null)
-                                cookieManager.flush()
-                                loadUrl(SpotifyAuth.LOGIN_URL)
-                            }
-                        } catch (e: Throwable) {
-                            WebView(context).apply {
-                                webView = this
-                            }
-                        }
-                    },
-                    update = { view ->
-                        webView = view
-                    }
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = palette.secondaryAccent,
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.68f),
+                )
+            }
+            if (granted) {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = "Granted",
+                    tint = Color(0xFF34D399),
+                )
+            } else {
+                Text(
+                    text = "Allow",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.secondaryAccent,
                 )
             }
         }
     }
+}
 
-    BackHandler(enabled = webView?.canGoBack() == true) {
-        webView?.goBack()
+@Composable
+private fun ModeChoiceCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalMatrixPalette.current
+    Surface(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        color = palette.surfaceCard.copy(alpha = if (selected) 0.90f else 0.52f),
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) palette.secondaryAccent else Color.White.copy(alpha = 0.14f),
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) palette.secondaryAccent else Color.White.copy(alpha = 0.72f),
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.66f),
+            )
+        }
     }
 }

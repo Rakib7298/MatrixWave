@@ -446,7 +446,7 @@
     <string name="restore_failed">Ezin izan da babeskopia leheneratu</string>
 
     <string name="discord_integration">Discord integrazioa</string>
-    <string name="discord_information">BeatWave-k KizzyRPC liburutegia erabiltzen du zure Discord kontuaren egoera ezartzeko. Horretarako Discord Gateway konexioa erabiltzen da, eta hori Discorden zerbitzu-baldintzen urraketatzat jo daiteke. Hala ere, ez da ezagutzen arrazoi horregatik kontu bat etenda izan den kasurik. Erabili zure ardurapean.\n\nBeatWave-k zure tokena soilik aterako du, eta gainerako guztia gailuan gordetzen da.</string>
+    <string name="discord_information">Matrix Wave-k KizzyRPC liburutegia erabiltzen du zure Discord kontuaren egoera ezartzeko. Horretarako Discord Gateway konexioa erabiltzen da, eta hori Discorden zerbitzu-baldintzen urraketatzat jo daiteke. Hala ere, ez da ezagutzen arrazoi horregatik kontu bat etenda izan den kasurik. Erabili zure ardurapean.\n\nMatrix Wave-k zure tokena soilik aterako du, eta gainerako guztia gailuan gordetzen da.</string>
     <string name="dismiss">Baztertu</string>
     <string name="options">Aukerak</string>
     <string name="preview">Aurrebista</string>
@@ -513,7 +513,7 @@
 
     <!-- App icon -->
     <string name="app_icon">Aplikazioaren ikonoa</string>
-    <string name="app_icon_desc">Aukeratu BeatWave-k hasierako pantailan erakusten duen ikonoa</string>
+    <string name="app_icon_desc">Aukeratu Matrix Wave-k hasierako pantailan erakusten duen ikonoa</string>
     <string name="app_icon_change_warning">Ikonoa eguneratzeko segundo batzuk behar izan daitezke, eta abiarazle batzuek lasterbidea kentzen dute hasierako pantailatik berriro gehitu arte.</string>
     <string name="app_icon_og">JATORRIZKOA</string>
     <string name="app_icon_best">Onena</string>
@@ -534,7 +534,7 @@
     <string name="preset_imported">Aurrezarpena inportatuta</string>
     <string name="preset_import_failed">Fitxategi hori ez da baliozko aurrezarpen bat.</string>
     <string name="preset_import_too_large">Aurrezarpen hori handiegia da inportatzeko.</string>
-    <string name="preset_import_newer_version">Aurrezarpen hori BeatWave-ren bertsio berriago batekin egin zen.</string>
+    <string name="preset_import_newer_version">Aurrezarpen hori Matrix Wave-ren bertsio berriago batekin egin zen.</string>
     <string name="preset_category_colors">Koloreak</string>
     <string name="preset_category_layout">Diseinua eta tamainak</string>
     <string name="preset_category_font">Letra-tipoak</string>
@@ -585,7 +585,7 @@
 
     <string name="media_import_too_large">Fitxategi hori handiegia da.</string>
     <string name="media_import_unsupported">PNG, JPEG, WebP eta SVG irudiak soilik onartzen dira.</string>
-    <string name="media_import_unsafe_svg">SVG horrek BeatWave-k errendatuko ez dituen ezaugarriak erabiltzen ditu.</string>
+    <string name="media_import_unsafe_svg">SVG horrek Matrix Wave-k errendatuko ez dituen ezaugarriak erabiltzen ditu.</string>
     <string name="media_import_corrupt">Ezin izan da irudi hori irakurri.</string>
     <string name="media_import_too_many_pixels">Irudi hori handiegia da modu seguruan deskodetzeko.</string>
     <string name="media_import_io">Ezin izan da fitxategi hori irakurri.</string>
@@ -597,7 +597,7 @@
     <string name="diy_rotation">Biraketa</string>
     <string name="diy_size">Tamaina</string>
     <string name="recommended_because_listened">Hau entzun duzulako:</string>
-    <string name="beatwave_sync">BeatWave Sync</string>
+    <string name="beatwave_sync">Matrix Wave Sync</string>
     <string name="beatwave_sync_desc">Zuzeneko gela kolaboratiboak, zerrenda partekatuak eta lagunekin denbora errealeko txata</string>
     <string name="share_sync_link">Partekatu Sync esteka</string>
     <string name="save_as_playlist">Gorde erreprodukzio-zerrenda gisa</string>

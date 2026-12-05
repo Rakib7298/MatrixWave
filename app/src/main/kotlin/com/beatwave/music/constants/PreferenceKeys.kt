@@ -162,6 +162,7 @@ val MatrixThemePresetKey = stringPreferencesKey("matrixThemePreset")
 val MatrixVisualizerEnabledKey = booleanPreferencesKey("matrixVisualizerEnabled")
 val MatrixVisualizerStyleKey = stringPreferencesKey("matrixVisualizerStyle")
 val MatrixBassBoostStrengthKey = floatPreferencesKey("matrixBassBoostStrength")
+val MatrixWelcomeNoteSeenKey = booleanPreferencesKey("matrixWelcomeNoteSeen")
 /** Folder paths (LocalFolderIndex.Folder.path) excluded from local scanning, joined by "". Empty = nothing excluded. */
 val LocalExcludedFoldersKey = stringPreferencesKey("localExcludedFolders") // delimiter-joined paths; see LocalFolderExclusion.kt
 val ListenBrainzEnabledKey = booleanPreferencesKey("listenbrainz_enabled")

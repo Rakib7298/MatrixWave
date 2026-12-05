@@ -761,7 +761,7 @@ fun DiscordSettings(
                         Material3SettingsItem(
                             title = { Text(stringResource(R.string.discord_button_2)) },
                             description = {
-                                Text(button2Text.ifEmpty { "Visit BeatWave" })
+                                Text(button2Text.ifEmpty { "Visit Matrix Wave" })
                             },
                             trailingContent = {
                                 Switch(
@@ -1002,10 +1002,10 @@ fun RichPresence(
             if (button2Visible) {
                 val resolvedButton2 = if (song != null) {
                     DiscordRPC.resolveVariables(
-                        button2Text.ifEmpty { "Visit BeatWave" }, song
+                        button2Text.ifEmpty { "Visit Matrix Wave" }, song
                     )
                 } else {
-                    button2Text.ifEmpty { "Visit BeatWave" }
+                    button2Text.ifEmpty { "Visit Matrix Wave" }
                 }
                 OutlinedButton(
                     onClick = {

@@ -234,8 +234,8 @@ class WrappedManager(
                 30 -> "Monthly Wrapped"
                 60 -> "Past 2 Months"
                 90 -> "Past 3 Months"
-                365 -> "BeatWave ${WrappedConstants.YEAR}"
-                else -> "BeatWave ${WrappedConstants.YEAR}"
+                365 -> "Matrix Wave ${WrappedConstants.YEAR}"
+                else -> "Matrix Wave ${WrappedConstants.YEAR}"
             }
 
             _state.update {

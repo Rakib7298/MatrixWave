@@ -57,7 +57,7 @@
     <string name="excluded_folders">Dossiers exclus</string>
     <string name="excluded_folders_desc">Choisir les dossiers de l\'appareil à analyser en mode local uniquement</string>
     <string name="excluded_folders_empty">Aucun dossier contenant de la musique n\'a encore été trouvé. Appuyez sur Analyser l\'appareil pour réessayer.</string>
-    <string name="excluded_folders_permission">BeatWave a besoin de l\'autorisation de lire les fichiers audio de cet appareil avant de pouvoir lister vos dossiers.</string>
+    <string name="excluded_folders_permission">Matrix Wave a besoin de l\'autorisation de lire les fichiers audio de cet appareil avant de pouvoir lister vos dossiers.</string>
     <string name="excluded_folders_custom">Exclus manuellement</string>
     <string name="exclude_folder_add">Ajouter un dossier</string>
     <string name="excluded_folders_song_count">%1$d titres</string>
@@ -136,13 +136,13 @@
     <string name="vivimusic_canvas_desc">Remplace la pochette statique de l\'album dans le lecteur par une vidéo animée en boucle lorsqu\'elle est disponible pour le titre en cours</string>
     <string name="canvas_source">Source de Canvas</string>
     <string name="canvas_source_auto">Auto</string>
-    <string name="canvas_source_auto_desc">Tente d\'abord Echo Music, puis se rabat sur Apple Music, BeatWave et Tidal. Sélectionne automatiquement la meilleure correspondance pour le titre en cours</string>
+    <string name="canvas_source_auto_desc">Tente d\'abord Echo Music, puis se rabat sur Apple Music, Matrix Wave et Tidal. Sélectionne automatiquement la meilleure correspondance pour le titre en cours</string>
     <string name="canvas_source_echo_music">Echo Music</string>
     <string name="canvas_source_echo_music_desc">Utilise exclusivement la base de données Canvas gérée par la communauté Echo Music. N\'affiche un Canvas que si l\'un d\'eux a été ajouté pour le titre en cours</string>
     <string name="canvas_source_apple_music">Apple Music</string>
     <string name="canvas_source_apple_music_desc">Utilise exclusivement les visuels animés d\'Apple Music. N\'affiche un Canvas que si Apple Music en possède un pour le titre en cours</string>
-    <string name="canvas_source_vivimusic">BeatWave</string>
-    <string name="canvas_source_vivimusic_desc">Utilise exclusivement la bibliothèque Canvas sélectionnée par BeatWave. N\'affiche un Canvas que si l\'un d\'eux a été ajouté pour le titre en cours</string>
+    <string name="canvas_source_vivimusic">Matrix Wave</string>
+    <string name="canvas_source_vivimusic_desc">Utilise exclusivement la bibliothèque Canvas sélectionnée par Matrix Wave. N\'affiche un Canvas que si l\'un d\'eux a été ajouté pour le titre en cours</string>
     <string name="canvas_source_tidal">Tidal</string>
     <string name="canvas_source_tidal_desc">Utilise exclusivement les visuels animés de Tidal. N\'affiche un Canvas que si Tidal en possède un pour le titre en cours</string>
     <string name="show_album_canvas">Afficher le Canvas de l\'album</string>
@@ -232,7 +232,7 @@
     <string name="slim">Fin</string>
     <string name="waveform">Forme d\'onde</string>
     <string name="brand_font">Police de la marque</string>
-    <string name="brand_font_desc">Utiliser Chillax pour le logo BEATWAVE et le titre de la page d\'artiste</string>
+    <string name="brand_font_desc">Utiliser Chillax pour le logo MATRIX WAVE et le titre de la page d\'artiste</string>
     <string name="custom_font">Police personnalisée</string>
     <string name="custom_font_none">Appuyez pour installer une police .ttf ou .otf, appliquée à toute l\'application</string>
     <string name="custom_font_set">Police personnalisée installée — appuyez pour la remplacer</string>
@@ -461,7 +461,7 @@
     <string name="enable_scrobbling">Activer le scrobbling</string>
     <string name="lastfm_now_playing">Envoyer le titre en cours de lecture</string>
     <string name="last_fm_send_likes">Envoyer les mentions J\'aime / Je n\'aime plus</string>
-    <string name="last_fm_send_likes_description">Aimer / retirer la mention J\'aime aux morceaux sur Last.fm lorsqu\'ils sont aimés / désaimés dans BeatWave</string>
+    <string name="last_fm_send_likes_description">Aimer / retirer la mention J\'aime aux morceaux sur Last.fm lorsqu\'ils sont aimés / désaimés dans Matrix Wave</string>
     <string name="logging_in">Connexion en cours…</string>
 
     <string name="scrobbling_configuration">Configuration du scrobbling</string>
@@ -529,7 +529,7 @@
     <string name="karaoke">Karaoké</string>
     <string name="apple_music_style">Apple Music</string>
     <string name="apple_music_style_letter">Apple Music V2 (Lettre par lettre)</string>
-    <string name="vivimusic_1">BeatWave (Fluide)</string>
+    <string name="vivimusic_1">Matrix Wave (Fluide)</string>
     <string name="apple_music_lyrics_blur">Flou des paroles Apple Music</string>
     <string name="apple_music_lyrics_blur_desc">Appliquer un flou sur les lignes de paroles inactives pour un effet de mise au point haut de gamme</string>
     <string name="lyrics_v2_fluid">Paroles V2 (Fluide)</string>
@@ -559,19 +559,19 @@
     <string name="wrapped_total_artists_subtitle">artistes uniques</string>
     <string name="wrapped_total_songs_title">Vous avez écouté</string>
     <string name="wrapped_total_songs_subtitle">titres uniques</string>
-    <string name="wrapped_intro_title">BeatWave</string>
+    <string name="wrapped_intro_title">Matrix Wave</string>
     <string name="wrapped_intro_subtitle">il est temps de découvrir ce que vous avez écouté</string>
     <string name="wrapped_intro_button">c\'est parti !</string>
-    <string name="wrapped_end_thanks">Merci d\'avoir écouté avec BeatWave !</string>
+    <string name="wrapped_end_thanks">Merci d\'avoir écouté avec Matrix Wave !</string>
     <string name="wrapped_end_create_playlist">Créer votre playlist Rétrospective</string>
     <string name="wrapped_end_creating_playlist">Création en cours…</string>
     <string name="wrapped_end_playlist_saved">Playlist enregistrée</string>
-    <string name="wrapped_logo_content_description">Logo BeatWave</string>
+    <string name="wrapped_logo_content_description">Logo Matrix Wave</string>
     <string name="wrapped_year">2025</string>
     <string name="wrapped_ready_title">VOTRE RÉTROSPECTIVE EST PRÊTE !</string>
     <string name="wrapped_ready_subtitle">Découvrez ce que vous avez adoré cette année.</string>
     <string name="wrapped_thank_you">Merci pour votre écoute</string>
-    <string name="wrapped_special_thanks">Un remerciement spécial à Vividh pour la création de l\'application sur laquelle BeatWave est basée</string>
+    <string name="wrapped_special_thanks">Un remerciement spécial à Vividh pour la création de l\'application sur laquelle Matrix Wave est basée</string>
     <string name="wrapped_close">Fermer la rétrospective</string>
     <string name="wrapped_playlist_title">Votre Rétrospective %s</string>
     <string name="wrapped_create_playlist">Créer la playlist</string>
@@ -647,9 +647,9 @@
     <string name="plays">écoutes</string>
     <string name="casting_to">Diffusion sur %s</string>
     <string name="progress_percent">Progression %s%%</string>
-    <string name="listening_to_vivimusic">Écoute sur BeatWave</string>
+    <string name="listening_to_vivimusic">Écoute sur Matrix Wave</string>
     <string name="listen_on_youtube_music">Écouter sur YouTube Music</string>
-    <string name="visit_vivimusic">Visiter BeatWave</string>
+    <string name="visit_vivimusic">Visiter Matrix Wave</string>
     <string name="open">Ouvrir</string>
     <string name="failed_to_create_image">Échec de la création de l\'image : %s</string>
     <string name="copied_title">Titre copié</string>
@@ -666,13 +666,13 @@
     <!-- Widget strings -->
     <string name="album_art">Pochette d\'album</string>
     <string name="no_song_playing">Aucun morceau en cours de lecture</string>
-    <string name="tap_to_open">Appuyez pour ouvrir BeatWave</string>
+    <string name="tap_to_open">Appuyez pour ouvrir Matrix Wave</string>
     <string name="previous">Précédent</string>
     <string name="play_pause">Lecture/Pause</string>
     <string name="next">Suivant</string>
     <string name="like">J\'aime</string>
     <string name="not_playing">Aucun morceau en cours de lecture</string>
-    <string name="tap_to_play">Appuyez pour ouvrir BeatWave</string>
+    <string name="tap_to_play">Appuyez pour ouvrir Matrix Wave</string>
     <string name="widget_description">Widget du lecteur de musique avec commandes de lecture</string>
     <string name="queue_widget_description">Lecteur de musique avec aperçu de la file d\'attente</string>
     <string name="turntable_widget_description">Widget musical circulaire avec commandes de lecture et J\'aime</string>
@@ -882,7 +882,7 @@
     <string name="crash_share_logs">Partager les journaux</string>
     <string name="copy_logs">Copier les journaux</string>
     <string name="crash_share_title">Partager le rapport de plantage</string>
-    <string name="crash_report_subject">Rapport de plantage BeatWave</string>
+    <string name="crash_report_subject">Rapport de plantage Matrix Wave</string>
     <string name="crash_close">Fermer</string>
     <string name="crash_no_log">Aucun journal de plantage disponible</string>
 
@@ -936,7 +936,7 @@
     <string name="delete_from_history">Supprimer de l\'historique</string>
     <string name="re_listen">Réécouter</string>
     <string name="hold_to_recognize">Maintenez l\'icône de recherche pour reconnaître la musique</string>
-    <string name="play_on_app">Lire sur BeatWave</string>
+    <string name="play_on_app">Lire sur Matrix Wave</string>
     <string name="recognized_track">Titre reconnu</string>
 
 	<!-- CSV Import Strings -->
@@ -975,9 +975,9 @@
     <string name="discord_rpc_preview">Aperçu du Rich Presence</string>
     <string name="discord_presence">Présence</string>
     <string name="discord_connect_description">Connectez-vous avec Discord pour partager ce que vous écoutez</string>
-    <string name="discord_playing_vivimusic">Joue à BeatWave</string>
-    <string name="discord_watching_vivimusic">Regarde BeatWave</string>
-    <string name="discord_competing_vivimusic">En compétition sur BeatWave</string>
+    <string name="discord_playing_vivimusic">Joue à Matrix Wave</string>
+    <string name="discord_watching_vivimusic">Regarde Matrix Wave</string>
+    <string name="discord_competing_vivimusic">En compétition sur Matrix Wave</string>
     <string name="discord_activity_name">Nom de l\'activité</string>
     <string name="discord_activity_name_description">Nom personnalisé pour l\'activité (laisser vide pour la valeur par défaut)</string>
     <string name="discord_advanced_mode">Mode avancé</string>
@@ -1037,7 +1037,7 @@
 
     <string name="perm_required">Requis</string>
     <string name="perm_permissions">Autorisations</string>
-    <string name="perm_intro_text">Ces autorisations sont requises pour que BeatWave fonctionne correctement. Veuillez les accorder pour continuer.</string>
+    <string name="perm_intro_text">Ces autorisations sont requises pour que Matrix Wave fonctionne correctement. Veuillez les accorder pour continuer.</string>
 
     <string name="perm_notif_title">Notifications</string>
     <string name="perm_notif_desc">Sachez immédiatement quand votre musique est lue et contrôlez-la depuis la barre de notifications.</string>
@@ -1047,7 +1047,7 @@
 
     <string name="feat_discover">Découvrir</string>
     <string name="feat_features">Fonctionnalités</string>
-    <string name="feat_intro">Explorez tout ce que BeatWave a à offrir pour votre voyage musical.</string>
+    <string name="feat_intro">Explorez tout ce que Matrix Wave a à offrir pour votre voyage musical.</string>
 
     <string name="feat_lyrics_title">Paroles intelligentes</string>
     <string name="feat_lyrics_desc">Profitez de paroles synchronisées mot à mot pour des millions de chansons.</string>
@@ -1077,7 +1077,7 @@
     <string name="welcome_update_status">À jour</string>
     <string name="welcome_update_intro">Garantit que vous bénéficiez des dernières fonctionnalités et améliorations de sécurité.</string>
     <string name="welcome_checking_updates">Recherche de mises à jour…</string>
-    <string name="welcome_up_to_date">BeatWave est à jour !</string>
+    <string name="welcome_up_to_date">Matrix Wave est à jour !</string>
     <string name="welcome_update_available">Nouvelle version disponible : %s</string>
     <string name="welcome_everything_ready">Tout est maintenant à jour</string>
     <string name="commits_title">Commits</string>
@@ -1248,8 +1248,8 @@
     <string name="login_validation_failed_final">Échec de la connexion. Revenez en arrière et réessayez.</string>
     <string name="support_section">Support</string>
     <string name="support_upi">UPI</string>
-    <string name="donation_prompt_title">Vous appréciez BeatWave ?</string>
-    <string name="donation_prompt_message">Si BeatWave vous a été utile, pensez à laisser une petite contribution pour aider à le maintenir. Totalement facultatif, jamais requis.</string>
+    <string name="donation_prompt_title">Vous appréciez Matrix Wave ?</string>
+    <string name="donation_prompt_message">Si Matrix Wave vous a été utile, pensez à laisser une petite contribution pour aider à le maintenir. Totalement facultatif, jamais requis.</string>
     <string name="donation_prompt_upi">Soutenir via UPI</string>
     <string name="donation_prompt_later">Peut-être plus tard</string>
     <string name="donation_prompt_dont_ask">Ne plus demander</string>

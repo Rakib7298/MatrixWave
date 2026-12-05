@@ -89,7 +89,7 @@ fun WhatsNewPromptHost(
         title = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = "Welcome to BeatWave",
+                    text = "Welcome to Matrix Wave",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -115,7 +115,7 @@ fun WhatsNewPromptHost(
 
                 ChangelogHighlightItem(
                     emoji = "👥",
-                    title = "BeatWave Sync (Listen Together)",
+                    title = "Matrix Wave Sync (Listen Together)",
                     description = "Real-time synchronized playback with friends, instant room share links, QR codes, and live in-room chat."
                 )
 

@@ -36,8 +36,8 @@ enum class MatrixThemePreset(
         description = "Deep ocean glass with crystal aqua refraction",
     ),
     CLASSIC_BEATWAVE(
-        displayName = "Classic BeatWave",
-        description = "Original BeatWave dark obsidian & Apple surface palette",
+        displayName = "Classic Obsidian",
+        description = "Minimal deep obsidian dark surface palette",
     ),
     ;
 

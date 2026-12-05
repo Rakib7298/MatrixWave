@@ -170,7 +170,7 @@ fun AboutScreen(
             )
 
             Text(
-                text = "Personal GPL-3.0 Fork of BeatWave",
+                text = "Super Crystal Liquid Glass Audio Player",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
@@ -193,36 +193,19 @@ fun AboutScreen(
                     painter = painterResource(R.drawable.beatwave_logo),
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
-                    colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary)
                 )
 
                 Text(
-                    text = "v${BuildConfig.VERSION_NAME} • ${stringResource(if (BuildConfig.IS_NIGHTLY) R.string.build_nightly else R.string.build_stable)}",
+                    text = "v${BuildConfig.VERSION_NAME}",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
             }
         }
-        
-        // Developer Section
-        Material3SettingsGroup(
-            title = stringResource(R.string.developer_section),
-            items = listOf(
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.dev),
-                    title = { Text(stringResource(R.string.developer_name)) },
-                    description = { Text(stringResource(R.string.app_developer), color = MaterialTheme.colorScheme.primary) },
-                    tintIcon = false,
-                    iconShape = cookieShape,
-                    onClick = { uriHandler.safeOpenUri(context, "https://github.com/vortexapps67") }
-                )
-            )
-        )
-        Spacer(modifier = Modifier.height(27.dp))
 
-        // Community Section
+        // Source & Open-Source Attribution Section
         Material3SettingsGroup(
-            title = stringResource(R.string.community_section),
+            title = "Matrix Wave",
             items = listOf(
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.github),
@@ -231,41 +214,15 @@ fun AboutScreen(
                     onClick = { uriHandler.safeOpenUri(context, "https://github.com/Rakib7298/MatrixWave") }
                 ),
                 Material3SettingsItem(
-                    icon = painterResource(R.drawable.github),
-                    title = { Text("Upstream: BeatWave (GPL-3.0)") },
-                    description = { Text("Forked from vortexapps67/BeatWave • vivi-music • Kyant0/backdrop") },
-                    onClick = { uriHandler.safeOpenUri(context, "https://github.com/vortexapps67/BeatWave") }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.discord),
-                    title = { Text(stringResource(R.string.discord_channel)) },
-                    description = { Text(stringResource(R.string.join_discord)) },
-                    onClick = { uriHandler.safeOpenUri(context, "https://discord.gg/spbuDTePSR") }
-                )
-            )
-        )
-
-        Spacer(modifier = Modifier.height(27.dp))
-
-        // Support Section
-        Material3SettingsGroup(
-            title = stringResource(R.string.support_section),
-            items = listOf(
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.favorite),
-                    title = { Text(stringResource(R.string.support_upi)) },
-                    description = { Text(DonationUpiId) },
-                    onClick = { uriHandler.safeOpenUri(context, DonationUpiUri) }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.book),
-                    title = { Text("Buy The Story Of BeatWave - The Book") },
-                    description = { Text("https://beatwavebook.vercel.app") },
-                    onClick = { uriHandler.safeOpenUri(context, "https://beatwavebook.vercel.app") }
+                    icon = painterResource(R.drawable.license_vivi),
+                    title = { Text(stringResource(R.string.license)) },
+                    description = { Text("GPL-3.0 • Open-Source Derivative (see THIRD_PARTY_NOTICES.md)") },
+                    onClick = { uriHandler.safeOpenUri(context, "https://github.com/Rakib7298/MatrixWave/blob/matrix-player/LICENSE") }
                 ),
             )
         )
-        Spacer(modifier = Modifier.height(27.dp))
+
+        Spacer(modifier = Modifier.height(24.dp))
 
         // App Information Section
         Material3SettingsGroup(
@@ -281,26 +238,9 @@ fun AboutScreen(
                     title = { Text(stringResource(R.string.version_code)) },
                     description = { Text(BuildConfig.VERSION_CODE.toString()) }
                 ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.license_vivi),
-                    title = { Text(stringResource(R.string.license)) },
-                    description = { Text("GPL-3.0 • Free Open Source Software") },
-                    onClick = { uriHandler.safeOpenUri(context, "https://github.com/beatlabs790/BeatWave/blob/main/LICENSE") }
-                ),
             )
         )
-        Spacer(modifier = Modifier.height(20.dp))
-
-        Image(
-            painter = painterResource(R.drawable.make_in_india),
-            contentDescription = "Make in India",
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(80.dp)
-                .padding(vertical = 16.dp),
-            contentScale = ContentScale.Fit
-        )
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(24.dp))
     }
 
     TopAppBar(

@@ -231,6 +231,7 @@ import com.beatwave.music.constants.ListenTogetherInTopBarKey
 import com.beatwave.music.constants.ListenTogetherUsernameKey
 import com.beatwave.music.constants.DefaultLocalOnlyMode
 import com.beatwave.music.constants.LocalOnlyModeKey
+import com.beatwave.music.constants.MatrixWelcomeNoteSeenKey
 import com.beatwave.music.constants.MiniPlayerBottomSpacing
 import com.beatwave.music.constants.MiniPlayerHeight
 import com.beatwave.music.constants.NavigationBarAnimationSpec
@@ -1464,6 +1465,10 @@ class MainActivity : ComponentActivity() {
                 var pendingUpdate by remember { mutableStateOf<com.beatwave.music.AppUpdateRow?>(null) }
                 var pendingNews by remember { mutableStateOf<com.beatwave.music.NewsUpdateRow?>(null) }
                 val (lastSeenNewsId, onLastSeenNewsIdChange) = rememberPreference(LastSeenNewsIdKey, defaultValue = 0L)
+                val (matrixWelcomeNoteSeen, onMatrixWelcomeNoteSeenChange) = rememberPreference(
+                    MatrixWelcomeNoteSeenKey,
+                    defaultValue = false,
+                )
 
                 val ringtoneViewModel: com.beatwave.music.ui.screens.settings.RingtoneViewModel = viewModel()
                 val ringtoneUiState by ringtoneViewModel.uiState.collectAsStateWithLifecycle()
@@ -1475,88 +1480,8 @@ class MainActivity : ComponentActivity() {
                     } else {
                         handleDeepLinkIntent(intent, navController)
                     }
-
-                    try {
-                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            val client = okhttp3.OkHttpClient()
-                            val request = okhttp3.Request.Builder()
-                                .url("https://config6767.vercel.app/")
-                                .build()
-                            client.newCall(request).execute().use { response ->
-                                if (response.isSuccessful) {
-                                    val body = response.body?.string()
-                                    if (body != null) {
-                                        val jsonObject = org.json.JSONObject(body)
-                                        val urlVal = jsonObject.optString("supabase_url")
-                                        val anonVal = jsonObject.optString("supabase_anon_key")
-                                        val secretVal = jsonObject.optString("supabase_secret_key")
-                                        val jwksVal = jsonObject.optString("supabase_jwks_url")
-
-                                        if (!urlVal.isNullOrBlank() && !anonVal.isNullOrBlank() && !secretVal.isNullOrBlank()) {
-                                            // Save to local cache
-                                            dataStore.edit { prefs ->
-                                                prefs[CachedSupabaseUrlKey] = urlVal
-                                                prefs[CachedSupabaseAnonKey] = anonVal
-                                                prefs[CachedSupabaseSecretKey] = secretVal
-                                                if (!jwksVal.isNullOrBlank()) {
-                                                    prefs[CachedSupabaseJwksUrlKey] = jwksVal
-                                                }
-                                            }
-                                            // Update in-memory configurations in real-time
-                                            com.beatwave.music.SupabaseConfig.init(
-                                                url = urlVal,
-                                                anon = anonVal,
-                                                secret = secretVal,
-                                                jwks = if (!jwksVal.isNullOrBlank()) jwksVal else com.beatwave.music.BuildConfig.SUPABASE_JWKS_URL
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    } catch (_: Exception) {}
-
-                    try {
-                        val updateResult = com.beatwave.music.api.SupabaseService.checkLatestUpdate()
-                        if (updateResult.isSuccess) {
-                            val latestUpdate = updateResult.getOrNull()
-                            if (latestUpdate != null) {
-                                val currentVersion = com.beatwave.music.BuildConfig.VERSION_NAME
-                                
-                                fun isNewerVersion(current: String, latest: String): Boolean {
-                                    val cleanCurrent = current.removePrefix("v").removePrefix("V").trim()
-                                    val cleanLatest = latest.removePrefix("v").removePrefix("V").trim()
-                                    val currentParts = cleanCurrent.split(".").mapNotNull { it.toIntOrNull() }
-                                    val latestParts = cleanLatest.split(".").mapNotNull { it.toIntOrNull() }
-                                    val maxParts = maxOf(currentParts.size, latestParts.size)
-                                    for (i in 0 until maxParts) {
-                                        val currVal = currentParts.getOrElse(i) { 0 }
-                                        val latVal = latestParts.getOrElse(i) { 0 }
-                                        if (latVal > currVal) return true
-                                        if (latVal < currVal) return false
-                                    }
-                                    return false
-                                }
-
-                                if (isNewerVersion(currentVersion, latestUpdate.version)) {
-                                    pendingUpdate = latestUpdate
-                                }
-                            }
-                        }
-                    } catch (_: Exception) {}
-
-                    try {
-                        val newsResult = com.beatwave.music.api.SupabaseService.checkLatestNews()
-                        if (newsResult.isSuccess) {
-                            val latestNews = newsResult.getOrNull()
-                            if (latestNews != null) {
-                                val currentSeen = lastSeenNewsId
-                                if ((latestNews.id ?: 0L) > currentSeen) {
-                                    pendingNews = latestNews
-                                }
-                            }
-                        }
-                    } catch (_: Exception) {}
+                    // Upstream BeatWave remote config/news/announcement fetch intentionally removed
+                    // for privacy-first Matrix Wave behavior.
                 }
 
                 DisposableEffect(Unit) {
@@ -2684,43 +2609,59 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    pendingNews?.let { news ->
+                    if (!matrixWelcomeNoteSeen && !showAppSplash) {
+                        val matrixPalette = com.beatwave.music.ui.theme.LocalMatrixPalette.current
                         AlertDialog(
-                            onDismissRequest = {
-                                onLastSeenNewsIdChange(news.id ?: 0L)
-                                pendingNews = null
+                            onDismissRequest = { onMatrixWelcomeNoteSeenChange(true) },
+                            containerColor = matrixPalette.surfaceCard,
+                            shape = RoundedCornerShape(26.dp),
+                            icon = {
+                                Image(
+                                    painter = painterResource(com.beatwave.music.R.drawable.beatwave_logo),
+                                    contentDescription = "Matrix Wave Icon",
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .clip(RoundedCornerShape(16.dp)),
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                )
                             },
-                            title = { Text(news.title) },
+                            title = {
+                                Text(
+                                    text = "Welcome to Matrix Wave",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                )
+                            },
                             text = {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.verticalScroll(rememberScrollState())
-                                ) {
-                                    news.image_url?.let { url ->
-                                        if (url.isNotBlank()) {
-                                            AsyncImage(
-                                                model = url,
-                                                contentDescription = null,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(180.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                            )
-                                        }
-                                    }
-                                    Text(news.content)
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(
+                                        text = "Your personal Super Crystal Liquid Glass music & media player is ready.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Color.White.copy(alpha = 0.88f),
+                                    )
+                                    Text(
+                                        text = "• Offline local library with Genres, Folders & M3U/PLS playlists\n" +
+                                            "• Real-time 10-style PCM Audio Visualizer & DSP Bass Boost\n" +
+                                            "• Switch anytime between Offline Local and Hybrid Online in Library\n" +
+                                            "• Built-in Matrix Video & Subtitles player",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.White.copy(alpha = 0.74f),
+                                    )
                                 }
                             },
                             confirmButton = {
                                 Button(
-                                    onClick = {
-                                        onLastSeenNewsIdChange(news.id ?: 0L)
-                                        pendingNews = null
-                                    }
+                                    onClick = { onMatrixWelcomeNoteSeenChange(true) },
+                                    shape = RoundedCornerShape(999.dp),
+                                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                        containerColor = matrixPalette.primaryAccent,
+                                        contentColor = Color.White,
+                                    ),
                                 ) {
-                                    Text("Got it")
+                                    Text("Start Listening")
                                 }
-                            }
+                            },
                         )
                     }
                 }
@@ -2892,7 +2833,8 @@ class MainActivity : ComponentActivity() {
         )
 
         val primary = MaterialTheme.colorScheme.primary
-        val onBackground = MaterialTheme.colorScheme.onBackground
+        val matrixPalette = com.beatwave.music.ui.theme.LocalMatrixPalette.current
+        val onBackground = Color.White
 
         Box(
             modifier = Modifier
@@ -2902,7 +2844,15 @@ class MainActivity : ComponentActivity() {
                     scaleX = scaleAnim
                     scaleY = scaleAnim
                 }
-                .background(MaterialTheme.colorScheme.background)
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(
+                            matrixPalette.backgroundBase,
+                            matrixPalette.surfaceDeep,
+                            matrixPalette.backgroundBase,
+                        )
+                    )
+                )
                 .clickable(
                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                     indication = null
@@ -2911,7 +2861,23 @@ class MainActivity : ComponentActivity() {
                 },
             contentAlignment = Alignment.Center
         ) {
-            // Center BeatWave emblem: one app-icon tile with a soft glow, no rings behind it
+            // Soft Matrix Wave ambient glass aura
+            Box(
+                modifier = Modifier
+                    .size(260.dp)
+                    .background(
+                        androidx.compose.ui.graphics.Brush.radialGradient(
+                            listOf(
+                                matrixPalette.primaryAccent.copy(alpha = 0.24f),
+                                matrixPalette.secondaryAccent.copy(alpha = 0.10f),
+                                Color.Transparent,
+                            )
+                        ),
+                        CircleShape,
+                    )
+            )
+
+            // Minimalistic Matrix Wave glass emblem + wordmark
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
@@ -2924,65 +2890,64 @@ class MainActivity : ComponentActivity() {
                 val tileShape = RoundedCornerShape(28.dp)
                 Box(
                     modifier = Modifier
-                        .size(112.dp)
+                        .size(104.dp)
                         .shadow(
-                            elevation = 28.dp,
+                            elevation = 24.dp,
                             shape = tileShape,
-                            ambientColor = primary,
-                            spotColor = primary
+                            ambientColor = matrixPalette.secondaryAccent,
+                            spotColor = matrixPalette.primaryAccent
                         )
-                        .clip(tileShape)
-                        .background(Color.Black)
-                        .border(1.5.dp, primary.copy(alpha = 0.7f), tileShape),
+                        .clip(tileShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
                         painter = painterResource(com.beatwave.music.R.drawable.beatwave_logo),
-                        contentDescription = "BeatWave Logo",
+                        contentDescription = "Matrix Wave Logo",
                         modifier = Modifier.fillMaxSize(),
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit
                     )
                 }
 
-                Spacer(Modifier.height(32.dp))
+                Spacer(Modifier.height(26.dp))
 
                 Text(
-                    text = "BEATWAVE",
-                    style = MaterialTheme.typography.headlineMedium,
+                    text = "MATRIX WAVE",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontFamily = rememberBrandFontFamily(),
+                    ),
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 6.sp,
+                    letterSpacing = 5.sp,
                     color = onBackground
                 )
 
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(28.dp).height(1.dp).background(primary.copy(alpha = 0.7f)))
-                    Text(
-                        text = "SOUND IN MOTION",
-                        style = MaterialTheme.typography.labelSmall,
-                        letterSpacing = 3.sp,
-                        color = onBackground.copy(alpha = 0.7f),
-                        modifier = Modifier.padding(horizontal = 10.dp)
-                    )
-                    Box(Modifier.width(28.dp).height(1.dp).background(primary.copy(alpha = 0.7f)))
-                }
+                Text(
+                    text = "LIQUID GLASS AUDIO",
+                    style = MaterialTheme.typography.labelSmall,
+                    letterSpacing = 3.sp,
+                    color = onBackground.copy(alpha = 0.58f),
+                )
 
-                Spacer(Modifier.height(40.dp))
+                Spacer(Modifier.height(34.dp))
 
                 Box(
                     modifier = Modifier
-                        .width(120.dp)
-                        .height(4.dp)
+                        .width(108.dp)
+                        .height(3.dp)
                         .clip(CircleShape)
-                        .background(onBackground.copy(alpha = 0.12f))
+                        .background(onBackground.copy(alpha = 0.14f))
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
                             .fillMaxWidth(loadProgress)
                             .clip(CircleShape)
-                            .background(primary)
+                            .background(
+                                androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                    listOf(matrixPalette.primaryAccent, matrixPalette.secondaryAccent)
+                                )
+                            )
                     )
                 }
             }

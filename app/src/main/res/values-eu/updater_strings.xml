@@ -20,7 +20,7 @@
     <string name="installing_system_update">Sistemaren\neguneratzea instalatzen…</string>
     <string name="making_update_ready">Eguneratzea prestatzen; baliteke denbora behar izatea</string>
     <string name="your_app_getting_better">Zure aplikazioa are hobea izaten ari da…</string>
-    <string name="update_includes_features">Eguneratze honek ezaugarri berriak eta BeatWave %1$s bertsioko berrikuntzak dakartza, zure aplikazioa are erabilgarriagoa izan dadin. Informazio gehiago: %2$s.</string>
+    <string name="update_includes_features">Eguneratze honek ezaugarri berriak eta Matrix Wave %1$s bertsioko berrikuntzak dakartza, zure aplikazioa are erabilgarriagoa izan dadin. Informazio gehiago: %2$s.</string>
     <string name="whats_new">Zer berri?</string>
     <string name="update_available">Eguneratu</string>
     <string name="checking_for_updates">Eguneratzeak bilatzen…</string>
@@ -35,7 +35,7 @@
     <string name="mobile_network_warning">Eguneratzeak datu mugikorren bidez edo ibiltaritzan deskargatzeak kostu gehigarriak eragin ditzake.</string>
     <string name="update_size">Eguneratzearen tamaina: %1$s MB</string>
     <string name="check_internet_connection">Egiaztatu Interneteko konexioa eta saiatu berriro.</string>
-    <string name="vivi_music_version">BEATWAVE %1$s bertsioa</string>
+    <string name="vivi_music_version">MATRIX WAVE %1$s bertsioa</string>
     <string name="last_checked">Azken egiaztapena: %1$s</string>
     <string name="install">Instalatu</string>
     <string name="check_for_update">Bilatu eguneratzeak</string>
@@ -52,7 +52,7 @@
     <string name="settings_check_updates_title">Bilatu eguneratzeak</string>
     <string name="later">Geroago</string>
 
-    <string name="vivi_music_title">BEATWAVE</string>
+    <string name="vivi_music_title">MATRIX WAVE</string>
     <string name="developer_section">GARATZAILEA</string>
     <string name="collaborator_section">LAGUNTZAILEA</string>
     <string name="app_info_section">APLIKAZIOAREN INFORMAZIOA</string>
