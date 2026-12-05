@@ -2089,6 +2089,17 @@ fun BottomSheetPlayer(
 
                     DjReadout(modifier = Modifier.padding(top = 2.dp))
 
+                    MatrixPlayerStrip(
+                        playerConnection = playerConnection,
+                        mediaId = mediaMetadata.id,
+                        isLocal = currentSong?.song?.isLocal == true,
+                        isDownloadedInDb = currentSong?.song?.isDownloaded == true,
+                        isPlaying = isPlaying,
+                        navController = navController,
+                        onCollapsePlayer = { state.collapseSoft() },
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+
                     if (showUpNext) {
                         UpNextSong(
                             playerConnection = playerConnection,

@@ -1113,6 +1113,19 @@ fun PlayerV2(
                         Text("-" + makeTimeString(maxOf(0L, duration - currentPos)), color = adaptiveSecondary, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                     }
 
+                    mediaMetadata?.let { meta ->
+                        MatrixPlayerStrip(
+                            playerConnection = playerConnection,
+                            mediaId = meta.id,
+                            isLocal = currentSong?.song?.isLocal == true,
+                            isDownloadedInDb = currentSong?.song?.isDownloaded == true,
+                            isPlaying = isPlaying,
+                            navController = navController,
+                            onCollapsePlayer = { state.collapseSoft() },
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+
                     if (showUpNext) {
                         UpNextSong(
                             playerConnection = playerConnection,
