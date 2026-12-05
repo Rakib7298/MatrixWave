@@ -103,7 +103,17 @@ fun ChannelPickerScreen(navController: NavController) {
                                 visitorData = PendingChannelLogin.visitorData,
                                 chosenDataSyncId = channel.dataSyncId,
                                 allChannels = channels,
-                            )
+                            ) { success, _ ->
+                                if (success) {
+                                    PendingChannelLogin.cookie = ""
+                                    PendingChannelLogin.visitorData = ""
+                                    PendingChannelLogin.channels = emptyList()
+                                    navController.navigate("account") {
+                                        popUpTo("channel_picker") { inclusive = true }
+                                        launchSingleTop = true
+                                    }
+                                }
+                            }
                         },
                     )
                 },

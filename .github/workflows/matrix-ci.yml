@@ -69,6 +69,8 @@ jobs:
           --tests "com.beatwave.music.video.iptv.IptvPlaylistParserTest"
           --tests "com.beatwave.music.video.health.ChannelRankingTest"
           --tests "com.beatwave.music.video.sync.PlaylistSyncDiffTest"
+          --tests "com.beatwave.music.auth.GoogleIdTokenParserTest"
+          --tests "com.beatwave.music.auth.AccountTabLoadClassifierTest"
           --no-configuration-cache --console=plain --warning-mode summary
 
       - name: Run Full Upstream + Matrix Unit Test Suite (Report)
@@ -83,6 +85,7 @@ jobs:
         env:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
         run: ./gradlew :app:assembleArm64GmsRelease --no-configuration-cache --console=plain --warning-mode summary -x lint
 
       - name: Upload Test Reports

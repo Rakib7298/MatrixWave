@@ -46,6 +46,8 @@ coreSplashscreen = "1.2.0"
 profileinstaller = "1.4.1"
 material3Version = "1.4.0"
 webkit = "1.16.0"
+credentials = "1.5.0"
+googleid = "1.1.1"
 
 
 [libraries]
@@ -59,6 +61,9 @@ activity = { module = "androidx.activity:activity-compose", version.ref = "activ
 hilt-navigation = { module = "androidx.hilt:hilt-navigation-compose", version.ref = "hiltNavigation" }
 datastore = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
 webkit = { module = "androidx.webkit:webkit", version.ref = "webkit" }
+androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
+androidx-credentials-play-services = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
+googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
 
 compose-runtime = { module = "androidx.compose.runtime:runtime", version.ref = "compose" }
 compose-foundation = { module = "androidx.compose.foundation:foundation", version.ref = "compose" }

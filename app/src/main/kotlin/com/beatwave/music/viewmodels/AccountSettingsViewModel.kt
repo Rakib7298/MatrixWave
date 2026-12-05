@@ -1,62 +1,44 @@
 /**
- * BeatWave Project (C) 2026
- * Licensed under GPL-3.0 | See git history for contributors
+ * Matrix Wave — Account Settings ViewModel (C) 2026
+ * Licensed under GPL-3.0
  */
 
 package com.beatwave.music.viewmodels
 
 import android.content.Context
-import android.content.Intent
-import android.webkit.CookieManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.beatwave.music.App
-import com.beatwave.music.constants.AccountChannelHandleKey
-import com.beatwave.music.constants.AccountEmailKey
-import com.beatwave.music.constants.AccountNameKey
-import com.beatwave.music.constants.DataSyncIdKey
-import com.beatwave.music.constants.InnerTubeCookieKey
+import com.beatwave.music.auth.AuthProviderType
+import com.beatwave.music.auth.AuthSessionManager
+import com.beatwave.music.auth.AuthState
+import com.beatwave.music.auth.GoogleIdProfile
 import com.beatwave.music.constants.SavedAccount
-import com.beatwave.music.constants.SavedAccountsKey
-import com.beatwave.music.constants.VisitorDataKey
-import com.beatwave.music.constants.toJson
-import com.beatwave.music.utils.SyncUtils
-import com.beatwave.music.utils.dataStore
-import com.music.innertube.YouTube
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
-import androidx.datastore.preferences.core.edit
 
 @HiltViewModel
 class AccountSettingsViewModel @Inject constructor(
-    private val syncUtils: SyncUtils,
+    val authSessionManager: AuthSessionManager,
 ) : ViewModel() {
 
-    /**
-     * Logout user and clear all synced content to prevent data mixing between accounts
-     */
+    val authState: StateFlow<AuthState> = authSessionManager.authState
+
     fun logoutAndClearSyncedContent(context: Context, onCookieChange: (String) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
-            // Clear all YouTube Music synced content first
-            syncUtils.clearAllSyncedContent()
-
-            // Then clear account preferences
-            App.forgetAccount(context)
-
-            // Clear cookie in UI
-            onCookieChange("")
+            authSessionManager.signOut(clearSyncedCloudData = true)
+            withContext(Dispatchers.Main) {
+                onCookieChange("")
+            }
         }
     }
 
-    /**
-     * Just logout without clearing library data
-     */
     fun logoutKeepData(context: Context, onCookieChange: (String) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
-            App.forgetAccount(context)
+            authSessionManager.signOut(clearSyncedCloudData = false)
             withContext(Dispatchers.Main) {
                 onCookieChange("")
             }
@@ -64,10 +46,8 @@ class AccountSettingsViewModel @Inject constructor(
     }
 
     /**
-     * Save token credentials atomically to DataStore, then restart the app.
-     * This ensures all writes complete before the process is killed,
-     * preventing the race condition where Runtime.exit(0) kills the process
-     * before async DataStore coroutines finish writing.
+     * Saves advanced cookie/token credentials securely through [AuthSessionManager]
+     * without killing the running app process or interrupting music/video playback.
      */
     fun saveTokenAndRestart(
         context: Context,
@@ -77,33 +57,31 @@ class AccountSettingsViewModel @Inject constructor(
         accountName: String,
         accountEmail: String,
         accountChannelHandle: String,
+        onFinished: (Boolean, String?) -> Unit = { _, _ -> },
     ) {
-        viewModelScope.launch(Dispatchers.IO) {
-            context.dataStore.edit { settings ->
-                settings[InnerTubeCookieKey] = cookie
-                settings[VisitorDataKey] = visitorData
-                settings[DataSyncIdKey] = dataSyncId
-                settings[AccountNameKey] = accountName
-                settings[AccountEmailKey] = accountEmail
-                settings[AccountChannelHandleKey] = accountChannelHandle
-            }
+        viewModelScope.launch {
+            val res = authSessionManager.completeYouTubeGoogleSignIn(
+                cookie = cookie,
+                visitorData = visitorData,
+                chosenDataSyncId = dataSyncId,
+                allChannels = emptyList(),
+                provider = AuthProviderType.ADVANCED_TOKEN,
+                fallbackName = accountName,
+                fallbackEmail = accountEmail,
+                fallbackHandle = accountChannelHandle,
+            )
             withContext(Dispatchers.Main) {
-                val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-                intent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                context.startActivity(intent)
-                Runtime.getRuntime().exit(0)
+                res.fold(
+                    onSuccess = { onFinished(true, null) },
+                    onFailure = { err -> onFinished(false, err.message) },
+                )
             }
         }
     }
 
     /**
-     * Finishes a fresh login once a channel has been chosen (or there was only one
-     * to begin with). [cookie]/[visitorData] are the values the WebView just captured;
-     * [chosenDataSyncId] selects which of [allChannels] is active. Looks up the
-     * chosen channel's name/email/handle via [com.music.innertube.YouTube.accountInfo]
-     * — that call reads whatever identity is currently set on the client, so
-     * dataSyncId must be assigned first — then saves every channel for later
-     * instant switching and restarts, same as [saveTokenAndRestart].
+     * Finishes Google / YouTube Music sign-in live in-process (no Runtime.exit process kill!),
+     * preserving active music/video playback and invoking [onCompleted] on the main thread.
      */
     fun applyChannelAndRestart(
         context: Context,
@@ -111,85 +89,49 @@ class AccountSettingsViewModel @Inject constructor(
         visitorData: String,
         chosenDataSyncId: String,
         allChannels: List<SavedAccount>,
+        onCompleted: (Boolean, String?) -> Unit = { _, _ -> },
     ) {
-        viewModelScope.launch(Dispatchers.IO) {
-            YouTube.cookie = cookie
-            YouTube.visitorData = visitorData
-            YouTube.dataSyncId = chosenDataSyncId
-            val info = YouTube.accountInfo().getOrNull()
-
-            context.dataStore.edit { settings ->
-                settings[InnerTubeCookieKey] = cookie
-                settings[VisitorDataKey] = visitorData
-                settings[DataSyncIdKey] = chosenDataSyncId
-                settings[AccountNameKey] = info?.name.orEmpty()
-                settings[AccountEmailKey] = info?.email.orEmpty()
-                settings[AccountChannelHandleKey] = info?.channelHandle.orEmpty()
-                settings[SavedAccountsKey] = allChannels.toJson()
-            }
+        viewModelScope.launch {
+            val res = authSessionManager.completeYouTubeGoogleSignIn(
+                cookie = cookie,
+                visitorData = visitorData,
+                chosenDataSyncId = chosenDataSyncId,
+                allChannels = allChannels,
+                provider = AuthProviderType.GOOGLE_YOUTUBE_MUSIC,
+            )
             withContext(Dispatchers.Main) {
-                val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-                intent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                context.startActivity(intent)
-                Runtime.getRuntime().exit(0)
+                res.fold(
+                    onSuccess = { onCompleted(true, null) },
+                    onFailure = { err -> onCompleted(false, err.message) },
+                )
             }
         }
     }
 
-    /**
-     * Re-reads the account's channel list and stores it for tap-to-switch.
-     *
-     * The list used to be written only by [applyChannelAndRestart], i.e. only by a
-     * login that happened after the channel picker shipped — anyone signed in before
-     * that, or whose channel lookup failed once at login, was left with an empty list
-     * and no way to refill it, so the switcher never appeared. Cheap enough to run
-     * whenever Account settings opens.
-     */
+    fun completeGoogleOneTap(
+        profile: GoogleIdProfile,
+        onCompleted: () -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            authSessionManager.completeGoogleOneTapSignIn(profile)
+            withContext(Dispatchers.Main) { onCompleted() }
+        }
+    }
+
+    fun enterGuestMode(onCompleted: () -> Unit = {}) {
+        viewModelScope.launch {
+            authSessionManager.enterGuestMode()
+            withContext(Dispatchers.Main) { onCompleted() }
+        }
+    }
+
     fun refreshSavedAccounts(context: Context) {
-        viewModelScope.launch(Dispatchers.IO) {
-            if (YouTube.cookie == null) return@launch
-            val channels = YouTube.getAccountChannels().getOrNull()
-                ?.mapNotNull { c ->
-                    c.dataSyncId?.let { SavedAccount(it, c.name, c.channelHandle, c.thumbnailUrl) }
-                }
-                ?.takeIf { it.isNotEmpty() }
-                ?: return@launch
-            context.dataStore.edit { settings ->
-                settings[SavedAccountsKey] = channels.toJson()
-            }
-        }
+        authSessionManager.refreshProfileInBackground()
     }
 
-    /**
-     * Switches the active channel to an already-saved account. No WebView, no
-     * restart — the cookie is unchanged (same Google login), only which channel
-     * it acts as changes, same mechanism [com.beatwave.music.ui.screens.SwitchChannelScreen]
-     * uses when it detects a DATASYNC_ID change.
-     */
     fun switchToSavedAccount(context: Context, account: SavedAccount) {
-        viewModelScope.launch(Dispatchers.IO) {
-            YouTube.dataSyncId = account.dataSyncId
-
-            // Same staleness risk SwitchChannelScreen's WebView flow already
-            // guards against: Google can rotate the session cookie as part of
-            // a channel switch. This path has no WebView page load of its own
-            // to pick up a fresh one, but CookieManager's jar is persistent —
-            // pull whatever it currently holds rather than leaving the cookie
-            // captured at initial login in place indefinitely.
-            CookieManager.getInstance().getCookie("https://music.youtube.com")
-                ?.takeIf { it.isNotBlank() }
-                ?.let { freshCookie ->
-                    YouTube.cookie = freshCookie
-                    context.dataStore.edit { settings ->
-                        settings[InnerTubeCookieKey] = freshCookie
-                    }
-                }
-
-            context.dataStore.edit { settings ->
-                settings[DataSyncIdKey] = account.dataSyncId
-                settings[AccountNameKey] = account.name
-                settings[AccountChannelHandleKey] = account.channelHandle.orEmpty()
-            }
+        viewModelScope.launch {
+            authSessionManager.switchChannel(account)
         }
     }
 }

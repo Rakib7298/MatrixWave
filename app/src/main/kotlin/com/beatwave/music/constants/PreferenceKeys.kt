@@ -854,6 +854,12 @@ val UseLoginForBrowse = booleanPreferencesKey("useLoginForBrowse")
 /** JSON array of SavedAccount (see SavedAccount.kt) — every channel seen at login, for instant tap-to-switch. */
 val SavedAccountsKey = stringPreferencesKey("savedAccounts")
 
+/** Android Keystore AES-256-GCM encrypted auth credentials payload (replaces plaintext token persistence). */
+val EncryptedAuthSessionKey = stringPreferencesKey("encryptedAuthSession")
+val AuthGuestModeKey = booleanPreferencesKey("authGuestMode")
+val AccountAvatarUrlKey = stringPreferencesKey("accountAvatarUrl")
+val AuthProviderKey = stringPreferencesKey("authProvider")
+
 val LanguageCodeToName =
     mapOf(
         "af" to "Afrikaans",

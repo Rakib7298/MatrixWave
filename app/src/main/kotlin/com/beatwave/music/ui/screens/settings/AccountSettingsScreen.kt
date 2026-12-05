@@ -5,93 +5,52 @@
 
 package com.beatwave.music.ui.screens.settings
 
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.Arrangement
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.Column
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.Row
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.material3.ButtonGroupDefaults
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.Spacer
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.height
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.only
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.padding
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.size
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.width
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.rememberScrollState
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.shape.CircleShape
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.verticalScroll
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.material3.*
 // Explicit import wins over the star import above, so the two toggles below
 // pick up the glass switch without touching their call sites.
 import com.beatwave.music.ui.component.GlassSwitchCompat as Switch
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.runtime.*
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.Alignment
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.Modifier
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.draw.clip
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.layout.ContentScale
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.platform.LocalContext
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.platform.LocalUriHandler
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.res.painterResource
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.res.stringResource
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.text.font.FontWeight
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.text.input.TextFieldValue
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.unit.dp
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.navigation.NavController
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import coil3.compose.AsyncImage
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.music.innertube.YouTube
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.music.innertube.utils.parseCookieString
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.LocalPlayerAwareWindowInsets
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
+import com.beatwave.music.auth.AuthState
 import com.beatwave.music.constants.*
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.ui.component.*
 import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.ui.utils.backToMain
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.utils.rememberPreference
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.viewmodels.AccountSettingsViewModel
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.viewmodels.HomeViewModel
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.R
 import com.beatwave.music.ui.component.SpotifyLoginDialog
 import com.beatwave.music.utils.reportException
@@ -129,8 +88,13 @@ fun AccountSettingsScreen(
 
     val homeViewModel: HomeViewModel = hiltViewModel()
     val accountSettingsViewModel: AccountSettingsViewModel = hiltViewModel()
-    val accountName by homeViewModel.accountName.collectAsState()
-    val accountImageUrl by homeViewModel.accountImageUrl.collectAsState()
+    val authState by accountSettingsViewModel.authState.collectAsState()
+    val authProfile = (authState as? AuthState.Authenticated)?.profile
+    val homeAccountName by homeViewModel.accountName.collectAsState()
+    val homeAccountImageUrl by homeViewModel.accountImageUrl.collectAsState()
+    val accountName = authProfile?.displayName ?: homeAccountName
+    val accountImageUrl = authProfile?.avatarUrl ?: homeAccountImageUrl
+    val isSignedInAny = isLoggedIn || authProfile != null
 
     // Keeps the tap-to-switch list alive for sessions that predate the channel
     // picker, or whose lookup failed at login — without this it is only ever
@@ -190,10 +154,10 @@ fun AccountSettingsScreen(
                 title = stringResource(R.string.settings),
                 items = listOf(
                     Material3SettingsItem(
-                        icon = if (isLoggedIn && !accountImageUrl.isNullOrBlank()) null else painterResource(R.drawable.login),
+                        icon = if (isSignedInAny && !accountImageUrl.isNullOrBlank()) null else painterResource(R.drawable.login),
                         title = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (isLoggedIn && !accountImageUrl.isNullOrBlank()) {
+                                if (isSignedInAny && !accountImageUrl.isNullOrBlank()) {
                                     AsyncImage(
                                         model = accountImageUrl,
                                         contentDescription = null,
@@ -206,21 +170,23 @@ fun AccountSettingsScreen(
                                 }
                                 Column {
                                     Text(
-                                        text = if (isLoggedIn) accountName else stringResource(R.string.login),
+                                        text = if (isSignedInAny) accountName else "Continue with Google",
                                         color = MaterialTheme.colorScheme.primary,
                                         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold)
                                     )
-                                    if (isLoggedIn) {
-                                        Text(
-                                            text = "Connected to YouTube Music",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                                    Text(
+                                        text = if (isSignedInAny) {
+                                            authProfile?.email ?: authProfile?.provider?.displayName ?: "Connected to YouTube Music"
+                                        } else {
+                                            "Sign in to sync playlists, albums & artists"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                         },
-                        trailingContent = if (isLoggedIn) ({
+                        trailingContent = if (isSignedInAny) ({
                             OutlinedButton(
                                 onClick = {
                                     showLogoutDialog = true
@@ -234,7 +200,7 @@ fun AccountSettingsScreen(
                             }
                         }) else null,
                         onClick = {
-                            if (isLoggedIn) navController.navigate("account")
+                            if (isSignedInAny) navController.navigate("account")
                             else navController.navigate("login")
                         }
                     )
@@ -551,7 +517,9 @@ fun AccountSettingsScreen(
                         accountName = accountNameValue,
                         accountEmail = accountEmailValue,
                         accountChannelHandle = accountChannelHandleValue,
-                    )
+                    ) { ok, _ ->
+                        if (ok) showTokenEditor = false
+                    }
                 },
                 onDismiss = { showTokenEditor = false },
                 singleLine = false,

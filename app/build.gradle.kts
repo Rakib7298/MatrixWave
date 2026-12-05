@@ -91,6 +91,15 @@ android {
         buildConfigField("String", "SUPABASE_SECRET_KEY", "\"$supabaseSecretKey\"")
         buildConfigField("String", "SUPABASE_JWKS_URL", "\"$supabaseJwksUrl\"")
 
+        // Optional Google OAuth 2.0 Web Client ID for native Credential Manager One-Tap Sign-In.
+        // Never store OAuth client secrets in the Android app; supply only the public Web Client ID
+        // via local.properties, .env, or CI environment variable GOOGLE_WEB_CLIENT_ID.
+        val googleWebClientId = envProperties.getProperty("GOOGLE_WEB_CLIENT_ID")
+            ?: localProperties.getProperty("GOOGLE_WEB_CLIENT_ID")
+            ?: System.getenv("GOOGLE_WEB_CLIENT_ID")
+            ?: ""
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
+
         // Admin panel password from .env, local.properties, or environment variables
         val adminPassword = envProperties.getProperty("ADMIN_PASSWORD")
             ?: localProperties.getProperty("ADMIN_PASSWORD")
@@ -344,10 +353,13 @@ dependencies {
     implementation(libs.media3.ui)
     implementation(libs.media3.okhttp)
 
-    // Google Cast - only included in GMS flavor (not available in F-Droid/FOSS builds)
+    // Google Cast & Credential Manager Play Services provider - GMS flavor only (FOSS remains Play-Services-free)
     "gmsImplementation"(libs.media3.cast)
     "gmsImplementation"(libs.mediarouter)
     "gmsImplementation"(libs.cast.framework)
+    "gmsImplementation"(libs.androidx.credentials.play.services)
+    implementation(libs.androidx.credentials)
+    implementation(libs.googleid)
 
     implementation(libs.room.runtime)
     implementation(libs.kuromoji.ipadic)

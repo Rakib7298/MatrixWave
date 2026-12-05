@@ -4,6 +4,20 @@ All notable Matrix Player customizations layered onto upstream **BeatWave** (`vo
 
 ---
 
+## [Matrix Wave 1.0.3] — 2026-12-05
+
+### Added
+- **Centralized Authentication & Security (`com.beatwave.music.auth`):**
+  - Added `SecureCredentialVault` (Android Keystore AES-256-GCM encryption for session credentials) and removed raw cookie logging from `App.forgetAccount`.
+  - Added `AuthSessionManager` (`@Singleton`) with explicit `AuthState` (`Initializing`, `LoggedOut`, `Guest`, `Authenticated`, `SessionExpired`, `Error`) and live in-process sign-in/channel switching (eliminating `Runtime.exit(0)` so music/video playback never stops).
+  - Integrated official AndroidX Credential Manager (`androidx.credentials` + `googleid`) One-Tap Google Sign-In (`GoogleOneTapAuthHelper`, `GoogleIdTokenParser`) with seamless Google / YouTube Music sign-in fallback when `GOOGLE_WEB_CLIENT_ID` is not set.
+- **Redesigned Liquid Glass Login & Fast Cache-First Account Screen:**
+  - Upgraded `LoginScreen.kt` with a clean Liquid Glass landing UI (**Continue with Google**, **Continue without account (Guest)**, **Advanced Token**, **Account Recovery**), top progress bar, offline error recovery, and silent cancellation.
+  - Rewrote `AccountViewModel.kt` + `AccountScreen.kt` with `AccountLibraryCache`, independent lazy per-tab loading, fast first-page fetches + incremental `Load More` pagination, profile header card, quick Switch/Sign Out dialogs, and proper bottom clearance above the mini-player and navigation bar.
+  - Added `GoogleIdTokenParserTest` and `AccountTabLoadClassifierTest` to the strict CI gate and documented setup in [AUTH_AND_GOOGLE_SIGNIN.md](AUTH_AND_GOOGLE_SIGNIN.md).
+
+---
+
 ## [Matrix Wave 1.0.2] — 2026-12-05
 
 ### Added

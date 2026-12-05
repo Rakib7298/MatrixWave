@@ -378,39 +378,36 @@ class App : Application(), SingletonImageLoader.Factory {
 
     companion object {
         suspend fun forgetAccount(context: Context) {
-            Timber.d("forgetAccount: Starting logout process")
+            Timber.d("forgetAccount: Clearing stored account session securely")
 
-            // Clear DataStore preferences
-            Timber.d("forgetAccount: Clearing DataStore preferences")
             context.dataStore.edit { settings ->
+                settings.remove(EncryptedAuthSessionKey)
                 settings.remove(InnerTubeCookieKey)
                 settings.remove(VisitorDataKey)
                 settings.remove(DataSyncIdKey)
                 settings.remove(AccountNameKey)
                 settings.remove(AccountEmailKey)
                 settings.remove(AccountChannelHandleKey)
+                settings.remove(AccountAvatarUrlKey)
+                settings.remove(AuthProviderKey)
+                settings.remove(SavedAccountsKey)
             }
-            Timber.d("forgetAccount: DataStore preferences cleared")
 
-            // Immediately clear YouTube object's auth state
-            Timber.d("forgetAccount: Clearing YouTube object auth state")
-            Timber.d("forgetAccount: Before - cookie=${YouTube.cookie?.take(50)}, visitorData=${YouTube.visitorData?.take(20)}, dataSyncId=${YouTube.dataSyncId?.take(20)}")
+            // Clear active InnerTube auth references without ever logging raw credentials
             YouTube.cookie = null
             YouTube.visitorData = null
             YouTube.dataSyncId = null
-            Timber.d("forgetAccount: After - cookie=${YouTube.cookie}, visitorData=${YouTube.visitorData}, dataSyncId=${YouTube.dataSyncId}")
 
-            // Clear WebView cookies to prevent auto-relogin
-            Timber.d("forgetAccount: Clearing WebView CookieManager")
+            // Clear WebView cookies to prevent silent re-login on next WebView open
             withContext(Dispatchers.Main) {
-                android.webkit.CookieManager.getInstance().apply {
-                    removeAllCookies { removed ->
-                        Timber.d("forgetAccount: CookieManager.removeAllCookies callback: removed=$removed")
+                runCatching {
+                    android.webkit.CookieManager.getInstance().apply {
+                        removeAllCookies(null)
+                        flush()
                     }
-                    flush()
                 }
             }
-            Timber.d("forgetAccount: Logout process complete")
+            com.beatwave.music.auth.GoogleOneTapAuthHelper.clearCredentialState(context)
         }
     }
 }
