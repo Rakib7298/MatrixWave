@@ -4,7 +4,7 @@ All notable Matrix Player customizations layered onto upstream **BeatWave** (`vo
 
 ---
 
-## [Matrix Wave 6.1.1-matrix.1] — 2026-12-05
+## [Matrix Wave 1.0.1] — 2026-12-05
 
 ### Added
 - **Phase 0–2 Documentation:** Added [PROJECT_AUDIT.md](PROJECT_AUDIT.md), [MATRIX_WAVE_PRD.md](MATRIX_WAVE_PRD.md), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), and [BUILD_AND_INSTALL.md](BUILD_AND_INSTALL.md).

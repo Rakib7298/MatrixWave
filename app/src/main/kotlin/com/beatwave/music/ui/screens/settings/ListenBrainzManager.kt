@@ -53,7 +53,7 @@ object ListenBrainzManager {
                         .post(body)
                         .addHeader("Content-Type", "application/json")
                         .addHeader("Authorization", "Token $token")
-                        .addHeader("User-Agent", "BeatWaveMusic/1.5")
+                        .addHeader("User-Agent", "MatrixWave/1.0.1")
                         .build()
 
                 httpClient.newCall(request).execute().use { resp ->
@@ -117,7 +117,7 @@ object ListenBrainzManager {
                         .post(body)
                         .addHeader("Content-Type", "application/json")
                         .addHeader("Authorization", "Token $token")
-                        .addHeader("User-Agent", "BeatWaveMusic/1.5")
+                        .addHeader("User-Agent", "MatrixWave/1.0.1")
                         .build()
 
                 httpClient.newCall(request).execute().use { resp ->

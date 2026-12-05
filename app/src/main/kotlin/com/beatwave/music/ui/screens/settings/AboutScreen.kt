@@ -196,7 +196,7 @@ fun AboutScreen(
                 )
 
                 Text(
-                    text = "v${BuildConfig.VERSION_NAME}",
+                    text = "${BuildConfig.APP_DISPLAY_NAME} v${BuildConfig.VERSION_NAME}",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
