@@ -3,6 +3,8 @@
  * Licensed under GPL-3.0
  */
 
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.beatwave.music.ui.player
 
 import androidx.compose.foundation.BorderStroke

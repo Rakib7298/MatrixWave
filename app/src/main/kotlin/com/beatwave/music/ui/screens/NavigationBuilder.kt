@@ -93,6 +93,7 @@ import com.beatwave.music.ui.screens.settings.integrations.DiscordSettings
 import com.beatwave.music.ui.screens.settings.integrations.IntegrationScreen
 import com.beatwave.music.ui.screens.settings.integrations.LastFMSettings
 import com.beatwave.music.ui.screens.settings.integrations.ListenTogetherSettings
+import com.beatwave.music.ui.screens.video.MatrixVideoPlayerScreen
 import com.beatwave.music.ui.screens.wrapped.WrappedScreen
 import com.beatwave.music.ui.utils.LocalNavAnimatedVisibilityScope
 import com.beatwave.music.ui.utils.hasMorphSource
@@ -321,6 +322,12 @@ fun NavGraphBuilder.navigationBuilder(
         route = "local_genres",
     ) {
         LocalGenresScreen(navController)
+    }
+
+    sharedComposable(
+        route = "matrix_video",
+    ) {
+        MatrixVideoPlayerScreen(navController)
     }
 
     sharedComposable(

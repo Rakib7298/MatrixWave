@@ -1,3 +1,5 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.beatwave.music.playback.audio
 
 import androidx.media3.common.C
