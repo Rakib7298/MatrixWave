@@ -120,7 +120,7 @@ class IptvPlaylistParserTest {
             "https://raw.githubusercontent.com/iptv-org/iptv/master/streams/us.m3u",
             ghBlob.directRawUrl,
         )
-        assertTrue(ghBlob.isGitSource)
+        assertNull(ghBlob.githubRepoOwner)
 
         val ghRepo = IptvPlaylistParser.GitPlaylistResolver.resolve("https://github.com/iptv-org/iptv")
         assertNull(ghRepo.directRawUrl)
