@@ -1740,7 +1740,7 @@ class MainActivity : ComponentActivity() {
                                                      modifier = Modifier.padding(start = 4.dp)
                                                  ) {
                                                      Text(
-                                                         text = "Beat",
+                                                         text = "Matrix ",
                                                          style = MaterialTheme.typography.titleLarge.copy(
                                                              fontFamily = rememberBrandFontFamily(),
                                                              fontWeight = FontWeight.Bold,
