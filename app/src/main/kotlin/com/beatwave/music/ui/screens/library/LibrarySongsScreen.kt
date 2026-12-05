@@ -63,6 +63,7 @@ import com.beatwave.music.constants.CONTENT_TYPE_HEADER
 import com.beatwave.music.constants.CONTENT_TYPE_SONG
 import com.beatwave.music.constants.HideExplicitKey
 import com.beatwave.music.constants.LibraryIconsOnlyKey
+import com.beatwave.music.constants.DefaultLocalOnlyMode
 import com.beatwave.music.constants.LocalOnlyModeKey
 import com.beatwave.music.constants.SongFilter
 import com.beatwave.music.constants.SongFilterKey
@@ -120,7 +121,7 @@ fun LibrarySongsScreen(
     val scanResult by viewModel.scanResult.collectAsState()
 
     var storedFilter by rememberEnumPreference(SongFilterKey, SongFilter.LIKED)
-    val (localOnly) = rememberPreference(LocalOnlyModeKey, false)
+    val (localOnly) = rememberPreference(LocalOnlyModeKey, DefaultLocalOnlyMode)
     // Mirrors what the view model actually queries while local-only mode is on.
     val filter = if (localOnly) SongFilter.LOCAL else storedFilter
     // Pull-to-refresh only: no hero artwork on this screen, so heroZoom.scale

@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.palette.graphics.Palette
 import com.beatwave.music.constants.AppFont
 import com.beatwave.music.constants.AppTextColorKey
+import com.beatwave.music.constants.MatrixThemePresetKey
 import com.beatwave.music.constants.SelectedFontKey
 import com.beatwave.music.utils.rememberPreference
 import com.materialkolor.PaletteStyle
@@ -68,8 +69,28 @@ fun vivimusicTheme(
     themeColor: Color = DefaultThemeColor,
     content: @Composable () -> Unit,
 ) {
+    val (matrixPresetName) = rememberPreference(
+        MatrixThemePresetKey,
+        defaultValue = MatrixThemePreset.DYNAMIC_ALBUM_ART.name,
+    )
+    val matrixPreset = remember(matrixPresetName) {
+        MatrixThemePreset.fromNameOrDefault(matrixPresetName)
+    }
+    val effectiveThemeColor = remember(matrixPreset, themeColor) {
+        when (matrixPreset) {
+            MatrixThemePreset.MIDNIGHT_NEON -> MatrixPaletteTokens.ElectricPurple
+            MatrixThemePreset.AQUA_LIQUID_GLASS -> MatrixPaletteTokens.CrystalAqua
+            MatrixThemePreset.DYNAMIC_ALBUM_ART ->
+                if (themeColor == DefaultThemeColor) MatrixPaletteTokens.ElectricPurple else themeColor
+            MatrixThemePreset.CLASSIC_BEATWAVE -> themeColor
+        }
+    }
+    val matrixPalette = remember(matrixPreset, effectiveThemeColor) {
+        MatrixPaletteTokens.paletteFor(matrixPreset, effectiveThemeColor)
+    }
+
     val baseColorScheme = rememberDynamicColorScheme(
-        seedColor = themeColor,
+        seedColor = effectiveThemeColor,
         isDark = darkTheme,
         specVersion = ColorSpec.SpecVersion.SPEC_2025,
         style = PaletteStyle.TonalSpot,
@@ -77,10 +98,14 @@ fun vivimusicTheme(
 
     val (appTextColorInt) = rememberPreference(AppTextColorKey, defaultValue = 0)
 
-    val colorScheme = remember(baseColorScheme, pureBlack, darkTheme, themeColor, appTextColorInt) {
-        val withApple = if (darkTheme) baseColorScheme.appleSurfaces() else baseColorScheme
-        val withBlack = if (darkTheme && pureBlack) withApple.pureBlack(true) else withApple
-        val withAccentText = withBlack.accentText(themeColor, darkTheme)
+    val colorScheme = remember(baseColorScheme, pureBlack, darkTheme, effectiveThemeColor, appTextColorInt, matrixPalette) {
+        val withSurfaces = if (darkTheme) {
+            baseColorScheme.appleSurfaces().applyMatrixDarkSurfaces(matrixPalette)
+        } else {
+            baseColorScheme
+        }
+        val withBlack = if (darkTheme && pureBlack) withSurfaces.pureBlack(true) else withSurfaces
+        val withAccentText = withBlack.accentText(effectiveThemeColor, darkTheme)
         // Theme screen's explicit text color, when set, replaces the accent-tinted
         // text roles everywhere they're read from MaterialTheme.colorScheme — this
         // is the single root override every screen's default Text() picks up, same
@@ -114,13 +139,14 @@ fun vivimusicTheme(
     }
 
     androidx.compose.runtime.CompositionLocalProvider(
-        LocalAccentColor provides themeColor,
+        LocalAccentColor provides effectiveThemeColor,
+        LocalMatrixPalette provides matrixPalette,
         // Same override as flatText just above: the user's explicit text color,
         // when set, wins over the accent-derived one — this is what the shared
         // top bar (wordmark + every screen's title, including Settings) actually
         // reads, since it sits outside any screen's own theme scope.
         LocalAccentTextColor provides (
-            if (appTextColorInt != 0) Color(appTextColorInt) else accentTextColor(themeColor, darkTheme)
+            if (appTextColorInt != 0) Color(appTextColorInt) else accentTextColor(effectiveThemeColor, darkTheme)
         ),
     ) {
         MaterialTheme(

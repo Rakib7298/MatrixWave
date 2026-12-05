@@ -1,184 +1,99 @@
 package com.beatwave.music.ui.screens.settings
 
 import com.beatwave.music.ui.utils.appTopBarWindowInsets
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import android.content.res.Configuration
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import android.os.Build
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.animation.AnimatedVisibility
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.animation.core.Spring
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.animation.core.animateDpAsState
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.animation.core.animateFloatAsState
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.animation.core.spring
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.animation.core.tween
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.animation.fadeIn
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.animation.fadeOut
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.animation.scaleIn
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.animation.scaleOut
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.BorderStroke
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.Canvas
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.background
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.ui.utils.bounceClick
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.ui.utils.combinedBounceClick
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.isSystemInDarkTheme
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.Arrangement
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.Box
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.Column
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.PaddingValues
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.Row
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.Spacer
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.aspectRatio
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.height
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.heightIn
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.padding
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.size
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.width
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.lazy.LazyRow
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.lazy.items
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.rememberScrollState
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.shape.CircleShape
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.verticalScroll
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.material3.Card
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.material3.CardDefaults
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.material3.ExperimentalMaterial3Api
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.material3.Icon
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.material3.IconButton
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.material3.MaterialTheme
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.material3.Text
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.material3.TextButton
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.material3.TopAppBar
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.material3.dynamicDarkColorScheme
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.material3.dynamicLightColorScheme
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.material3.ripple
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.runtime.Composable
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.runtime.getValue
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.runtime.mutableStateOf
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.runtime.remember
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.runtime.setValue
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.ui.component.ColorPickerDialog
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.Alignment
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.Modifier
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.draw.clip
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.geometry.Offset
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.geometry.Size
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.graphics.Color
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.graphics.graphicsLayer
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.graphics.toArgb
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.platform.LocalConfiguration
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.platform.LocalContext
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.res.painterResource
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.res.stringResource
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.semantics.contentDescription
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.semantics.semantics
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.unit.dp
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.navigation.NavController
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.materialkolor.PaletteStyle
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.materialkolor.rememberDynamicColorScheme
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.R
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.constants.DarkModeKey
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.constants.DynamicThemeKey
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
+import com.beatwave.music.constants.MatrixThemePresetKey
 import com.beatwave.music.constants.PureBlackKey
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.constants.PureBlackMiniPlayerKey
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.constants.SelectedThemeColorKey
 import com.beatwave.music.constants.AppBackgroundColorKey
 import com.beatwave.music.constants.AppTextColorKey
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.ui.theme.AppleTokens
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.ui.theme.DefaultThemeColor
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
+import com.beatwave.music.ui.theme.MatrixPaletteTokens
+import com.beatwave.music.ui.theme.MatrixThemePreset
 import com.beatwave.music.ui.theme.vivimusicTheme
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.utils.rememberEnumPreference
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.utils.rememberPreference
 import androidx.compose.foundation.layout.windowInsetsPadding
 import com.beatwave.music.LocalPlayerAwareWindowInsets
@@ -302,6 +217,14 @@ fun PortraitThemeLayout(
         }
 
         Spacer(modifier = Modifier.height(24.dp))
+
+        MatrixThemePresetSection(
+            onSelectDynamicTheme = { enabled ->
+                if (enabled) onSelectedThemeColorChange(DefaultThemeColor)
+            },
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
 
         ThemeControls(
             darkMode = darkMode,
@@ -1169,6 +1092,98 @@ fun ThemeMockupPortrait(
                             .size(18.dp)
                             .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MatrixThemePresetSection(
+    onSelectDynamicTheme: (Boolean) -> Unit,
+) {
+    val (presetName, onPresetNameChange) = rememberPreference(
+        MatrixThemePresetKey,
+        defaultValue = MatrixThemePreset.DYNAMIC_ALBUM_ART.name,
+    )
+    val selectedPreset = remember(presetName) {
+        MatrixThemePreset.fromNameOrDefault(presetName)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = "Matrix Liquid Glass Themes",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(vertical = 2.dp),
+        ) {
+            items(MatrixThemePreset.entries) { preset ->
+                val isSelected = preset == selectedPreset
+                val preview = MatrixPaletteTokens.paletteFor(
+                    preset = preset,
+                    dynamicAccent = MatrixPaletteTokens.ElectricPurple,
+                )
+                Card(
+                    modifier = Modifier
+                        .width(156.dp)
+                        .clickable {
+                            onPresetNameChange(preset.name)
+                            onSelectDynamicTheme(preset == MatrixThemePreset.DYNAMIC_ALBUM_ART)
+                        },
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = preview.surfaceCard,
+                    ),
+                    border = BorderStroke(
+                        width = if (isSelected) 2.dp else 1.dp,
+                        color = if (isSelected) preview.primaryAccent else preview.glassRimHighlight.copy(alpha = 0.45f),
+                    ),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(preview.backgroundBase)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(preview.primaryAccent)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(preview.secondaryAccent)
+                            )
+                        }
+                        Text(
+                            text = preset.displayName,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = preset.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.74f),
+                            maxLines = 2,
+                        )
+                    }
                 }
             }
         }

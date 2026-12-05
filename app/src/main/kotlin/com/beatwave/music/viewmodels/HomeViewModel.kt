@@ -34,6 +34,7 @@ import com.beatwave.music.constants.HideVideoSongsKey
 import com.beatwave.music.constants.HideYoutubeShortsKey
 import com.beatwave.music.constants.InnerTubeCookieKey
 import com.beatwave.music.constants.LocalAlbumsByYearKey
+import com.beatwave.music.constants.DefaultLocalOnlyMode
 import com.beatwave.music.constants.LocalOnlyModeKey
 import com.beatwave.music.constants.LocalSongSortDescendingKey
 import com.beatwave.music.constants.LocalSongSortTypeKey
@@ -129,7 +130,7 @@ class HomeViewModel @Inject constructor(
 
     /** One switch decides whether Home talks to YouTube at all. */
     val localOnlyMode: StateFlow<Boolean> = context.dataStore.data
-        .map { it[LocalOnlyModeKey] ?: false }
+        .map { it[LocalOnlyModeKey] ?: DefaultLocalOnlyMode }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 

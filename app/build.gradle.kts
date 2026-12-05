@@ -42,11 +42,17 @@ android {
     ndkVersion = "27.0.12077973"
 
     defaultConfig {
-        applicationId = "com.beatwave.music"
+        val configuredAppId = (project.findProperty("MATRIX_APP_ID") as String?)
+            ?.takeIf { it.isNotBlank() } ?: "com.matrixwave.music"
+        val configuredAppName = (project.findProperty("MATRIX_APP_NAME") as String?)
+            ?.takeIf { it.isNotBlank() } ?: "Matrix Wave"
+
+        applicationId = configuredAppId
         minSdk = 26
         targetSdk = 36
         versionCode = appVersionCode
         versionName = appVersionName
+        buildConfigField("String", "APP_DISPLAY_NAME", "\"$configuredAppName\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
@@ -58,26 +64,27 @@ android {
         buildConfigField("String", "LASTFM_API_KEY", "\"$lastFmKey\"")
         buildConfigField("String", "LASTFM_SECRET", "\"$lastFmSecret\"")
 
-        // Supabase configurations from .env, local.properties, or environment variables
-        val supabaseUrl = envProperties.getProperty("SUPABASE_URL") 
-            ?: localProperties.getProperty("SUPABASE_URL") 
-            ?: System.getenv("SUPABASE_URL") 
-            ?: "https://urltgenawxcpmxuyeuod.supabase.co"
-
-        val supabasePublishableKey = envProperties.getProperty("SUPABASE_PUBLISHABLE_KEY") 
-            ?: localProperties.getProperty("SUPABASE_PUBLISHABLE_KEY") 
-            ?: System.getenv("SUPABASE_PUBLISHABLE_KEY") 
-            ?: "sb_publishable_FUbuyV6Pw9vlNqcPV_qTOA_9uzt4YNi"
-
-        val supabaseSecretKey = envProperties.getProperty("SUPABASE_SECRET_KEY") 
-            ?: localProperties.getProperty("SUPABASE_SECRET_KEY") 
-            ?: System.getenv("SUPABASE_SECRET_KEY") 
+        // Optional Supabase configuration from .env, local.properties, or environment variables
+        // (no hardcoded upstream project credentials).
+        val supabaseUrl = envProperties.getProperty("SUPABASE_URL")
+            ?: localProperties.getProperty("SUPABASE_URL")
+            ?: System.getenv("SUPABASE_URL")
             ?: ""
 
-        val supabaseJwksUrl = envProperties.getProperty("SUPABASE_JWKS_URL") 
-            ?: localProperties.getProperty("SUPABASE_JWKS_URL") 
-            ?: System.getenv("SUPABASE_JWKS_URL") 
-            ?: "https://urltgenawxcpmxuyeuod.supabase.co/auth/v1/.well-known/jwks.json"
+        val supabasePublishableKey = envProperties.getProperty("SUPABASE_PUBLISHABLE_KEY")
+            ?: localProperties.getProperty("SUPABASE_PUBLISHABLE_KEY")
+            ?: System.getenv("SUPABASE_PUBLISHABLE_KEY")
+            ?: ""
+
+        val supabaseSecretKey = envProperties.getProperty("SUPABASE_SECRET_KEY")
+            ?: localProperties.getProperty("SUPABASE_SECRET_KEY")
+            ?: System.getenv("SUPABASE_SECRET_KEY")
+            ?: ""
+
+        val supabaseJwksUrl = envProperties.getProperty("SUPABASE_JWKS_URL")
+            ?: localProperties.getProperty("SUPABASE_JWKS_URL")
+            ?: System.getenv("SUPABASE_JWKS_URL")
+            ?: ""
 
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
@@ -190,13 +197,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            buildConfigField("String", "ARCHITECTURE", "\"release\"")
         }
         debug {
             applicationIdSuffix = ".debug"
             isDebuggable = true
             signingConfig = signingConfigs.getByName("debug")
-            buildConfigField("String", "ARCHITECTURE", "\"debug\"")
         }
     }
 
@@ -294,7 +299,6 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
 }
 
 dependencies {
-    implementation(libs.androidx.material3)
     implementation(libs.guava)
     implementation(libs.coroutines.guava)
     implementation(libs.concurrent.futures)

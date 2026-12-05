@@ -115,6 +115,7 @@ import com.beatwave.music.ui.utils.bounceClick
 import com.beatwave.music.ui.utils.combinedBounceClick
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.beatwave.music.utils.rememberEnumPreference
+import com.beatwave.music.constants.DefaultLocalOnlyMode
 import com.beatwave.music.constants.LocalOnlyModeKey
 import com.beatwave.music.utils.rememberPreference
 import com.beatwave.music.viewmodels.LibraryMixViewModel
@@ -230,7 +231,7 @@ fun LibraryMixScreen(
 
     // Every auto playlist except Local is built from YouTube state (likes, YT
     // downloads, listening history, uploads), so local-only mode leaves just the one.
-    val (localOnly) = rememberPreference(LocalOnlyModeKey, false)
+    val (localOnly) = rememberPreference(LocalOnlyModeKey, DefaultLocalOnlyMode)
     val (showLikedPref) = rememberPreference(ShowLikedPlaylistKey, true)
     val (showDownloadedPref) = rememberPreference(ShowDownloadedPlaylistKey, true)
     val (showTopPref) = rememberPreference(ShowTopPlaylistKey, true)

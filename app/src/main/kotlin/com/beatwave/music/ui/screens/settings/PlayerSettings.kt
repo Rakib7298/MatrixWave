@@ -97,6 +97,7 @@ import com.beatwave.music.constants.HideVolumeBarKey
 import com.beatwave.music.constants.HistoryDuration
 import com.beatwave.music.constants.KeepScreenOn
 import com.beatwave.music.constants.LocalAlbumsByYearKey
+import com.beatwave.music.constants.DefaultLocalOnlyMode
 import com.beatwave.music.constants.LocalOnlyModeKey
 import com.beatwave.music.constants.ManualCrossfadeDurationKey
 import com.beatwave.music.constants.ManualCrossfadeEnabledKey
@@ -177,7 +178,7 @@ fun PlayerSettings(
     )
     val (localOnlyMode, onLocalOnlyModeChange) = rememberPreference(
         LocalOnlyModeKey,
-        defaultValue = false
+        defaultValue = DefaultLocalOnlyMode
     )
     val (localAlbumsByYear, onLocalAlbumsByYearChange) = rememberPreference(
         LocalAlbumsByYearKey,

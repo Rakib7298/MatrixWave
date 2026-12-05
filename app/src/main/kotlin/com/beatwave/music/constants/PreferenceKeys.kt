@@ -154,6 +154,14 @@ val DataSaverEnabledKey = booleanPreferencesKey("dataSaverEnabled")
  */
 val LocalAlbumsByYearKey = booleanPreferencesKey("localAlbumsByYear")
 val LocalOnlyModeKey = booleanPreferencesKey("localOnlyMode")
+/** Matrix Wave defaults to Local-Only offline mode on first boot; users can toggle off anytime for YouTube Music. */
+const val DefaultLocalOnlyMode = true
+
+// Matrix Wave design system, visualizer & audio tools preferences
+val MatrixThemePresetKey = stringPreferencesKey("matrixThemePreset")
+val MatrixVisualizerEnabledKey = booleanPreferencesKey("matrixVisualizerEnabled")
+val MatrixVisualizerStyleKey = stringPreferencesKey("matrixVisualizerStyle")
+val MatrixBassBoostStrengthKey = floatPreferencesKey("matrixBassBoostStrength")
 /** Folder paths (LocalFolderIndex.Folder.path) excluded from local scanning, joined by "". Empty = nothing excluded. */
 val LocalExcludedFoldersKey = stringPreferencesKey("localExcludedFolders") // delimiter-joined paths; see LocalFolderExclusion.kt
 val ListenBrainzEnabledKey = booleanPreferencesKey("listenbrainz_enabled")

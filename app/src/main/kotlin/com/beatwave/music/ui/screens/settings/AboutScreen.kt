@@ -159,7 +159,7 @@ fun AboutScreen(
             }
 
             Text(
-                text = "BeatWave",
+                text = BuildConfig.APP_DISPLAY_NAME,
                 style = MaterialTheme.typography.displaySmall.copy(
                     fontFamily = rememberBrandFontFamily(),
                     fontWeight = FontWeight.Bold,
@@ -167,6 +167,13 @@ fun AboutScreen(
                     letterSpacing = (-0.5).sp
                 ),
                 color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Text(
+                text = "Personal GPL-3.0 Fork of BeatWave",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
             )
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -219,9 +226,15 @@ fun AboutScreen(
             items = listOf(
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.github),
-                    title = { Text(stringResource(R.string.github_repository)) },
-                    description = { Text(stringResource(R.string.view_source_code)) },
-                    onClick = { uriHandler.safeOpenUri(context, "https://github.com/beatlabs790/BeatWave") }
+                    title = { Text("Matrix Wave Repository") },
+                    description = { Text("https://github.com/Rakib7298/MatrixWave") },
+                    onClick = { uriHandler.safeOpenUri(context, "https://github.com/Rakib7298/MatrixWave") }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.github),
+                    title = { Text("Upstream: BeatWave (GPL-3.0)") },
+                    description = { Text("Forked from vortexapps67/BeatWave • vivi-music • Kyant0/backdrop") },
+                    onClick = { uriHandler.safeOpenUri(context, "https://github.com/vortexapps67/BeatWave") }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.discord),

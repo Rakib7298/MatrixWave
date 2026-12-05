@@ -229,6 +229,7 @@ import com.beatwave.music.constants.LiquidGlassTextColorKey
 import com.beatwave.music.constants.LiquidGlassVibrancyKey
 import com.beatwave.music.constants.ListenTogetherInTopBarKey
 import com.beatwave.music.constants.ListenTogetherUsernameKey
+import com.beatwave.music.constants.DefaultLocalOnlyMode
 import com.beatwave.music.constants.LocalOnlyModeKey
 import com.beatwave.music.constants.MiniPlayerBottomSpacing
 import com.beatwave.music.constants.MiniPlayerHeight
@@ -923,7 +924,7 @@ class MainActivity : ComponentActivity() {
                 // Read here rather than at its old spot further down: the tab row now
                 // depends on it, and a second rememberPreference for the same key would
                 // mean a second DataStore collector for one boolean.
-                val (localOnlyMode) = rememberPreference(LocalOnlyModeKey, false)
+                val (localOnlyMode) = rememberPreference(LocalOnlyModeKey, DefaultLocalOnlyMode)
                 val navigationItems = remember(listenTogetherInTopBar, localOnlyMode) {
                     // Local-only mode adds the flat all-songs tab after Home.
                     val screens = Screens.mainScreens(localOnlyMode)

@@ -75,6 +75,7 @@ import com.beatwave.music.LocalPlayerConnection
 import com.beatwave.music.R
 import com.beatwave.music.ui.utils.rememberGridColumns
 import com.beatwave.music.constants.PauseSearchHistoryKey
+import com.beatwave.music.constants.DefaultLocalOnlyMode
 import com.beatwave.music.constants.LocalOnlyModeKey
 import com.beatwave.music.constants.SearchSource
 import com.beatwave.music.db.entities.SearchHistory
@@ -152,7 +153,7 @@ fun SearchScreen(
 
     var selectedTabIndex by rememberSaveable { mutableStateOf(0) }
     // The Explore/Suggestions/Albums tabs are all YouTube browse pages.
-    val (localOnly) = rememberPreference(LocalOnlyModeKey, false)
+    val (localOnly) = rememberPreference(LocalOnlyModeKey, DefaultLocalOnlyMode)
     var searchActive by rememberSaveable { mutableStateOf(false) }
     var showSearchContent by remember { mutableStateOf(false) }
 

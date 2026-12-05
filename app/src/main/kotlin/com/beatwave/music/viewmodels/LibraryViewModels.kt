@@ -32,6 +32,7 @@ import com.beatwave.music.constants.HideVideoSongsKey
 import com.beatwave.music.constants.DataSaverEnabledKey
 import com.beatwave.music.constants.HideYoutubeShortsKey
 import com.beatwave.music.constants.LibraryFilter
+import com.beatwave.music.constants.DefaultLocalOnlyMode
 import com.beatwave.music.constants.LocalOnlyModeKey
 import com.beatwave.music.constants.PlaylistSortDescendingKey
 import com.beatwave.music.constants.PlaylistSortType
@@ -93,7 +94,7 @@ constructor(
                         // Local-only mode pins every library tab to its LOCAL filter.
                         // Doing it here rather than in the screen means the stored
                         // filter is left untouched and comes back when it's turned off.
-                        if (it[LocalOnlyModeKey] == true) SongFilter.LOCAL
+                        if (it[LocalOnlyModeKey] ?: DefaultLocalOnlyMode) SongFilter.LOCAL
                         else it[SongFilterKey].toEnum(SongFilter.LIKED),
                         it[SongSortTypeKey].toEnum(SongSortType.CREATE_DATE),
                         (it[SongSortDescendingKey] ?: true),
@@ -157,7 +158,7 @@ constructor(
         context.dataStore.data
             .map {
                 Triple(
-                    if (it[LocalOnlyModeKey] == true) ArtistFilter.LOCAL
+                    if (it[LocalOnlyModeKey] ?: DefaultLocalOnlyMode) ArtistFilter.LOCAL
                     else it[ArtistFilterKey].toEnum(ArtistFilter.LIKED),
                     it[ArtistSortTypeKey].toEnum(ArtistSortType.CREATE_DATE),
                     it[ArtistSortDescendingKey] ?: true,
@@ -214,7 +215,7 @@ constructor(
             .map {
                 Pair(
                     Triple(
-                        if (it[LocalOnlyModeKey] == true) AlbumFilter.LOCAL
+                        if (it[LocalOnlyModeKey] ?: DefaultLocalOnlyMode) AlbumFilter.LOCAL
                         else it[AlbumFilterKey].toEnum(AlbumFilter.LIKED),
                         it[AlbumSortTypeKey].toEnum(AlbumSortType.CREATE_DATE),
                         it[AlbumSortDescendingKey] ?: true,
@@ -280,7 +281,7 @@ constructor(
                         it[PlaylistSortDescendingKey] ?: true,
                         it[HideYoutubeShortsKey] ?: false
                     ),
-                    it[LocalOnlyModeKey] == true,
+                    it[LocalOnlyModeKey] ?: DefaultLocalOnlyMode,
                 )
             }.distinctUntilChanged()
             .flatMapLatest { (sortAndHide, localOnly) ->
@@ -360,7 +361,7 @@ constructor(
     // The mixed Library view is built from liked/bookmarked YouTube rows; in
     // local-only mode the same three shelves read the on-device library instead.
     private val localOnly = context.dataStore.data
-        .map { it[LocalOnlyModeKey] == true }
+        .map { it[LocalOnlyModeKey] ?: DefaultLocalOnlyMode }
         .distinctUntilChanged()
 
     var artists = localOnly
@@ -369,7 +370,7 @@ constructor(
             else database.artistsBookmarked(ArtistSortType.CREATE_DATE, true)
         }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     var albums = context.dataStore.data
-        .map { (it[HideExplicitKey] ?: false) to (it[LocalOnlyModeKey] == true) }
+        .map { (it[HideExplicitKey] ?: false) to (it[LocalOnlyModeKey] ?: DefaultLocalOnlyMode) }
         .distinctUntilChanged()
         .flatMapLatest { (hideExplicit, local) ->
             val source = if (local) database.albumsLocal(AlbumSortType.NAME, false)
@@ -377,7 +378,7 @@ constructor(
             source.map { it.filterExplicitAlbums(hideExplicit) }
         }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     var playlists = context.dataStore.data
-        .map { (it[HideYoutubeShortsKey] ?: false) to (it[LocalOnlyModeKey] == true) }
+        .map { (it[HideYoutubeShortsKey] ?: false) to (it[LocalOnlyModeKey] ?: DefaultLocalOnlyMode) }
         .distinctUntilChanged()
         .flatMapLatest { (hideYoutubeShorts, local) ->
             database.playlists(PlaylistSortType.CREATE_DATE, true).map { playlists ->

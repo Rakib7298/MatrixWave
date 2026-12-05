@@ -68,6 +68,7 @@ import com.beatwave.music.constants.GridItemsSizeKey
 import com.beatwave.music.constants.GridThumbnailHeight
 import com.beatwave.music.constants.LibraryIconsOnlyKey
 import com.beatwave.music.constants.LibraryViewType
+import com.beatwave.music.constants.DefaultLocalOnlyMode
 import com.beatwave.music.constants.LocalOnlyModeKey
 import com.beatwave.music.constants.YtmSyncKey
 import com.beatwave.music.ui.component.ChipsRow
@@ -103,7 +104,7 @@ fun LibraryArtistsScreen(
     var viewType by rememberEnumPreference(ArtistViewTypeKey, LibraryViewType.GRID)
 
     var storedFilter by rememberEnumPreference(ArtistFilterKey, ArtistFilter.LIKED)
-    val (localOnly) = rememberPreference(LocalOnlyModeKey, false)
+    val (localOnly) = rememberPreference(LocalOnlyModeKey, DefaultLocalOnlyMode)
     // Mirrors what the view model actually queries while local-only mode is on.
     val filter = if (localOnly) ArtistFilter.LOCAL else storedFilter
     val (sortType, onSortTypeChange) = rememberEnumPreference(
