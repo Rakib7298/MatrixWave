@@ -208,7 +208,7 @@ object PlaylistFileCodec {
         appendLine("Version=2")
     }
 
-    private data class ValidatedLocation(val location: String, val isNetwork: Boolean)
+    data class ValidatedLocation(val location: String, val isNetwork: Boolean)
 
     /**
      * Validates a single playlist target. Returns null if the location is malformed or unsafe.
