@@ -30,11 +30,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 enum class AccountContentType {
@@ -131,8 +134,8 @@ class AccountViewModel @Inject constructor(
     val artistsState: StateFlow<AccountTabState<ArtistItem>> = _artistsState.asStateFlow()
 
     // Independent per-tab jobs prevent duplicate concurrent requests & avoid blocking sibling tabs
-    private val activeJobs = mutableMapOf<AccountContentType, Job>()
-    private val loadMoreJobs = mutableMapOf<AccountContentType, Job>()
+    private val activeJobs = ConcurrentHashMap<AccountContentType, Job>()
+    private val loadMoreJobs = ConcurrentHashMap<AccountContentType, Job>()
 
     init {
         viewModelScope.launch {
@@ -146,9 +149,12 @@ class AccountViewModel @Inject constructor(
             context.dataStore.data
                 .map { it[HideYoutubeShortsKey] ?: false }
                 .distinctUntilChanged()
+                .drop(1)
                 .collect {
-                    if (_playlistsState.value is AccountTabState.Content) {
-                        loadTab(AccountContentType.PLAYLISTS, forceRefresh = true)
+                    withContext(Dispatchers.Main) {
+                        if (_playlistsState.value is AccountTabState.Content) {
+                            loadTab(AccountContentType.PLAYLISTS, forceRefresh = true)
+                        }
                     }
                 }
         }

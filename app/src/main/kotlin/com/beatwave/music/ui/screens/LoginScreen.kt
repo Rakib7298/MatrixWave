@@ -10,6 +10,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.net.Uri
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -161,7 +162,11 @@ fun LoginScreen(
     var rawCookieInput by remember { mutableStateOf("") }
     var rawVisitorInput by remember { mutableStateOf("") }
 
+    var hasNavigatedAfterSignIn by remember { mutableStateOf(false) }
+
     fun navigateAfterSignIn() {
+        if (hasNavigatedAfterSignIn) return
+        hasNavigatedAfterSignIn = true
         navController.navigate("account") {
             popUpTo("login") { inclusive = true }
             launchSingleTop = true
@@ -530,6 +535,7 @@ private fun GoogleWebSignInStep(
 
     var hasCompletedLogin by remember { mutableStateOf(false) }
     var isFinalizingSession by remember { mutableStateOf(false) }
+    var detachWebView by remember { mutableStateOf(false) }
     var loadProgress by remember { mutableIntStateOf(15) }
     var webErrorMessage by remember { mutableStateOf<String?>(null) }
     var showLinkIntro by remember { mutableStateOf(isLinkingAfterOneTap) }
@@ -539,16 +545,34 @@ private fun GoogleWebSignInStep(
     val webViewRef = remember { mutableStateOf<WebView?>(null) }
     val validationAttempts = remember { AtomicInteger(0) }
 
+    // Unmount and destroy the WebView BEFORE navigating away from the "login" route.
+    // MainActivity re-enables Modifier.layerBackdrop() as soon as currentRoute leaves
+    // WebViewRoutes; leaving a live WebView attached during NavHost's 180ms exitTransition
+    // can trigger a RenderThread / Chromium crash right after login succeeds.
+    fun navigateAfterWebViewDetached(navigate: () -> Unit) {
+        detachWebView = true
+        webViewRef.value = null
+        coroutineScope.launch {
+            delay(48)
+            navigate()
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
+        if (!detachWebView) {
         AndroidView(
             modifier = Modifier
                 .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
                 .fillMaxSize(),
+            onRelease = { webView ->
+                if (webViewRef.value === webView) webViewRef.value = null
+                webView.cleanlyDestroy()
+            },
             factory = { webViewContext ->
                 WebView(webViewContext).apply {
                     webChromeClient = object : WebChromeClient() {
                         override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                            loadProgress = newProgress
+                            if (!detachWebView) loadProgress = newProgress
                         }
                     }
                     webViewClient = object : WebViewClient() {
@@ -557,12 +581,13 @@ private fun GoogleWebSignInStep(
                             request: WebResourceRequest?,
                             error: WebResourceError?,
                         ) {
-                            if (request?.isForMainFrame == true) {
+                            if (!detachWebView && !hasCompletedLogin && request?.isForMainFrame == true) {
                                 webErrorMessage = "Could not reach Google Sign-In. Check your internet connection and tap Retry."
                             }
                         }
 
                         override fun onPageFinished(view: WebView, url: String?) {
+                            if (detachWebView) return
                             loadUrl("javascript:Android.onRetrieveVisitorData(window.yt && window.yt.config_ ? window.yt.config_.VISITOR_DATA : '')")
                             loadUrl("javascript:Android.onRetrieveDataSyncId(window.yt && window.yt.config_ ? window.yt.config_.DATASYNC_ID : '')")
 
@@ -599,20 +624,17 @@ private fun GoogleWebSignInStep(
                                             }
                                         }
                                     }.onSuccess { channels ->
-                                        webViewRef.value?.apply {
-                                            stopLoading()
-                                            clearHistory()
-                                            clearCache(true)
-                                            clearFormData()
-                                        }
+                                        webViewRef.value?.stopLoading()
 
                                         if (channels.size > 1) {
                                             PendingChannelLogin.cookie = validCookie
                                             PendingChannelLogin.visitorData = newVisitorData
                                             PendingChannelLogin.channels = channels
-                                            isFinalizingSession = false
-                                            navController.navigate("channel_picker") {
-                                                popUpTo("login") { inclusive = true }
+                                            navigateAfterWebViewDetached {
+                                                isFinalizingSession = false
+                                                navController.navigate("channel_picker") {
+                                                    popUpTo("login") { inclusive = true }
+                                                }
                                             }
                                         } else {
                                             accountSettingsViewModel.applyChannelAndRestart(
@@ -623,10 +645,13 @@ private fun GoogleWebSignInStep(
                                                     .ifBlank { channels.firstOrNull()?.dataSyncId.orEmpty() },
                                                 allChannels = channels,
                                             ) { ok, err ->
-                                                isFinalizingSession = false
                                                 if (ok) {
-                                                    onSignInComplete()
+                                                    navigateAfterWebViewDetached {
+                                                        isFinalizingSession = false
+                                                        onSignInComplete()
+                                                    }
                                                 } else {
+                                                    isFinalizingSession = false
                                                     hasCompletedLogin = false
                                                     webErrorMessage = err ?: "Authentication validation failed. Tap Retry."
                                                 }
@@ -681,6 +706,7 @@ private fun GoogleWebSignInStep(
                 }
             },
         )
+        }
 
         Column(modifier = Modifier.fillMaxWidth()) {
             TopAppBar(
@@ -709,7 +735,7 @@ private fun GoogleWebSignInStep(
                 },
                 actions = {
                     if (onSkip != null && !isFinalizingSession) {
-                        TextButton(onClick = onSkip) { Text("Skip") }
+                        TextButton(onClick = { navigateAfterWebViewDetached(onSkip) }) { Text("Skip") }
                     }
                 },
             )
@@ -775,7 +801,7 @@ private fun GoogleWebSignInStep(
                             Text("Connect YouTube Music", fontWeight = FontWeight.SemiBold)
                         }
                         if (onSkip != null) {
-                            TextButton(onClick = onSkip) {
+                            TextButton(onClick = { navigateAfterWebViewDetached(onSkip) }) {
                                 Text("Skip for now")
                             }
                         }
@@ -852,6 +878,21 @@ private fun GoogleWebSignInStep(
         } else {
             onCancelToLanding()
         }
+    }
+}
+
+private fun WebView.cleanlyDestroy() {
+    runCatching {
+        stopLoading()
+        removeJavascriptInterface("Android")
+        webViewClient = WebViewClient()
+        webChromeClient = null
+        loadUrl("about:blank")
+        clearHistory()
+        clearFormData()
+        (parent as? ViewGroup)?.removeView(this)
+        removeAllViews()
+        destroy()
     }
 }
 

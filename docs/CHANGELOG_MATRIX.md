@@ -4,12 +4,23 @@ All notable Matrix Player customizations layered onto upstream **BeatWave** (`vo
 
 ---
 
-## [Unreleased] — 2026-12-06
+## [Matrix Wave 1.0.4] — 2026-12-06
+
+### Fixed
+- **Post-Login Auto-Crash Fix (`LoginScreen.kt`, `ChannelPickerScreen.kt`, `AccountViewModel.kt`, `AuthSessionManager.kt`, `HomeViewModel.kt`, `proguard-rules.pro`):**
+  - Cleanly unmounts and destroys the sign-in `WebView` (`onRelease` + `cleanlyDestroy()`) and yields briefly before leaving the `"login"` route so `MainActivity`'s `Modifier.layerBackdrop()` never captures a live exiting `WebView` during `NavHost`'s 180ms exit transition.
+  - Removed `WebView.clearCache(true)` during login exit teardown and guarded `navigateAfterSignIn()` / `ChannelPickerScreen` against double invocation.
+  - Made `AccountViewModel` tab/pagination job maps thread-safe (`ConcurrentHashMap`) and moved `HideYoutubeShortsKey` reload dispatch onto `Dispatchers.Main` with `.drop(1)`.
+  - Wrapped `AuthSessionManager.refreshProfileInBackground()` in `runCatching` and added `.distinctUntilChanged()` to `HomeViewModel`'s cookie observer.
+  - Added global R8/ProGuard keep rules for `@android.webkit.JavascriptInterface` methods and AndroidX Credential Manager / Google Identity classes.
 
 ### Changed
 - **One-Tap → YouTube Music in one continuous flow:** Google One-Tap only proves the Google identity (no YouTube Music cookie), so after a successful One-Tap the Login screen now goes straight to a **"Connect YouTube Music · Step 2 of 2"** step (intro card with Connect / Skip for now, the One-Tap email passed to Google as a best-effort prefill hint) instead of landing on an Account screen that says "link needed".
 - Re-opening Login from the Account screen's **Connect YT Music** button while signed in via One-Tap now opens the YouTube Music step directly (no repeated One-Tap prompt).
 - `AuthSessionManager` keeps the One-Tap Google identity (`googleSubjectId`, name/email/avatar fallback) when the same Google account connects YouTube Music or switches channel; a different YouTube Music account replaces it.
+- **Phase 8 & 9 CI, Signing & Release Delivery:**
+  - Updated `.github/workflows/matrix-ci.yml` to decode the persistent release keystore from `KEYSTORE_BASE64` / `STORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`, verify its SHA-1, and run + upload `lintUniversalFossDebug` reports.
+  - Updated `changelog.json`, `docs/BUILD_AND_INSTALL.md`, `docs/THIRD_PARTY_NOTICES.md`, and bumped version to `1.0.4` (`versionCode = 10004`).
 
 ---
 

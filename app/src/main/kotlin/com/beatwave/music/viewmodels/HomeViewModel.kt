@@ -955,6 +955,7 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             context.dataStore.data
                 .map { it[InnerTubeCookieKey] }
+                .distinctUntilChanged()
                 .collect { cookie ->
                     // Avoid processing if already processing
                     if (isProcessingAccountData) return@collect

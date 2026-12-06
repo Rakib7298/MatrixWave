@@ -20,6 +20,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -49,6 +53,7 @@ fun ChannelPickerScreen(navController: NavController) {
     val context = LocalContext.current
     val accountSettingsViewModel: AccountSettingsViewModel = hiltViewModel()
     val channels = PendingChannelLogin.channels
+    var isApplying by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -97,20 +102,25 @@ fun ChannelPickerScreen(navController: NavController) {
                         title = { Text(channel.name) },
                         description = descriptionContent,
                         onClick = {
-                            accountSettingsViewModel.applyChannelAndRestart(
-                                context = context,
-                                cookie = PendingChannelLogin.cookie,
-                                visitorData = PendingChannelLogin.visitorData,
-                                chosenDataSyncId = channel.dataSyncId,
-                                allChannels = channels,
-                            ) { success, _ ->
-                                if (success) {
-                                    PendingChannelLogin.cookie = ""
-                                    PendingChannelLogin.visitorData = ""
-                                    PendingChannelLogin.channels = emptyList()
-                                    navController.navigate("account") {
-                                        popUpTo("channel_picker") { inclusive = true }
-                                        launchSingleTop = true
+                            if (!isApplying) {
+                                isApplying = true
+                                accountSettingsViewModel.applyChannelAndRestart(
+                                    context = context,
+                                    cookie = PendingChannelLogin.cookie,
+                                    visitorData = PendingChannelLogin.visitorData,
+                                    chosenDataSyncId = channel.dataSyncId,
+                                    allChannels = channels,
+                                ) { success, _ ->
+                                    if (success) {
+                                        PendingChannelLogin.cookie = ""
+                                        PendingChannelLogin.visitorData = ""
+                                        PendingChannelLogin.channels = emptyList()
+                                        navController.navigate("account") {
+                                            popUpTo("channel_picker") { inclusive = true }
+                                            launchSingleTop = true
+                                        }
+                                    } else {
+                                        isApplying = false
                                     }
                                 }
                             }

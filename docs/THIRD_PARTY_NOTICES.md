@@ -27,7 +27,8 @@ In accordance with the **GNU General Public License v3.0** (`LICENSE`), all upst
 ---
 
 ## Major Library Dependencies (see `gradle/libs.versions.toml`)
-- **AndroidX Jetpack Compose, Material3, Room, DataStore, Lifecycle, WorkManager, Navigation, Media3 / ExoPlayer** — Apache License 2.0.
+- **AndroidX Jetpack Compose, Material3, Room, DataStore, Lifecycle, WorkManager, Navigation, Credentials (`androidx.credentials`), Media3 / ExoPlayer** — Apache License 2.0.
+- **Google Identity Services (`com.google.android.libraries.identity.googleid`)** — Apache License 2.0.
 - **Dagger / Hilt** — Apache License 2.0.
 - **Coil 3** — Apache License 2.0.
 - **Ktor Client & OkHttp** — Apache License 2.0.

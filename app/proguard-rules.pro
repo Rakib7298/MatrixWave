@@ -189,3 +189,11 @@
 -keep class androidx.compose.ui.text.font.FontVariation** { *; }
 -keepclassmembers class androidx.compose.ui.text.font.FontVariation** { *; }
 
+## Matrix Wave — WebView @JavascriptInterface bridges & Credential Manager One-Tap
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+-dontwarn androidx.credentials.**
+

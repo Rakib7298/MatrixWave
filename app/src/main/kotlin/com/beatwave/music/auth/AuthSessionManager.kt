@@ -445,32 +445,36 @@ class AuthSessionManager @Inject constructor(
 
     fun refreshProfileInBackground() {
         appScope.launch(Dispatchers.IO) {
-            if (!hasValidSapisid(YouTube.cookie)) return@launch
-            val info = YouTube.accountInfo().getOrNull()
-            val channels = YouTube.getAccountChannels().getOrNull()
-                ?.mapNotNull { c -> c.dataSyncId?.let { SavedAccount(it, c.name, c.channelHandle, c.thumbnailUrl) } }
-                ?.takeIf { it.isNotEmpty() }
+            runCatching {
+                if (!hasValidSapisid(YouTube.cookie)) return@runCatching
+                val info = YouTube.accountInfo().getOrNull()
+                val channels = YouTube.getAccountChannels().getOrNull()
+                    ?.mapNotNull { c -> c.dataSyncId?.let { SavedAccount(it, c.name, c.channelHandle, c.thumbnailUrl) } }
+                    ?.takeIf { it.isNotEmpty() }
 
-            if (info != null || channels != null) {
-                appContext.dataStore.edit { settings ->
-                    info?.name?.takeIf { it.isNotBlank() }?.let { settings[AccountNameKey] = it }
-                    info?.email?.takeIf { it.isNotBlank() }?.let { settings[AccountEmailKey] = it }
-                    info?.channelHandle?.takeIf { it.isNotBlank() }?.let { settings[AccountChannelHandleKey] = it }
-                    info?.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { settings[AccountAvatarUrlKey] = it }
-                    channels?.let { settings[SavedAccountsKey] = it.toJson() }
+                if (info != null || channels != null) {
+                    appContext.dataStore.edit { settings ->
+                        info?.name?.takeIf { it.isNotBlank() }?.let { settings[AccountNameKey] = it }
+                        info?.email?.takeIf { it.isNotBlank() }?.let { settings[AccountEmailKey] = it }
+                        info?.channelHandle?.takeIf { it.isNotBlank() }?.let { settings[AccountChannelHandleKey] = it }
+                        info?.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { settings[AccountAvatarUrlKey] = it }
+                        channels?.let { settings[SavedAccountsKey] = it.toJson() }
+                    }
+                    val current = (_authState.value as? AuthState.Authenticated)?.profile
+                    if (current != null) {
+                        _authState.value = AuthState.Authenticated(
+                            current.copy(
+                                displayName = info?.name?.takeIf { it.isNotBlank() } ?: current.displayName,
+                                email = info?.email?.takeIf { it.isNotBlank() } ?: current.email,
+                                channelHandle = info?.channelHandle?.takeIf { it.isNotBlank() } ?: current.channelHandle,
+                                avatarUrl = info?.thumbnailUrl?.takeIf { it.isNotBlank() } ?: current.avatarUrl,
+                                savedChannels = channels ?: current.savedChannels,
+                            ),
+                        )
+                    }
                 }
-                val current = (_authState.value as? AuthState.Authenticated)?.profile
-                if (current != null) {
-                    _authState.value = AuthState.Authenticated(
-                        current.copy(
-                            displayName = info?.name?.takeIf { it.isNotBlank() } ?: current.displayName,
-                            email = info?.email?.takeIf { it.isNotBlank() } ?: current.email,
-                            channelHandle = info?.channelHandle?.takeIf { it.isNotBlank() } ?: current.channelHandle,
-                            avatarUrl = info?.thumbnailUrl?.takeIf { it.isNotBlank() } ?: current.avatarUrl,
-                            savedChannels = channels ?: current.savedChannels,
-                        ),
-                    )
-                }
+            }.onFailure { err ->
+                Timber.w(err, "AuthSessionManager: background profile refresh failed")
             }
         }
     }

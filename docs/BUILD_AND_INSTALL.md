@@ -54,17 +54,31 @@ Workflow file: `.github/workflows/matrix-ci.yml`
 
 1. Push commits to `matrix-player` (or trigger manually via `gh workflow run matrix-ci.yml --ref matrix-player`).
 2. Watch status: `gh run watch -R Rakib7298/MatrixWave`
-3. Download built APKs directly to your device:
+3. Download built APKs and reports directly to your device:
    ```bash
-   gh run download <RUN_ID> -R Rakib7298/MatrixWave -D ~/projects/BeatWave-MatrixPlayer/dist
+   gh run download <RUN_ID> -R Rakib7298/MatrixWave -n matrix-wave-arm64-gms-release -D ~/matrixwave-builds/latest
    ```
+   Available CI artifacts:
+   - `matrix-wave-arm64-gms-release` — Signed Arm64 GMS Release APK (includes Google One-Tap & Cast)
+   - `matrix-wave-universal-foss-debug` — Universal FOSS Debug APK (Play-Services-free)
+   - `matrix-wave-unit-tests` — JUnit HTML/XML test reports
+   - `matrix-wave-lint-report` — Android Lint HTML/XML report (`lintUniversalFossDebug`)
 4. Install via Android file manager or `adb install -r <path-to-apk>`.
 
 ---
 
-## 5. Release Signing (Optional)
-Never commit keystores or passwords. Supply via local `local.properties` (gitignored) or GitHub Secrets:
-- `STORE_PASSWORD`
-- `KEY_ALIAS`
-- `KEY_PASSWORD`
-- Keystore path: `app/keystore/release.keystore`
+## 5. Release Signing & Google One-Tap Secrets
+Never commit keystores or passwords. Supply via local `local.properties` (gitignored) or GitHub Actions Repository Secrets:
+- `KEYSTORE_BASE64` — Single-line base64 of `release.keystore` (decoded by CI to `app/keystore/release.keystore`)
+- `STORE_PASSWORD` — Keystore password
+- `KEY_ALIAS` — Signing key alias
+- `KEY_PASSWORD` — Signing key password
+- `GOOGLE_WEB_CLIENT_ID` — Public Google OAuth 2.0 Web Client ID (`...apps.googleusercontent.com`) for native Android One-Tap Sign-In (GMS builds)
+
+---
+
+## 6. Known Limitations
+- **Two-step Google + YouTube Music sign-in:** Google Credential Manager One-Tap provides the verified Google identity only (Google does not issue YouTube Music session cookies via One-Tap). Matrix Wave chains One-Tap directly into a YouTube Music connect step so playlists, albums, and artists sync cleanly.
+- **FOSS flavor:** Intentionally excludes Google Play Services (`credentials-play-services-auth`, Cast), so FOSS builds use the direct Google / YouTube Music web sign-in flow.
+- **Upstream test drift:** Pre-existing upstream `TransitionSelectorTest` drift is reported in the full test report artifact without gating Matrix Wave's own strict unit test suite (10 test classes).
+- **Local Termux builds:** Full Gradle builds must run on x86_64 Linux/macOS/Windows or GitHub Actions CI rather than on-device ARM64 Termux.

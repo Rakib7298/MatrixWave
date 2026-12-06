@@ -77,6 +77,10 @@ jobs:
         continue-on-error: true
         run: ./gradlew :app:testUniversalFossDebugUnitTest --no-configuration-cache --console=plain --warning-mode summary
 
+      - name: Run Android Lint (Report)
+        continue-on-error: true
+        run: ./gradlew :app:lintUniversalFossDebug --no-configuration-cache --console=plain --warning-mode summary
+
       - name: Build Universal FOSS Debug APK
         run: ./gradlew :app:assembleUniversalFossDebug --no-configuration-cache --console=plain --warning-mode summary -x lint
 
@@ -117,6 +121,14 @@ jobs:
         with:
           name: matrix-wave-unit-tests
           path: app/build/reports/tests/
+          if-no-files-found: ignore
+
+      - name: Upload Android Lint Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: matrix-wave-lint-report
+          path: app/build/reports/lint-results-universalFossDebug.*
           if-no-files-found: ignore
 
       - name: Upload Universal FOSS Debug APK
