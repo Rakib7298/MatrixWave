@@ -4,6 +4,16 @@ All notable Matrix Player customizations layered onto upstream **BeatWave** (`vo
 
 ---
 
+## [Matrix Wave 1.0.5] — 2026-12-06
+
+### Improved
+- **Fast Google Sign-In (`GoogleOneTapAuthHelper.kt`, `LoginScreen.kt`, `AuthSessionManager.kt`):**
+  - Replaced the slow 2-step `GetGoogleIdOption(filterByAuthorizedAccounts = true -> false)` waterfall with single-step `GetSignInWithGoogleOption` for explicit "Continue with Google" button taps (immune to One-Tap cooldown).
+  - Added a 30s safety timeout plus an automatic 2.5s slow-connection helper (`Cancel` / `Use Web Sign-In`) and `DisposableEffect` job cancellation so the sign-in button can never spin indefinitely.
+  - Reduced WebView `visitorData` polling from 5s (+ reload stall) to 1.5s without forcing reload, bounded `getAccountChannels()` to 6s with graceful single-channel fallback, and skipped blocking `YouTube.accountInfo()` during login save (refreshing profile metadata asynchronously in the background).
+
+---
+
 ## [Matrix Wave 1.0.4] — 2026-12-06
 
 ### Fixed

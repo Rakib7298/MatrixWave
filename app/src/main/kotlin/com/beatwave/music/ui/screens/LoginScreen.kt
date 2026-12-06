@@ -67,6 +67,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -106,8 +108,10 @@ import com.beatwave.music.ui.utils.backToMain
 import com.beatwave.music.utils.reportException
 import com.beatwave.music.viewmodels.AccountSettingsViewModel
 import com.music.innertube.YouTube
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -157,12 +161,35 @@ fun LoginScreen(
         )
     }
     var isAuthenticating by remember { mutableStateOf(false) }
+    var showSlowAuthHelper by remember { mutableStateOf(false) }
+    var authJob by remember { mutableStateOf<Job?>(null) }
     var authErrorMessage by remember { mutableStateOf<String?>(null) }
     var showAdvancedTokenDialog by remember { mutableStateOf(false) }
     var rawCookieInput by remember { mutableStateOf("") }
     var rawVisitorInput by remember { mutableStateOf("") }
 
     var hasNavigatedAfterSignIn by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isAuthenticating) {
+        if (isAuthenticating) {
+            showSlowAuthHelper = false
+            delay(2_500L)
+            if (isAuthenticating) showSlowAuthHelper = true
+        } else {
+            showSlowAuthHelper = false
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { authJob?.cancel() }
+    }
+
+    fun cancelPrimarySignIn() {
+        authJob?.cancel()
+        authJob = null
+        isAuthenticating = false
+        showSlowAuthHelper = false
+    }
 
     fun navigateAfterSignIn() {
         if (hasNavigatedAfterSignIn) return
@@ -181,8 +208,9 @@ fun LoginScreen(
             return
         }
         if (GoogleOneTapAuthHelper.isConfigured() && activity != null) {
+            authJob?.cancel()
             isAuthenticating = true
-            coroutineScope.launch {
+            authJob = coroutineScope.launch {
                 val outcome = GoogleOneTapAuthHelper.signInWithGoogle(activity)
                 when (outcome) {
                     is GoogleOneTapOutcome.Success -> {
@@ -361,10 +389,43 @@ fun LoginScreen(
                                     }
                                 }
 
+                                // If Play Services is slow on mobile data, give an instant escape hatch
+                                if (showSlowAuthHelper && isAuthenticating) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = "Taking too long?",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            TextButton(
+                                                onClick = { cancelPrimarySignIn() },
+                                            ) {
+                                                Text("Cancel")
+                                            }
+                                            TextButton(
+                                                onClick = {
+                                                    cancelPrimarySignIn()
+                                                    flowMode = LoginFlowMode.GOOGLE_WEB_SIGN_IN
+                                                },
+                                            ) {
+                                                Text("Use Web Sign-In")
+                                            }
+                                        }
+                                    }
+                                }
+
                                 // If native One-Tap is configured, also allow direct YouTube Music Web sign-in
                                 if (GoogleOneTapAuthHelper.isConfigured()) {
                                     OutlinedButton(
-                                        onClick = { flowMode = LoginFlowMode.GOOGLE_WEB_SIGN_IN },
+                                        onClick = {
+                                            cancelPrimarySignIn()
+                                            flowMode = LoginFlowMode.GOOGLE_WEB_SIGN_IN
+                                        },
                                         shape = RoundedCornerShape(14.dp),
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -599,37 +660,39 @@ private fun GoogleWebSignInStep(
                                 isFinalizingSession = true
 
                                 coroutineScope.launch {
+                                    // Poll briefly (max 1.5s) for visitorData; InnerTube works even if it arrives later.
                                     var waitedMs = 0
-                                    while (liveVisitorData.get().isBlank() && waitedMs < 5000) {
-                                        delay(100)
-                                        waitedMs += 100
+                                    while (liveVisitorData.get().isBlank() && waitedMs < 1_500) {
+                                        delay(50)
+                                        waitedMs += 50
                                     }
                                     val newVisitorData = liveVisitorData.get()
-                                    if (newVisitorData.isBlank()) {
-                                        Timber.w("Login: visitorData did not arrive in time — retrying page")
-                                        hasCompletedLogin = false
-                                        isFinalizingSession = false
-                                        webViewRef.value?.reload()
-                                        return@launch
-                                    }
 
                                     YouTube.cookie = validCookie
                                     YouTube.dataSyncId = liveDataSyncId.get().ifBlank { null }
-                                    YouTube.visitorData = newVisitorData
+                                    YouTube.visitorData = newVisitorData.ifBlank { null }
 
-                                    YouTube.getAccountChannels().mapCatching { raw ->
-                                        raw.mapNotNull { c ->
-                                            c.dataSyncId?.let { id ->
-                                                SavedAccount(id, c.name, c.channelHandle, c.thumbnailUrl)
+                                    val channelsResult = withTimeoutOrNull(6_000L) {
+                                        YouTube.getAccountChannels().mapCatching { raw ->
+                                            raw.mapNotNull { c ->
+                                                c.dataSyncId?.let { id ->
+                                                    SavedAccount(id, c.name, c.channelHandle, c.thumbnailUrl)
+                                                }
                                             }
                                         }
-                                    }.onSuccess { channels ->
+                                    }
+
+                                    // If channel lookup timed out on slow mobile data, still complete sign-in immediately
+                                    // using the verified SAPISID cookie; channels & profile refresh in the background.
+                                    val channels = channelsResult?.getOrNull()
+                                    if (channels != null || channelsResult == null) {
+                                        val resolvedChannels = channels.orEmpty()
                                         webViewRef.value?.stopLoading()
 
-                                        if (channels.size > 1) {
+                                        if (resolvedChannels.size > 1) {
                                             PendingChannelLogin.cookie = validCookie
                                             PendingChannelLogin.visitorData = newVisitorData
-                                            PendingChannelLogin.channels = channels
+                                            PendingChannelLogin.channels = resolvedChannels
                                             navigateAfterWebViewDetached {
                                                 isFinalizingSession = false
                                                 navController.navigate("channel_picker") {
@@ -642,8 +705,8 @@ private fun GoogleWebSignInStep(
                                                 cookie = validCookie,
                                                 visitorData = newVisitorData,
                                                 chosenDataSyncId = liveDataSyncId.get()
-                                                    .ifBlank { channels.firstOrNull()?.dataSyncId.orEmpty() },
-                                                allChannels = channels,
+                                                    .ifBlank { resolvedChannels.firstOrNull()?.dataSyncId.orEmpty() },
+                                                allChannels = resolvedChannels,
                                             ) { ok, err ->
                                                 if (ok) {
                                                     navigateAfterWebViewDetached {
@@ -657,11 +720,12 @@ private fun GoogleWebSignInStep(
                                                 }
                                             }
                                         }
-                                    }.onFailure { err ->
+                                    } else {
+                                        val err = channelsResult.exceptionOrNull()
                                         Timber.w(err, "Login: account channel validation failed")
                                         hasCompletedLogin = false
                                         isFinalizingSession = false
-                                        reportException(err)
+                                        if (err != null) reportException(err)
                                         val attempt = validationAttempts.incrementAndGet()
                                         if (attempt <= 2) {
                                             webViewRef.value?.reload()

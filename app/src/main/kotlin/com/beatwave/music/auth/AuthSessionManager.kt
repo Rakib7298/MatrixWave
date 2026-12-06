@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -215,10 +216,20 @@ class AuthSessionManager @Inject constructor(
             // Read any Google identity linked earlier via One-Tap BEFORE overwriting stored values,
             // so "One-Tap -> Connect YouTube Music" keeps a single, merged account.
             val linkedGoogle = readLinkedGoogleIdentity()
-
-            val info = YouTube.accountInfo().getOrNull()
             val matchedChannel = allChannels.firstOrNull { it.dataSyncId == chosenDataSyncId }
                 ?: allChannels.firstOrNull()
+
+            // Avoid blocking sign-in on an extra YouTube.accountInfo() network round-trip whenever
+            // channel metadata or One-Tap profile is already available; refreshProfileInBackground()
+            // fills in any remaining details asynchronously right after navigation.
+            val hasImmediateIdentity = matchedChannel != null ||
+                linkedGoogle.displayName.isNotBlank() ||
+                fallbackName.isNotBlank()
+            val info = if (hasImmediateIdentity) {
+                null
+            } else {
+                withTimeoutOrNull(4_000L) { YouTube.accountInfo().getOrNull() }
+            }
 
             val ytmEmail = info?.email?.takeIf { it.isNotBlank() }
                 ?: fallbackEmail.ifBlank { null }
@@ -280,6 +291,8 @@ class AuthSessionManager @Inject constructor(
                 savedChannels = allChannels,
             )
             _authState.value = AuthState.Authenticated(profile)
+            // Asynchronously enrich email/avatar/channels without delaying login completion
+            refreshProfileInBackground()
             profile
         }
     }

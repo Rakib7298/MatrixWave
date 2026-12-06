@@ -16,8 +16,10 @@ import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.GetCredentialInterruptedException
 import androidx.credentials.exceptions.NoCredentialException
 import com.beatwave.music.BuildConfig
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import timber.log.Timber
 import java.security.MessageDigest
@@ -113,11 +115,20 @@ object GoogleIdTokenParser {
  */
 object GoogleOneTapAuthHelper {
 
+    private const val CREDENTIAL_TIMEOUT_MS = 30_000L
+
     fun isConfigured(): Boolean = BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()
 
+    /**
+     * Explicit "Continue with Google" button flow using [GetSignInWithGoogleOption].
+     *
+     * Runs as a single Credential Manager request (instead of a slow two-step
+     * `filterByAuthorizedAccounts = true -> false` waterfall) and is unaffected by
+     * One-Tap cooldowns, while still enforcing an upper safety timeout so the UI can
+     * never spin indefinitely on slow networks or stalled Play Services.
+     */
     suspend fun signInWithGoogle(
         activity: Activity,
-        preferAuthorizedOnlyFirst: Boolean = true,
     ): GoogleOneTapOutcome {
         val webClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID.trim()
         if (webClientId.isBlank()) {
@@ -125,29 +136,10 @@ object GoogleOneTapAuthHelper {
         }
 
         val credentialManager = CredentialManager.create(activity)
-
-        // Step 1: Try previously authorized Google accounts first for frictionless one-tap entry.
-        if (preferAuthorizedOnlyFirst) {
-            val authorizedAttempt = runCredentialRequest(
-                activity = activity,
-                credentialManager = credentialManager,
-                webClientId = webClientId,
-                filterByAuthorizedAccounts = true,
-            )
-            when (authorizedAttempt) {
-                is GoogleOneTapOutcome.NoAccountsAvailable -> {
-                    // Fall through to full Google account selector
-                }
-                else -> return authorizedAttempt
-            }
-        }
-
-        // Step 2: Full Google account picker (all Google accounts on the device)
-        return runCredentialRequest(
+        return runSignInWithGoogleRequest(
             activity = activity,
             credentialManager = credentialManager,
             webClientId = webClientId,
-            filterByAuthorizedAccounts = false,
         )
     }
 
@@ -159,28 +151,28 @@ object GoogleOneTapAuthHelper {
         }
     }
 
-    private suspend fun runCredentialRequest(
+    private suspend fun runSignInWithGoogleRequest(
         activity: Activity,
         credentialManager: CredentialManager,
         webClientId: String,
-        filterByAuthorizedAccounts: Boolean,
     ): GoogleOneTapOutcome {
         return try {
             val nonce = generateHashedNonce()
-            val googleIdOption = GetGoogleIdOption.Builder()
-                .setServerClientId(webClientId)
-                .setFilterByAuthorizedAccounts(filterByAuthorizedAccounts)
-                .setAutoSelectEnabled(filterByAuthorizedAccounts)
+            val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = webClientId)
                 .setNonce(nonce)
                 .build()
 
             val request = GetCredentialRequest.Builder()
-                .addCredentialOption(googleIdOption)
+                .addCredentialOption(signInOption)
                 .build()
 
-            val response = credentialManager.getCredential(
-                context = activity,
-                request = request,
+            val response = withTimeoutOrNull(CREDENTIAL_TIMEOUT_MS) {
+                credentialManager.getCredential(
+                    context = activity,
+                    request = request,
+                )
+            } ?: return GoogleOneTapOutcome.Error(
+                "Google Sign-In timed out on this connection. Try again or tap Connect YouTube Music Library.",
             )
 
             val credential = response.credential
@@ -201,6 +193,8 @@ object GoogleOneTapAuthHelper {
             } else {
                 GoogleOneTapOutcome.Error("Unsupported credential response returned by device.")
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: GetCredentialCancellationException) {
             GoogleOneTapOutcome.Cancelled
         } catch (_: NoCredentialException) {

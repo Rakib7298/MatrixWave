@@ -1,7 +1,15 @@
 {
-  "description": "Matrix Wave 1.0.4 — Post-login crash fix, seamless Google One-Tap to YouTube Music linking, persistent release signing, Liquid Glass Video & IPTV hub, 10-style real PCM visualizer, and Phase 8–9 stabilization.",
+  "description": "Matrix Wave 1.0.5 — Much faster Google Sign-In (single-step GetSignInWithGoogleOption + timeout & instant cancel/fallback), non-blocking session finalize, post-login crash fix, and persistent release signing.",
   "image": "",
   "changelog": [
+    {
+      "title": "Fast Google Sign-In & Non-Blocking Session Finalize (v1.0.5)",
+      "items": [
+        "Switched Continue with Google button to single-step GetSignInWithGoogleOption (eliminating the slow 2-step One-Tap cooldown waterfall).",
+        "Added safety timeout and a 2.5s slow-network escape hatch (Cancel / Use Web Sign-In) so the button never stalls on slow mobile connections.",
+        "Sped up YouTube Music WebView finalization: shorter visitorData wait (1.5s max without reload stall), bounded channel lookup (6s), and instant session save with background profile refresh."
+      ]
+    },
     {
       "title": "Post-Login Crash Fix & Stability (v1.0.4)",
       "items": [
