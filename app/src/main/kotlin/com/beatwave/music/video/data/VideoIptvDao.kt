@@ -78,13 +78,21 @@ interface VideoIptvDao {
     suspend fun setChannelOrder(channelId: String, order: Int)
 
     @Query(
-        "UPDATE iptv_channels SET healthStatus = :status, connectTimeMs = :connectMs, lastTestedAt = :testedAt WHERE id = :channelId",
+        """
+        UPDATE iptv_channels
+        SET healthStatus = :status,
+            connectTimeMs = :connectMs,
+            lastTestedAt = :testedAt,
+            resolution = COALESCE(:resolution, resolution)
+        WHERE id = :channelId
+        """,
     )
     suspend fun updateChannelHealth(
         channelId: String,
         status: String,
         connectMs: Long?,
         testedAt: Long,
+        resolution: String? = null,
     )
 
     @Query(

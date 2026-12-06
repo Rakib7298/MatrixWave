@@ -4,6 +4,20 @@ All notable Matrix Player customizations layered onto upstream **BeatWave** (`vo
 
 ---
 
+## [Matrix Wave 1.0.8] — 2026-12-06
+
+### Upgraded — IPTV Channel Checking System
+- **Real HLS Manifest & Fake-200 Verification (`ChannelHealthMonitor.kt`, `VideoIptvDao.kt`, `VideoIptvRepository.kt`):**
+  - Replaced basic `HEAD`-only ping checks with bounded single-request HLS manifest inspection (`HlsManifestInspector`): validates `#EXTM3U`, rejects fake HTTP `200 OK` HTML error/parking/Cloudflare pages as `ERROR`, and extracts the highest advertised stream resolution (`4K`, `2K`, `1080p`, `720p`, `480p`) straight into Room (`COALESCE(:resolution, resolution)`).
+  - Upgraded parallel probing (`Semaphore(8)`, bounded `3s` connect / `4s` read / `6s` call timeouts) with clean coroutine `CancellationException` rethrow for instant Stop.
+  - Added `HlsManifestInspector.prioritizeUntestedAndStale(...)` so repeated checks sweep across large 2,000+ channel playlists instead of repeating the same first 25 entries.
+- **Live Progress, Scoped Checking & Offline Cleanup (`VideoHubViewModel.kt`, `IptvMenuScreen.kt`):**
+  - Added **Live Channel Check Progress Bento Card** displaying active scope, determinate `checked / total` progress bar, live `Online / Timeout / Offline` counters, last verified channel name, and one-tap **Stop**.
+  - Added **IPTV Channel Health Checker Glass Sheet** with 4-tile real breakdown (`Online`, `Untested`, `Timeout`, `Offline`), 5 check scopes (`Quick Check Next 50`, `Current View / Category`, `Favorite Channels`, `Recheck Offline & Timeout`, `Full Playlist Sweep`), a **Hide Verified Offline Channels** toggle, and a confirmation-gated **Remove Verified Offline Channels** bulk cleaner.
+- **Unit Tests:** Expanded `ChannelRankingTest` with unit tests for `HlsManifestInspector` (valid HLS + resolution extraction + HTML fake-200 rejection) and `prioritizeUntestedAndStale`.
+
+---
+
 ## [Matrix Wave 1.0.7] — 2026-12-06
 
 ### Fixed & Refined

@@ -1,7 +1,15 @@
 {
-  "description": "Matrix Wave 1.0.7 — Advanced Bento Grid Video & IPTV refinement: full channel-name visibility fix, uniform floating toolbar sizing, equal-height Bento dashboard cards, and section-aware Video & IPTV floating bottom navigation.",
+  "description": "Matrix Wave 1.0.8 — Upgraded IPTV Channel Checking System (HLS manifest verification, fake HTML error-page rejection, live resolution extraction, smart untested/stale prioritization, live Bento progress & Stop, scoped checks, Hide & Remove Offline) + v1.0.7 Bento Grid & section-aware navigation.",
   "image": "",
   "changelog": [
+    {
+      "title": "Upgraded IPTV Channel Checking System (v1.0.8)",
+      "items": [
+        "Upgraded ChannelHealthMonitor with real HLS (#EXTM3U) manifest validation, fake HTTP 200 HTML/Cloudflare error-page rejection, automatic max resolution extraction (4K/2K/1080p/720p/480p), 8-way concurrent probing, and instant Stop/cancellation support.",
+        "Added smart untested & stale channel prioritization so repeated checks sweep across large 2,000+ channel playlists instead of re-probing the same 25 channels.",
+        "Added Live Channel Check Progress Bento Card (checked/total bar, live Online/Timeout/Offline counters, current channel, Stop button) and Channel Health Check Glass Sheet with 5 scopes (Next 50, Current View, Favorites, Recheck Offline/Timeout, Full Sweep), Hide Offline toggle, and confirmed Remove Verified Offline Channels."
+      ]
+    },
     {
       "title": "Bento Grid Refinement, Channel Name Fix & Section-Aware Navigation (v1.0.7)",
       "items": [

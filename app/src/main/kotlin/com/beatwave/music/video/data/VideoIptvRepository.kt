@@ -191,6 +191,19 @@ class VideoIptvRepository @Inject constructor(
         }
     }
 
+    suspend fun deleteChannelsBatch(channels: List<IptvChannelEntity>): Int {
+        if (channels.isEmpty()) return 0
+        val ids = channels.map { it.id }
+        ids.chunked(400).forEach { batch -> dao.deleteChannelsByIds(batch) }
+        channels.map { it.playlistId }.distinct().forEach { playlistId ->
+            val remaining = dao.countChannelsForPlaylist(playlistId)
+            dao.getPlaylistById(playlistId)?.let { pl ->
+                dao.updatePlaylist(pl.copy(channelCount = remaining))
+            }
+        }
+        return ids.size
+    }
+
     suspend fun setChannelFavorite(channelId: String, favorite: Boolean) {
         dao.setChannelFavorite(channelId, favorite)
     }
@@ -208,20 +221,24 @@ class VideoIptvRepository @Inject constructor(
             status = result.status,
             connectMs = result.connectTimeMs,
             testedAt = result.testedAt,
+            resolution = result.detectedResolution,
         )
         return result
     }
 
     suspend fun probeChannelsBatch(
         channels: List<IptvChannelEntity>,
-        maxBatch: Int = 25,
+        maxBatch: Int = Int.MAX_VALUE,
+        onChannelChecked: (ChannelProbeResult) -> Unit = {},
     ): List<ChannelProbeResult> = healthMonitor.probeBatch(channels, maxBatch) { res ->
         dao.updateChannelHealth(
             channelId = res.channelId,
             status = res.status,
             connectMs = res.connectTimeMs,
             testedAt = res.testedAt,
+            resolution = res.detectedResolution,
         )
+        onChannelChecked(res)
     }
 
     suspend fun recordChannelPlaybackSuccess(

@@ -29,6 +29,7 @@ import com.beatwave.music.video.data.VideoMediaTypes
 import com.beatwave.music.video.data.VideoPlaybackHistoryEntity
 import com.beatwave.music.video.health.ChannelRanking
 import com.beatwave.music.video.health.ChannelSortMode
+import com.beatwave.music.video.health.HlsManifestInspector
 import com.beatwave.music.video.iptv.IptvPlaylistParser
 import com.beatwave.music.video.local.DuplicateVideoGroup
 import com.beatwave.music.video.local.LocalVideoFolder
@@ -41,6 +42,7 @@ import com.beatwave.music.video.sync.PlaylistFetchPreview
 import com.beatwave.music.video.sync.PlaylistSyncEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,6 +52,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.security.MessageDigest
@@ -75,6 +78,29 @@ data class IptvCategorySummary(
     val onlineCount: Int,
     val previewLogos: List<String>,
 )
+
+enum class ChannelCheckScope(val label: String, val subtitle: String) {
+    NEXT_50_UNTESTED("Quick Check (Next 50)", "Prioritize untested & stale channels"),
+    CURRENT_VIEW("Current View / Category", "Check channels matching current filter"),
+    FAVORITES("Favorite Channels", "Verify all pinned favorite streams"),
+    RECHECK_OFFLINE("Recheck Offline & Timeout", "Retry unreachable or timed-out streams"),
+    ALL_UNTESTED("Full Playlist Sweep", "Verify all untested & stale channels"),
+}
+
+@Immutable
+data class ChannelCheckProgress(
+    val isRunning: Boolean = false,
+    val scopeLabel: String = "",
+    val checked: Int = 0,
+    val total: Int = 0,
+    val online: Int = 0,
+    val timeout: Int = 0,
+    val offline: Int = 0,
+    val lastChannelName: String = "",
+) {
+    val fraction: Float
+        get() = if (total > 0) (checked.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+}
 
 @Immutable
 data class ParentalControlState(
@@ -148,6 +174,12 @@ class VideoHubViewModel @Inject constructor(
 
     private val _isProbingHealth = MutableStateFlow(false)
     val isProbingHealth: StateFlow<Boolean> = _isProbingHealth.asStateFlow()
+
+    private val _channelCheckProgress = MutableStateFlow(ChannelCheckProgress())
+    val channelCheckProgress: StateFlow<ChannelCheckProgress> = _channelCheckProgress.asStateFlow()
+
+    private val _hideOfflineChannels = MutableStateFlow(false)
+    val hideOfflineChannels: StateFlow<Boolean> = _hideOfflineChannels.asStateFlow()
 
     private val _isSyncing = MutableStateFlow(false)
     val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
@@ -352,14 +384,22 @@ class VideoHubViewModel @Inject constructor(
         _iptvSearchQuery,
         _selectedGroup,
         _selectedPlaylistId,
-        combine(_availabilityFilter, _channelSortMode) { a, s -> a to s },
-    ) { channels, query, group, playlistId, (avail, sortMode) ->
+        combine(_availabilityFilter, _channelSortMode, _hideOfflineChannels) { a, s, hideOffline ->
+            Triple(a, s, hideOffline)
+        },
+    ) { channels, query, group, playlistId, (avail, sortMode, hideOffline) ->
         var list = channels
         if (playlistId != null) {
             list = list.filter { it.playlistId == playlistId }
         }
         if (group != null) {
             list = list.filter { it.groupTitle.equals(group, ignoreCase = true) }
+        }
+        if (hideOffline) {
+            list = list.filter {
+                it.healthStatus != ChannelHealthStates.UNREACHABLE &&
+                    it.healthStatus != ChannelHealthStates.ERROR
+            }
         }
         when (avail) {
             "ONLINE" -> list = list.filter { it.healthStatus == ChannelHealthStates.ONLINE }
@@ -436,6 +476,10 @@ class VideoHubViewModel @Inject constructor(
 
     fun setAvailabilityFilter(filter: String) {
         _availabilityFilter.value = filter
+    }
+
+    fun setHideOfflineChannels(hide: Boolean) {
+        _hideOfflineChannels.value = hide
     }
 
     fun clearStatusBanner() {
@@ -718,25 +762,122 @@ class VideoHubViewModel @Inject constructor(
             _isProbingHealth.value = true
             val res = repository.probeSingleChannel(channel)
             _isProbingHealth.value = false
-            val detail = res.connectTimeMs?.let { " (${it} ms connect)" }.orEmpty()
+            val pingPart = res.connectTimeMs?.let { "${it} ms" }
+            val resPart = res.detectedResolution
+            val meta = listOfNotNull(pingPart, resPart).joinToString(" • ")
+            val detail = if (meta.isNotEmpty()) " ($meta)" else ""
             _statusBanner.value = "${channel.name}: ${res.status}$detail"
+        }
+    }
+
+    fun startChannelCheck(scope: ChannelCheckScope) {
+        probeJob?.cancel()
+        val targets = when (scope) {
+            ChannelCheckScope.NEXT_50_UNTESTED -> {
+                val base = filteredSortedChannels.value.ifEmpty { visibleChannels.value }
+                HlsManifestInspector.prioritizeUntestedAndStale(base).take(50)
+            }
+            ChannelCheckScope.CURRENT_VIEW -> {
+                val base = filteredSortedChannels.value.ifEmpty { visibleChannels.value }
+                HlsManifestInspector.prioritizeUntestedAndStale(base)
+            }
+            ChannelCheckScope.FAVORITES -> favoriteChannels.value
+            ChannelCheckScope.RECHECK_OFFLINE -> visibleChannels.value.filter {
+                it.healthStatus == ChannelHealthStates.UNREACHABLE ||
+                    it.healthStatus == ChannelHealthStates.ERROR ||
+                    it.healthStatus == ChannelHealthStates.TIMEOUT
+            }
+            ChannelCheckScope.ALL_UNTESTED -> {
+                HlsManifestInspector.prioritizeUntestedAndStale(visibleChannels.value)
+            }
+        }
+        if (targets.isEmpty()) {
+            _statusBanner.value = when (scope) {
+                ChannelCheckScope.FAVORITES -> "No favorite channels to check yet."
+                ChannelCheckScope.RECHECK_OFFLINE -> "No offline or timed-out channels to recheck."
+                else -> "No IPTV channels available to check."
+            }
+            return
+        }
+
+        val nameById = targets.associate { it.id to it.name }
+        probeJob = viewModelScope.launch {
+            _isProbingHealth.value = true
+            _channelCheckProgress.value = ChannelCheckProgress(
+                isRunning = true,
+                scopeLabel = scope.label,
+                checked = 0,
+                total = targets.size,
+                online = 0,
+                timeout = 0,
+                offline = 0,
+                lastChannelName = "",
+            )
+            try {
+                repository.probeChannelsBatch(
+                    channels = targets,
+                    maxBatch = Int.MAX_VALUE,
+                ) { res ->
+                    _channelCheckProgress.update { curr ->
+                        val addOnline = if (res.status == ChannelHealthStates.ONLINE) 1 else 0
+                        val addTimeout = if (res.status == ChannelHealthStates.TIMEOUT) 1 else 0
+                        val addOffline = if (
+                            res.status == ChannelHealthStates.UNREACHABLE ||
+                            res.status == ChannelHealthStates.ERROR
+                        ) 1 else 0
+                        curr.copy(
+                            checked = (curr.checked + 1).coerceAtMost(curr.total),
+                            online = curr.online + addOnline,
+                            timeout = curr.timeout + addTimeout,
+                            offline = curr.offline + addOffline,
+                            lastChannelName = nameById[res.channelId].orEmpty(),
+                        )
+                    }
+                }
+                val done = _channelCheckProgress.value
+                _statusBanner.value =
+                    "Channel check finished: ${done.online} online, ${done.timeout} timeout, ${done.offline} offline (${done.checked}/${done.total})"
+            } catch (ce: CancellationException) {
+                val partial = _channelCheckProgress.value
+                if (partial.checked > 0) {
+                    _statusBanner.value =
+                        "Channel check stopped at ${partial.checked}/${partial.total} (${partial.online} online, ${partial.offline} offline saved)"
+                }
+                throw ce
+            } finally {
+                _isProbingHealth.value = false
+                _channelCheckProgress.update { it.copy(isRunning = false) }
+            }
+        }
+    }
+
+    fun stopChannelCheck() {
+        probeJob?.cancel()
+        probeJob = null
+        _isProbingHealth.value = false
+        _channelCheckProgress.update { it.copy(isRunning = false) }
+    }
+
+    fun removeVerifiedOfflineChannels() {
+        viewModelScope.launch {
+            val offline = visibleChannels.value.filter {
+                it.healthStatus == ChannelHealthStates.UNREACHABLE ||
+                    it.healthStatus == ChannelHealthStates.ERROR
+            }
+            if (offline.isEmpty()) {
+                _statusBanner.value = "No verified offline channels to remove."
+                return@launch
+            }
+            val removed = repository.deleteChannelsBatch(offline)
+            _statusBanner.value = "Removed $removed verified offline channels"
         }
     }
 
     fun probeVisibleChannelsBatch() {
         if (_isProbingHealth.value) {
-            probeJob?.cancel()
-            _isProbingHealth.value = false
-            return
-        }
-        val targets = filteredSortedChannels.value.take(25)
-        if (targets.isEmpty()) return
-        probeJob = viewModelScope.launch {
-            _isProbingHealth.value = true
-            val results = repository.probeChannelsBatch(targets, maxBatch = 25)
-            val online = results.count { it.status == ChannelHealthStates.ONLINE }
-            _isProbingHealth.value = false
-            _statusBanner.value = "Health check: $online/${results.size} reachable (HTTP connect verified)"
+            stopChannelCheck()
+        } else {
+            startChannelCheck(ChannelCheckScope.NEXT_50_UNTESTED)
         }
     }
 

@@ -71,8 +71,10 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SatelliteAlt
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -161,6 +163,8 @@ fun IptvMenuScreen(
     val availabilityFilter by viewModel.availabilityFilter.collectAsState()
     val channelSortMode by viewModel.channelSortMode.collectAsState()
     val isProbingHealth by viewModel.isProbingHealth.collectAsState()
+    val channelCheckProgress by viewModel.channelCheckProgress.collectAsState()
+    val hideOfflineChannels by viewModel.hideOfflineChannels.collectAsState()
     val isSyncing by viewModel.isSyncing.collectAsState()
     val statusBanner by viewModel.statusBanner.collectAsState()
 
@@ -174,6 +178,8 @@ fun IptvMenuScreen(
     // Active modals & sheets
     var inspectedChannel by remember { mutableStateOf<IptvChannelEntity?>(null) }
     var showFilterSheet by remember { mutableStateOf(false) }
+    var showHealthCheckSheet by remember { mutableStateOf(false) }
+    var showRemoveOfflineConfirm by remember { mutableStateOf(false) }
     var showManageFavoritesSheet by remember { mutableStateOf(false) }
     var showAddFavoriteSheet by remember { mutableStateOf(false) }
     var showHistorySheet by remember { mutableStateOf(false) }
@@ -182,6 +188,18 @@ fun IptvMenuScreen(
     val playlistNameById = remember(playlists) { playlists.associate { it.id to it.name } }
     val verifiedOnlineCount = remember(visibleChannels) {
         visibleChannels.count { it.healthStatus == ChannelHealthStates.ONLINE }
+    }
+    val untestedCount = remember(visibleChannels) {
+        visibleChannels.count { it.healthStatus == ChannelHealthStates.UNTESTED }
+    }
+    val timeoutCount = remember(visibleChannels) {
+        visibleChannels.count { it.healthStatus == ChannelHealthStates.TIMEOUT }
+    }
+    val offlineCount = remember(visibleChannels) {
+        visibleChannels.count {
+            it.healthStatus == ChannelHealthStates.UNREACHABLE ||
+                it.healthStatus == ChannelHealthStates.ERROR
+        }
     }
 
     // When search or category/availability filter is active, switch smoothly to channel listing
@@ -292,7 +310,118 @@ fun IptvMenuScreen(
                 }
             }
 
-            if (isProbingHealth || isSyncing) {
+            if (channelCheckProgress.isRunning) {
+                item(key = "iptv_live_checker_card", span = { GridItemSpan(maxLineSpan) }) {
+                    CrystalGlassSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        highlighted = true,
+                        accentGlow = tokens.cyanAccent,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.NetworkCheck,
+                                        contentDescription = null,
+                                        tint = tokens.cyanAccent,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Column {
+                                        Text(
+                                            text = channelCheckProgress.scopeLabel.ifBlank { "Checking Channels" },
+                                            color = tokens.textPrimary,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = "${channelCheckProgress.checked} / ${channelCheckProgress.total} verified",
+                                            color = tokens.textSecondary,
+                                            fontSize = 11.sp,
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    onClick = { viewModel.stopChannelCheck() },
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = Color(0xFFF87171).copy(alpha = 0.18f),
+                                    border = BorderStroke(1.dp, Color(0xFFF87171).copy(alpha = 0.55f)),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Stop,
+                                            contentDescription = "Stop channel check",
+                                            tint = Color(0xFFF87171),
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Text(
+                                            text = "Stop",
+                                            color = Color(0xFFF87171),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
+                            }
+                            LinearProgressIndicator(
+                                progress = { channelCheckProgress.fraction },
+                                color = tokens.cyanAccent,
+                                trackColor = tokens.pillSurface,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(999.dp)),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                HealthStatChip(
+                                    label = "Online ${channelCheckProgress.online}",
+                                    color = Color(0xFF22C55E),
+                                )
+                                HealthStatChip(
+                                    label = "Timeout ${channelCheckProgress.timeout}",
+                                    color = Color(0xFFF59E0B),
+                                )
+                                HealthStatChip(
+                                    label = "Offline ${channelCheckProgress.offline}",
+                                    color = Color(0xFFF87171),
+                                )
+                            }
+                            if (channelCheckProgress.lastChannelName.isNotBlank()) {
+                                Text(
+                                    text = "Last checked: ${channelCheckProgress.lastChannelName}",
+                                    color = tokens.textSecondary,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            } else if (isProbingHealth || isSyncing) {
                 item(key = "iptv_busy_bar", span = { GridItemSpan(maxLineSpan) }) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         LinearProgressIndicator(
@@ -454,10 +583,27 @@ fun IptvMenuScreen(
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Surface(
-                                    onClick = { viewModel.probeVisibleChannelsBatch() },
+                                    onClick = {
+                                        if (channelCheckProgress.isRunning) {
+                                            viewModel.stopChannelCheck()
+                                        } else {
+                                            showHealthCheckSheet = true
+                                        }
+                                    },
                                     shape = RoundedCornerShape(999.dp),
-                                    color = tokens.pillSurface,
-                                    border = BorderStroke(1.dp, tokens.rimCyan),
+                                    color = if (channelCheckProgress.isRunning) {
+                                        Color(0xFFF87171).copy(alpha = 0.16f)
+                                    } else {
+                                        tokens.pillSurface
+                                    },
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (channelCheckProgress.isRunning) {
+                                            Color(0xFFF87171).copy(alpha = 0.55f)
+                                        } else {
+                                            tokens.rimCyan
+                                        },
+                                    ),
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -465,14 +611,14 @@ fun IptvMenuScreen(
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         Icon(
-                                            Icons.Rounded.NetworkCheck,
+                                            if (channelCheckProgress.isRunning) Icons.Rounded.Stop else Icons.Rounded.NetworkCheck,
                                             contentDescription = "Check stream health",
-                                            tint = tokens.cyanAccent,
+                                            tint = if (channelCheckProgress.isRunning) Color(0xFFF87171) else tokens.cyanAccent,
                                             modifier = Modifier.size(15.dp),
                                         )
                                         Text(
-                                            text = if (isProbingHealth) "Stop" else "Check",
-                                            color = tokens.textPrimary,
+                                            text = if (channelCheckProgress.isRunning) "Stop" else "Check",
+                                            color = if (channelCheckProgress.isRunning) Color(0xFFF87171) else tokens.textPrimary,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Medium,
                                         )
@@ -859,6 +1005,15 @@ fun IptvMenuScreen(
                                     )
                                 }
                                 IconButton(
+                                    onClick = { showHealthCheckSheet = true },
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.NetworkCheck,
+                                        contentDescription = "Channel Health Check",
+                                        tint = tokens.cyanAccent,
+                                    )
+                                }
+                                IconButton(
                                     onClick = { showParentalSheet = true },
                                 ) {
                                     Icon(
@@ -1020,6 +1175,7 @@ fun IptvMenuScreen(
                             viewModel.setSelectedPlaylistId(null)
                             viewModel.setAvailabilityFilter("ALL")
                             viewModel.setChannelSortMode(ChannelSortMode.BEST_CONNECTION)
+                            viewModel.setHideOfflineChannels(false)
                         },
                     ) { Text("Reset") }
                 }
@@ -1068,6 +1224,31 @@ fun IptvMenuScreen(
                     }
                 }
 
+                HorizontalDivider(color = tokens.rimCyan.copy(alpha = 0.25f))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Hide Verified Offline Channels",
+                            color = tokens.textPrimary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = if (offlineCount > 0) "$offlineCount offline channels currently detected" else "Automatically hide dead/error streams",
+                            color = tokens.textSecondary,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    Switch(
+                        checked = hideOfflineChannels,
+                        onCheckedChange = { viewModel.setHideOfflineChannels(it) },
+                    )
+                }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         onClick = {
@@ -1088,13 +1269,13 @@ fun IptvMenuScreen(
                     OutlinedButton(
                         onClick = {
                             showFilterSheet = false
-                            viewModel.probeVisibleChannelsBatch()
+                            showHealthCheckSheet = true
                         },
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(Icons.Rounded.NetworkCheck, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Probe Live")
+                        Text("Check Health")
                     }
                 }
                 Button(
@@ -1503,6 +1684,295 @@ fun IptvMenuScreen(
                 }
                 Spacer(Modifier.height(16.dp))
             }
+        }
+    }
+
+    // ===== Upgraded Channel Health Checker Glass Sheet =====
+    if (showHealthCheckSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showHealthCheckSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = tokens.bgMid,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.NetworkCheck,
+                            contentDescription = null,
+                            tint = tokens.cyanAccent,
+                        )
+                        Column {
+                            Text(
+                                text = "IPTV Channel Health Checker",
+                                color = tokens.textPrimary,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = "Verifies live HLS manifests, rejects fake HTML pages & detects resolution",
+                                color = tokens.textSecondary,
+                                fontSize = 11.sp,
+                            )
+                        }
+                    }
+                }
+
+                // 4-Tile Coordinated Bento Health Breakdown
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    HealthSummaryTile(
+                        label = "Online",
+                        count = verifiedOnlineCount,
+                        accent = Color(0xFF22C55E),
+                        modifier = Modifier.weight(1f),
+                    )
+                    HealthSummaryTile(
+                        label = "Untested",
+                        count = untestedCount,
+                        accent = tokens.cyanAccent,
+                        modifier = Modifier.weight(1f),
+                    )
+                    HealthSummaryTile(
+                        label = "Timeout",
+                        count = timeoutCount,
+                        accent = Color(0xFFF59E0B),
+                        modifier = Modifier.weight(1f),
+                    )
+                    HealthSummaryTile(
+                        label = "Offline",
+                        count = offlineCount,
+                        accent = Color(0xFFF87171),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                HorizontalDivider(color = tokens.rimCyan.copy(alpha = 0.25f))
+                Text(
+                    text = "Choose Check Scope",
+                    color = tokens.textSecondary,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+
+                ChannelCheckScope.entries.forEach { scope ->
+                    val badgeCount = when (scope) {
+                        ChannelCheckScope.NEXT_50_UNTESTED -> minOf(50, visibleChannels.size)
+                        ChannelCheckScope.CURRENT_VIEW -> filteredChannels.ifEmpty { visibleChannels }.size
+                        ChannelCheckScope.FAVORITES -> favoriteChannels.size
+                        ChannelCheckScope.RECHECK_OFFLINE -> offlineCount + timeoutCount
+                        ChannelCheckScope.ALL_UNTESTED -> visibleChannels.size
+                    }
+                    val enabled = badgeCount > 0 && !channelCheckProgress.isRunning
+                    CrystalGlassSurface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = enabled) {
+                                showHealthCheckSheet = false
+                                viewModel.startChannelCheck(scope)
+                            },
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = scope.label,
+                                    color = if (enabled) tokens.textPrimary else tokens.textSecondary.copy(alpha = 0.55f),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = scope.subtitle,
+                                    color = tokens.textSecondary.copy(alpha = if (enabled) 0.9f else 0.5f),
+                                    fontSize = 11.sp,
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = tokens.cyanAccent.copy(alpha = if (enabled) 0.16f else 0.06f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    tokens.cyanAccent.copy(alpha = if (enabled) 0.45f else 0.18f),
+                                ),
+                            ) {
+                                Text(
+                                    text = "$badgeCount",
+                                    color = if (enabled) tokens.cyanAccent else tokens.textSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = tokens.rimCyan.copy(alpha = 0.25f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Hide Verified Offline Channels",
+                            color = tokens.textPrimary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "Keep dead or broken streams out of the channel grid",
+                            color = tokens.textSecondary,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    Switch(
+                        checked = hideOfflineChannels,
+                        onCheckedChange = { viewModel.setHideOfflineChannels(it) },
+                    )
+                }
+
+                if (offlineCount > 0) {
+                    OutlinedButton(
+                        onClick = {
+                            showHealthCheckSheet = false
+                            showRemoveOfflineConfirm = true
+                        },
+                        border = BorderStroke(1.dp, Color(0xFFF87171).copy(alpha = 0.6f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(
+                            Icons.Rounded.DeleteOutline,
+                            contentDescription = null,
+                            tint = Color(0xFFF87171),
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Remove $offlineCount Verified Offline Channels",
+                            color = Color(0xFFF87171),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+
+    if (showRemoveOfflineConfirm) {
+        AlertDialog(
+            onDismissRequest = { showRemoveOfflineConfirm = false },
+            containerColor = tokens.bgMid,
+            title = {
+                Text(
+                    text = "Remove Offline Channels?",
+                    color = tokens.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text(
+                    text = "This will remove $offlineCount channels verified as unreachable or returning error pages. Untested and timed-out channels will be kept.",
+                    color = tokens.textSecondary,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showRemoveOfflineConfirm = false
+                        viewModel.removeVerifiedOfflineChannels()
+                    },
+                ) {
+                    Text("Remove ($offlineCount)")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRemoveOfflineConfirm = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun HealthStatChip(
+    label: String,
+    color: Color,
+) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = color.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, color.copy(alpha = 0.45f)),
+    ) {
+        Text(
+            text = label,
+            color = color,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+        )
+    }
+}
+
+@Composable
+private fun HealthSummaryTile(
+    label: String,
+    count: Int,
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
+    val tokens = rememberGlassThemeTokens()
+    CrystalGlassSurface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        highlighted = count > 0,
+        accentGlow = accent,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = count.toString(),
+                color = accent,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+            Text(
+                text = label,
+                color = tokens.textSecondary,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

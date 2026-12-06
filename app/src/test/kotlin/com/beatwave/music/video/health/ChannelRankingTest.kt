@@ -3,6 +3,8 @@ package com.beatwave.music.video.health
 import com.beatwave.music.video.data.ChannelHealthStates
 import com.beatwave.music.video.data.IptvChannelEntity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChannelRankingTest {
@@ -66,5 +68,46 @@ class ChannelRankingTest {
         assertEquals(listOf("2", "3", "1"), ChannelRanking.sort(list, ChannelSortMode.FAVORITES).map { it.id })
         assertEquals(listOf("2", "3", "1"), ChannelRanking.sort(list, ChannelSortMode.NAME).map { it.id })
         assertEquals(listOf("2", "3", "1"), ChannelRanking.sort(list, ChannelSortMode.CUSTOM_ORDER).map { it.id })
+    }
+
+    @Test
+    fun hlsInspectorValidatesManifestExtractsResolutionAndRejectsHtmlFake200() {
+        val masterManifest = """
+            #EXTM3U
+            #EXT-X-STREAM-INF:BANDWIDTH=1500000,RESOLUTION=1280x720
+            720p.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=4500000,RESOLUTION=1920x1080
+            1080p.m3u8
+        """.trimIndent()
+        val ok = HlsManifestInspector.inspect(
+            contentType = "application/vnd.apple.mpegurl",
+            bodySnippet = masterManifest,
+            expectHlsManifest = true,
+        )
+        assertTrue(ok.isPlayableManifest)
+        assertFalse(ok.isHtmlErrorPage)
+        assertEquals("1080p", ok.maxResolutionLabel)
+
+        val fake200Html = HlsManifestInspector.inspect(
+            contentType = "text/html; charset=utf-8",
+            bodySnippet = "<!DOCTYPE html><html><body>Stream offline</body></html>",
+            expectHlsManifest = true,
+        )
+        assertFalse(fake200Html.isPlayableManifest)
+        assertTrue(fake200Html.isHtmlErrorPage)
+    }
+
+    @Test
+    fun prioritizeUntestedAndStaleSweepsUntestedBeforeFreshlyChecked() {
+        val now = 10_000_000L
+        val fresh = ch("fresh", "Fresh", status = ChannelHealthStates.ONLINE).copy(lastTestedAt = now - 60_000L)
+        val stale = ch("stale", "Stale", status = ChannelHealthStates.ONLINE).copy(lastTestedAt = now - 3_600_000L)
+        val untested = ch("untested", "Untested", status = ChannelHealthStates.UNTESTED)
+
+        val ordered = HlsManifestInspector.prioritizeUntestedAndStale(
+            channels = listOf(fresh, stale, untested),
+            nowMs = now,
+        )
+        assertEquals(listOf("untested", "stale"), ordered.map { it.id })
     }
 }

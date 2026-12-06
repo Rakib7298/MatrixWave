@@ -1,5 +1,5 @@
 /**
- * Matrix Wave — Video & IPTV Module (C) 2026
+ * Matrix Wave — Upgraded Real IPTV Channel Health Monitor & Ranking Engine (C) 2026
  * Licensed under GPL-3.0
  */
 
@@ -7,15 +7,19 @@ package com.beatwave.music.video.health
 
 import com.beatwave.music.video.data.ChannelHealthStates
 import com.beatwave.music.video.data.IptvChannelEntity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.InterruptedIOException
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -35,8 +39,130 @@ data class ChannelProbeResult(
     val status: String,
     val connectTimeMs: Long?,
     val httpCode: Int? = null,
+    val detectedResolution: String? = null,
     val testedAt: Long = System.currentTimeMillis(),
 )
+
+data class HlsInspectionOutcome(
+    val isPlayableManifest: Boolean,
+    val isHtmlErrorPage: Boolean,
+    val maxResolutionLabel: String?,
+)
+
+/**
+ * Pure, unit-testable validator for HTTP stream & HLS manifest probe snippets.
+ *
+ * Prevents false-positive "ONLINE" results when an IPTV server returns HTTP 200 with an
+ * HTML error/parking/Cloudflare page, and extracts real stream resolution from HLS master
+ * playlists (`#EXT-X-STREAM-INF:...RESOLUTION=1920x1080`).
+ */
+object HlsManifestInspector {
+
+    private val RESOLUTION_REGEX = Regex("""RESOLUTION\s*=\s*(\d{3,4})x(\d{3,4})""", RegexOption.IGNORE_CASE)
+
+    fun looksLikeHlsUrl(url: String): Boolean {
+        val clean = url.substringBefore('?').substringBefore('#').lowercase()
+        return clean.endsWith(".m3u8") || clean.endsWith(".m3u") || "/hls/" in clean
+    }
+
+    fun inspect(
+        contentType: String?,
+        bodySnippet: String?,
+        expectHlsManifest: Boolean,
+    ): HlsInspectionOutcome {
+        val ct = contentType.orEmpty().lowercase()
+        val trimmed = bodySnippet.orEmpty().trimStart()
+        val lowerStart = trimmed.take(256).lowercase()
+
+        val htmlBody = lowerStart.startsWith("<!doctype html") ||
+            lowerStart.startsWith("<html") ||
+            lowerStart.startsWith("<head") ||
+            lowerStart.startsWith("<body")
+        val htmlContentType = "text/html" in ct || "application/xhtml" in ct
+
+        if (htmlBody || (htmlContentType && !trimmed.startsWith("#EXTM3U"))) {
+            return HlsInspectionOutcome(
+                isPlayableManifest = false,
+                isHtmlErrorPage = true,
+                maxResolutionLabel = null,
+            )
+        }
+
+        if (trimmed.startsWith("#EXTM3U")) {
+            return HlsInspectionOutcome(
+                isPlayableManifest = true,
+                isHtmlErrorPage = false,
+                maxResolutionLabel = extractHighestResolution(trimmed),
+            )
+        }
+
+        if (expectHlsManifest) {
+            // URL explicitly ended in .m3u8/.m3u but body did not contain #EXTM3U
+            val isMediaBinary = ct.startsWith("video/") ||
+                ct.startsWith("audio/") ||
+                "mpegurl" in ct ||
+                "application/octet-stream" in ct ||
+                "mp2t" in ct
+            return HlsInspectionOutcome(
+                isPlayableManifest = isMediaBinary,
+                isHtmlErrorPage = false,
+                maxResolutionLabel = null,
+            )
+        }
+
+        return HlsInspectionOutcome(
+            isPlayableManifest = true,
+            isHtmlErrorPage = false,
+            maxResolutionLabel = null,
+        )
+    }
+
+    fun extractHighestResolution(manifestSnippet: String): String? {
+        var maxHeight = 0
+        var maxWidth = 0
+        RESOLUTION_REGEX.findAll(manifestSnippet).forEach { m ->
+            val w = m.groupValues[1].toIntOrNull() ?: 0
+            val h = m.groupValues[2].toIntOrNull() ?: 0
+            if (h > maxHeight || (h == maxHeight && w > maxWidth)) {
+                maxHeight = h
+                maxWidth = w
+            }
+        }
+        val longest = maxOf(maxWidth, maxHeight)
+        if (longest <= 0) return null
+        return when {
+            longest >= 3840 || maxHeight >= 2160 -> "4K"
+            longest >= 2560 || maxHeight >= 1440 -> "2K"
+            longest >= 1920 || maxHeight >= 1080 -> "1080p"
+            longest >= 1280 || maxHeight >= 720 -> "720p"
+            longest >= 854 || maxHeight >= 480 -> "480p"
+            else -> "${minOf(maxWidth, maxHeight)}p"
+        }
+    }
+
+    /**
+     * Prioritizes untested channels first, then stale channels (oldest `lastTestedAt` first),
+     * skipping freshly checked channels so repeated batch checks sweep through large playlists.
+     */
+    fun prioritizeUntestedAndStale(
+        channels: List<IptvChannelEntity>,
+        nowMs: Long = System.currentTimeMillis(),
+        freshWindowMs: Long = 30 * 60 * 1000L,
+    ): List<IptvChannelEntity> {
+        val candidates = channels.filter { ch ->
+            ch.healthStatus == ChannelHealthStates.UNTESTED ||
+                ch.lastTestedAt == null ||
+                (nowMs - ch.lastTestedAt) >= freshWindowMs
+        }
+        val base = if (candidates.isNotEmpty()) candidates else channels
+        return base.sortedWith(
+            compareBy<IptvChannelEntity> { it.healthStatus != ChannelHealthStates.UNTESTED }
+                .thenByDescending { it.isFavorite }
+                .thenBy { it.lastTestedAt ?: 0L }
+                .thenBy { it.customOrder },
+        )
+    }
+}
 
 /**
  * Pure, unit-testable channel sorting engine operating strictly on real measured telemetry.
@@ -88,10 +214,6 @@ object ChannelRanking {
         else -> 2
     }
 
-    /**
-     * Prefers real measured player startup time when available, otherwise real HTTP connect time.
-     * Untested channels sort after measured online channels.
-     */
     private fun effectiveResponseMs(ch: IptvChannelEntity): Long =
         ch.startupTimeMs ?: ch.connectTimeMs ?: Long.MAX_VALUE
 
@@ -102,25 +224,30 @@ object ChannelRanking {
 }
 
 /**
- * Bounded, rate-limited real HTTP reachability and connection-response-time prober.
+ * Upgraded bounded, concurrent real IPTV stream & HLS manifest health checker.
  *
- * - Strictly differentiates HTTP connection response time from actual live stream delay.
- * - Uses concurrency cap (4) and batch limit (default 30) to respect providers and battery.
- * - Never invents ping values or quality scores.
+ * Improvements over v1:
+ * - Single-request bounded 8 KB GET for HLS (`.m3u8`) streams: verifies real `#EXTM3U`
+ *   content, rejects fake HTTP 200 HTML error/parking pages, and extracts real stream
+ *   resolution (`4K` / `1080p` / `720p` / `480p`) from HLS master manifests.
+ * - Rejects `text/html` error pages on non-HLS streams too.
+ * - Safe 8-socket concurrency with tight per-call timeout (6s) and immediate coroutine
+ *   cancellation when the user taps Stop.
  */
 @Singleton
 class ChannelHealthMonitor @Inject constructor() {
 
     private val probeClient = OkHttpClient.Builder()
-        .connectTimeout(4, TimeUnit.SECONDS)
-        .readTimeout(5, TimeUnit.SECONDS)
+        .connectTimeout(3, TimeUnit.SECONDS)
+        .readTimeout(4, TimeUnit.SECONDS)
+        .callTimeout(6, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
         .build()
 
     suspend fun probeChannel(channel: IptvChannelEntity): ChannelProbeResult = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
-        val url = channel.streamUrl
+        val url = channel.streamUrl.trim()
         if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) {
             return@withContext ChannelProbeResult(
                 channelId = channel.id,
@@ -130,69 +257,24 @@ class ChannelHealthMonitor @Inject constructor() {
             )
         }
 
-        val startNs = System.nanoTime()
+        val isHls = HlsManifestInspector.looksLikeHlsUrl(url)
         try {
-            // Try lightweight HEAD first; some IPTV servers reject HEAD with 405/403 so fall back to ranged GET.
-            val headReq = Request.Builder()
-                .url(url)
-                .head()
-                .header("User-Agent", "MatrixWave/1.0.1")
-                .build()
-
-            val headResult = runCatching {
-                probeClient.newCall(headReq).execute().use { resp ->
-                    val elapsedMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
-                    resp.code to elapsedMs
-                }
+            currentCoroutineContext().ensureActive()
+            if (isHls) {
+                probeHlsManifest(channel.id, url, now)
+            } else {
+                probeGenericStream(channel.id, url, now)
             }
-
-            if (headResult.isSuccess) {
-                val (code, elapsedMs) = headResult.getOrThrow()
-                if (code in 200..399) {
-                    return@withContext ChannelProbeResult(
-                        channelId = channel.id,
-                        status = ChannelHealthStates.ONLINE,
-                        connectTimeMs = elapsedMs,
-                        httpCode = code,
-                        testedAt = now,
-                    )
-                }
-                if (code != 405 && code != 403 && code != 501) {
-                    return@withContext ChannelProbeResult(
-                        channelId = channel.id,
-                        status = ChannelHealthStates.UNREACHABLE,
-                        connectTimeMs = elapsedMs,
-                        httpCode = code,
-                        testedAt = now,
-                    )
-                }
-            }
-
-            // Fallback: 1-byte ranged GET (reads response headers only without downloading stream body)
-            val getStartNs = System.nanoTime()
-            val getReq = Request.Builder()
-                .url(url)
-                .get()
-                .header("User-Agent", "MatrixWave/1.0.1")
-                .header("Range", "bytes=0-0")
-                .build()
-
-            probeClient.newCall(getReq).execute().use { resp ->
-                val elapsedMs = ((System.nanoTime() - getStartNs) / 1_000_000L).coerceAtLeast(1L)
-                val status = if (resp.code in 200..399) {
-                    ChannelHealthStates.ONLINE
-                } else {
-                    ChannelHealthStates.UNREACHABLE
-                }
-                ChannelProbeResult(
-                    channelId = channel.id,
-                    status = status,
-                    connectTimeMs = elapsedMs,
-                    httpCode = resp.code,
-                    testedAt = now,
-                )
-            }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: SocketTimeoutException) {
+            ChannelProbeResult(
+                channelId = channel.id,
+                status = ChannelHealthStates.TIMEOUT,
+                connectTimeMs = null,
+                testedAt = now,
+            )
+        } catch (_: InterruptedIOException) {
             ChannelProbeResult(
                 channelId = channel.id,
                 status = ChannelHealthStates.TIMEOUT,
@@ -209,24 +291,168 @@ class ChannelHealthMonitor @Inject constructor() {
         }
     }
 
+    private fun probeHlsManifest(channelId: String, url: String, now: Long): ChannelProbeResult {
+        val startNs = System.nanoTime()
+        val req = Request.Builder()
+            .url(url)
+            .get()
+            .header("User-Agent", PROBE_USER_AGENT)
+            .header("Accept", "application/vnd.apple.mpegurl, application/x-mpegurl, */*")
+            .build()
+
+        probeClient.newCall(req).execute().use { resp ->
+            val elapsedMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
+            if (resp.code !in 200..399) {
+                return ChannelProbeResult(
+                    channelId = channelId,
+                    status = ChannelHealthStates.UNREACHABLE,
+                    connectTimeMs = elapsedMs,
+                    httpCode = resp.code,
+                    testedAt = now,
+                )
+            }
+
+            val snippet = readBoundedSnippet(resp.body?.byteStream(), MAX_MANIFEST_SNIPPET_BYTES)
+            val inspection = HlsManifestInspector.inspect(
+                contentType = resp.header("Content-Type"),
+                bodySnippet = snippet,
+                expectHlsManifest = true,
+            )
+
+            val status = when {
+                inspection.isHtmlErrorPage -> ChannelHealthStates.ERROR
+                inspection.isPlayableManifest -> ChannelHealthStates.ONLINE
+                else -> ChannelHealthStates.ERROR
+            }
+            return ChannelProbeResult(
+                channelId = channelId,
+                status = status,
+                connectTimeMs = elapsedMs,
+                httpCode = resp.code,
+                detectedResolution = inspection.maxResolutionLabel,
+                testedAt = now,
+            )
+        }
+    }
+
+    private fun probeGenericStream(channelId: String, url: String, now: Long): ChannelProbeResult {
+        val startNs = System.nanoTime()
+        val headReq = Request.Builder()
+            .url(url)
+            .head()
+            .header("User-Agent", PROBE_USER_AGENT)
+            .build()
+
+        val headOutcome = runCatching {
+            probeClient.newCall(headReq).execute().use { resp ->
+                val elapsedMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
+                Triple(resp.code, elapsedMs, resp.header("Content-Type"))
+            }
+        }
+
+        if (headOutcome.isSuccess) {
+            val (code, elapsedMs, contentType) = headOutcome.getOrThrow()
+            if (code in 200..399) {
+                val inspection = HlsManifestInspector.inspect(
+                    contentType = contentType,
+                    bodySnippet = null,
+                    expectHlsManifest = false,
+                )
+                return ChannelProbeResult(
+                    channelId = channelId,
+                    status = if (inspection.isHtmlErrorPage) ChannelHealthStates.ERROR else ChannelHealthStates.ONLINE,
+                    connectTimeMs = elapsedMs,
+                    httpCode = code,
+                    testedAt = now,
+                )
+            }
+            if (code != 405 && code != 403 && code != 501) {
+                return ChannelProbeResult(
+                    channelId = channelId,
+                    status = ChannelHealthStates.UNREACHABLE,
+                    connectTimeMs = elapsedMs,
+                    httpCode = code,
+                    testedAt = now,
+                )
+            }
+        }
+
+        // Fallback: bounded ranged GET (never downloads full live stream body)
+        val getStartNs = System.nanoTime()
+        val getReq = Request.Builder()
+            .url(url)
+            .get()
+            .header("User-Agent", PROBE_USER_AGENT)
+            .header("Range", "bytes=0-2047")
+            .build()
+
+        probeClient.newCall(getReq).execute().use { resp ->
+            val elapsedMs = ((System.nanoTime() - getStartNs) / 1_000_000L).coerceAtLeast(1L)
+            if (resp.code !in 200..399) {
+                return ChannelProbeResult(
+                    channelId = channelId,
+                    status = ChannelHealthStates.UNREACHABLE,
+                    connectTimeMs = elapsedMs,
+                    httpCode = resp.code,
+                    testedAt = now,
+                )
+            }
+            val snippet = readBoundedSnippet(resp.body?.byteStream(), 2048)
+            val inspection = HlsManifestInspector.inspect(
+                contentType = resp.header("Content-Type"),
+                bodySnippet = snippet,
+                expectHlsManifest = false,
+            )
+            return ChannelProbeResult(
+                channelId = channelId,
+                status = if (inspection.isHtmlErrorPage) ChannelHealthStates.ERROR else ChannelHealthStates.ONLINE,
+                connectTimeMs = elapsedMs,
+                httpCode = resp.code,
+                detectedResolution = inspection.maxResolutionLabel,
+                testedAt = now,
+            )
+        }
+    }
+
+    private fun readBoundedSnippet(stream: java.io.InputStream?, maxBytes: Int): String {
+        if (stream == null) return ""
+        val buf = ByteArray(maxBytes)
+        var offset = 0
+        while (offset < maxBytes) {
+            val read = stream.read(buf, offset, maxBytes - offset)
+            if (read <= 0) break
+            offset += read
+        }
+        return String(buf, 0, offset, Charsets.UTF_8)
+    }
+
     /**
-     * Probes up to [maxBatch] channels concurrently (max 4 simultaneous sockets) and reports progress.
+     * Probes up to [maxBatch] channels concurrently (max 8 simultaneous sockets) with
+     * responsive cancellation and per-channel callback delivery.
      */
     suspend fun probeBatch(
         channels: List<IptvChannelEntity>,
-        maxBatch: Int = 30,
+        maxBatch: Int = Int.MAX_VALUE,
+        concurrency: Int = DEFAULT_CONCURRENCY,
         onResult: suspend (ChannelProbeResult) -> Unit,
     ): List<ChannelProbeResult> = coroutineScope {
-        val semaphore = Semaphore(4)
-        val targets = channels.take(maxBatch)
+        val semaphore = Semaphore(concurrency.coerceIn(1, 12))
+        val targets = if (maxBatch == Int.MAX_VALUE) channels else channels.take(maxBatch)
         targets.map { ch ->
             async(Dispatchers.IO) {
                 semaphore.withPermit {
+                    currentCoroutineContext().ensureActive()
                     val res = probeChannel(ch)
                     onResult(res)
                     res
                 }
             }
         }.awaitAll()
+    }
+
+    companion object {
+        private const val DEFAULT_CONCURRENCY = 8
+        private const val MAX_MANIFEST_SNIPPET_BYTES = 8192
+        private const val PROBE_USER_AGENT = "MatrixWave/1.0.8 (Linux; Android)"
     }
 }
