@@ -2224,7 +2224,7 @@ fun rememberMediaShiftingBackdrop(
 
     LaunchedEffect(lastLocalVideoUri, lastImageUrl) {
         val resultPair = withContext(Dispatchers.IO) {
-            val rawBitmap: Bitmap? = when {
+            val rawBitmap: Bitmap = when {
                 !lastLocalVideoUri.isNullOrBlank() -> {
                     LocalVideoThumbnailLoader.load(context, lastLocalVideoUri, widthPx = 160, heightPx = 96)
                 }

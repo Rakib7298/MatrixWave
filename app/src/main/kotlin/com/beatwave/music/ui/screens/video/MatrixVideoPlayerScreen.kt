@@ -265,6 +265,24 @@ fun MatrixVideoPlayerScreen(
     val hasFloatingSideRail = configuration.screenWidthDp >= 840
     val hudStartClearance = if (hasFloatingSideRail) 58.dp else 14.dp
 
+    // Observed real stream telemetry from ExoPlayer
+    var observedResolution by remember { mutableStateOf<String?>(null) }
+    var observedVideoCodec by remember { mutableStateOf<String?>(null) }
+    var observedAudioCodec by remember { mutableStateOf<String?>(null) }
+    var observedBitrateKbps by remember { mutableStateOf<Int?>(null) }
+    var loadStartElapsedMs by remember { mutableLongStateOf(0L) }
+    var recordedSuccessForCurrentLoad by remember { mutableStateOf(false) }
+
+    // HUD, Lock & Gesture Overlays
+    var hudVisible by remember { mutableStateOf(true) }
+    var hudInteractionTick by remember { mutableIntStateOf(0) }
+    var isLocked by remember { mutableStateOf(false) }
+    var isLandscape by remember { mutableStateOf(false) }
+    var gestureBannerText by remember { mutableStateOf<String?>(null) }
+    var gestureBannerIcon by remember { mutableStateOf<String?>(null) } // BRIGHTNESS, VOLUME, SEEK
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubPreviewMs by remember { mutableLongStateOf(0L) }
+
     // Real countdown sleep timer: pauses playback cleanly when elapsed
     LaunchedEffect(sleepTimerMinutes) {
         if (sleepTimerMinutes <= 0) {
@@ -284,24 +302,6 @@ fun MatrixVideoPlayerScreen(
         gestureBannerText = "Sleep timer finished — playback paused"
         hudVisible = true
     }
-
-    // Observed real stream telemetry from ExoPlayer
-    var observedResolution by remember { mutableStateOf<String?>(null) }
-    var observedVideoCodec by remember { mutableStateOf<String?>(null) }
-    var observedAudioCodec by remember { mutableStateOf<String?>(null) }
-    var observedBitrateKbps by remember { mutableStateOf<Int?>(null) }
-    var loadStartElapsedMs by remember { mutableLongStateOf(0L) }
-    var recordedSuccessForCurrentLoad by remember { mutableStateOf(false) }
-
-    // HUD, Lock & Gesture Overlays
-    var hudVisible by remember { mutableStateOf(true) }
-    var hudInteractionTick by remember { mutableIntStateOf(0) }
-    var isLocked by remember { mutableStateOf(false) }
-    var isLandscape by remember { mutableStateOf(false) }
-    var gestureBannerText by remember { mutableStateOf<String?>(null) }
-    var gestureBannerIcon by remember { mutableStateOf<String?>(null) } // BRIGHTNESS, VOLUME, SEEK
-    var isScrubbing by remember { mutableStateOf(false) }
-    var scrubPreviewMs by remember { mutableLongStateOf(0L) }
 
     // Sheets & Menus
     var showTracksSheet by remember { mutableStateOf(false) }
