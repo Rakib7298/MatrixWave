@@ -212,26 +212,42 @@ class AuthSessionManager @Inject constructor(
             YouTube.visitorData = visitorData.ifBlank { null }
             YouTube.dataSyncId = chosenDataSyncId.ifBlank { null }
 
+            // Read any Google identity linked earlier via One-Tap BEFORE overwriting stored values,
+            // so "One-Tap -> Connect YouTube Music" keeps a single, merged account.
+            val linkedGoogle = readLinkedGoogleIdentity()
+
             val info = YouTube.accountInfo().getOrNull()
             val matchedChannel = allChannels.firstOrNull { it.dataSyncId == chosenDataSyncId }
                 ?: allChannels.firstOrNull()
 
+            val ytmEmail = info?.email?.takeIf { it.isNotBlank() }
+                ?: fallbackEmail.ifBlank { null }
+            // Keep the One-Tap identity only when the YouTube Music account is the same Google
+            // account (or when either email is unknown). A different account replaces it.
+            val keepLinkedGoogle = linkedGoogle.subjectId.isNotBlank() &&
+                (ytmEmail.isNullOrBlank() || linkedGoogle.email.isBlank() ||
+                    ytmEmail.equals(linkedGoogle.email, ignoreCase = true))
+
             val displayName = info?.name?.takeIf { it.isNotBlank() }
                 ?: matchedChannel?.name?.takeIf { it.isNotBlank() }
-                ?: fallbackName.ifBlank { "Google Account" }
-            val email = info?.email?.takeIf { it.isNotBlank() }
-                ?: fallbackEmail.ifBlank { null }
+                ?: fallbackName.ifBlank { null }
+                ?: linkedGoogle.displayName.takeIf { keepLinkedGoogle && it.isNotBlank() }
+                ?: "Google Account"
+            val email = ytmEmail
+                ?: linkedGoogle.email.takeIf { keepLinkedGoogle && it.isNotBlank() }
             val handle = info?.channelHandle?.takeIf { it.isNotBlank() }
                 ?: matchedChannel?.channelHandle
                 ?: fallbackHandle.ifBlank { null }
             val avatar = info?.thumbnailUrl?.takeIf { it.isNotBlank() }
                 ?: matchedChannel?.thumbnailUrl
+                ?: linkedGoogle.avatarUrl.takeIf { keepLinkedGoogle && it.isNotBlank() }
 
             val encrypted = vault.encryptCredentials(
                 StoredAuthCredentials(
                     cookie = cookie,
                     visitorData = visitorData,
                     dataSyncId = chosenDataSyncId,
+                    googleSubjectId = if (keepLinkedGoogle) linkedGoogle.subjectId else "",
                 ),
             )
 
@@ -270,8 +286,14 @@ class AuthSessionManager @Inject constructor(
 
     /**
      * Completes official Android Credential Manager One-Tap Google Sign-In.
+     *
+     * One-Tap only proves the Google identity (name, email, avatar). It does NOT provide a
+     * YouTube Music session cookie, so the returned profile's [AuthUserProfile.hasYouTubeMusicSession]
+     * tells the caller whether the "Connect YouTube Music" step is still required.
      */
-    suspend fun completeGoogleOneTapSignIn(googleProfile: GoogleIdProfile) = withContext(Dispatchers.IO) {
+    suspend fun completeGoogleOneTapSignIn(
+        googleProfile: GoogleIdProfile,
+    ): AuthUserProfile = withContext(Dispatchers.IO) {
         val currentCookie = YouTube.cookie.orEmpty()
         val hasYtm = hasValidSapisid(currentCookie)
         val encrypted = vault.encryptCredentials(
@@ -301,6 +323,29 @@ class AuthSessionManager @Inject constructor(
             activeDataSyncId = YouTube.dataSyncId.orEmpty(),
         )
         _authState.value = AuthState.Authenticated(profile)
+        profile
+    }
+
+    private data class LinkedGoogleIdentity(
+        val subjectId: String,
+        val email: String,
+        val displayName: String,
+        val avatarUrl: String,
+    )
+
+    /** Reads the One-Tap Google identity currently persisted (empty values when none). */
+    private suspend fun readLinkedGoogleIdentity(): LinkedGoogleIdentity {
+        val prefs = runCatching { appContext.dataStore.data.first() }.getOrNull()
+            ?: return LinkedGoogleIdentity("", "", "", "")
+        val subjectId = vault.decryptCredentials(prefs[EncryptedAuthSessionKey])
+            ?.googleSubjectId.orEmpty()
+        if (subjectId.isBlank()) return LinkedGoogleIdentity("", "", "", "")
+        return LinkedGoogleIdentity(
+            subjectId = subjectId,
+            email = prefs[AccountEmailKey].orEmpty(),
+            displayName = prefs[AccountNameKey].orEmpty(),
+            avatarUrl = prefs[AccountAvatarUrlKey].orEmpty(),
+        )
     }
 
     suspend fun enterGuestMode() = withContext(Dispatchers.IO) {
@@ -325,6 +370,8 @@ class AuthSessionManager @Inject constructor(
                 cookie = freshCookie,
                 visitorData = YouTube.visitorData.orEmpty(),
                 dataSyncId = account.dataSyncId,
+                // Channel switching stays within the same Google account: keep its One-Tap link.
+                googleSubjectId = readLinkedGoogleIdentity().subjectId,
             ),
         )
         appContext.dataStore.edit { settings ->

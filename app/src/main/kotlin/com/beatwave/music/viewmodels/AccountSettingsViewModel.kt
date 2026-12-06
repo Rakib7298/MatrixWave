@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import com.beatwave.music.auth.AuthProviderType
 import com.beatwave.music.auth.AuthSessionManager
 import com.beatwave.music.auth.AuthState
+import com.beatwave.music.auth.AuthUserProfile
 import com.beatwave.music.auth.GoogleIdProfile
 import com.beatwave.music.constants.SavedAccount
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -108,13 +109,17 @@ class AccountSettingsViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Persists the One-Tap Google identity and returns the resulting profile so the UI can
+     * decide whether to continue straight into the "Connect YouTube Music" step.
+     */
     fun completeGoogleOneTap(
         profile: GoogleIdProfile,
-        onCompleted: () -> Unit = {},
+        onCompleted: (AuthUserProfile) -> Unit = {},
     ) {
         viewModelScope.launch {
-            authSessionManager.completeGoogleOneTapSignIn(profile)
-            withContext(Dispatchers.Main) { onCompleted() }
+            val result = authSessionManager.completeGoogleOneTapSignIn(profile)
+            withContext(Dispatchers.Main) { onCompleted(result) }
         }
     }
 

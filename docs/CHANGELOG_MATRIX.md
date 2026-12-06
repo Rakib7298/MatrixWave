@@ -4,6 +4,15 @@ All notable Matrix Player customizations layered onto upstream **BeatWave** (`vo
 
 ---
 
+## [Unreleased] — 2026-12-06
+
+### Changed
+- **One-Tap → YouTube Music in one continuous flow:** Google One-Tap only proves the Google identity (no YouTube Music cookie), so after a successful One-Tap the Login screen now goes straight to a **"Connect YouTube Music · Step 2 of 2"** step (intro card with Connect / Skip for now, the One-Tap email passed to Google as a best-effort prefill hint) instead of landing on an Account screen that says "link needed".
+- Re-opening Login from the Account screen's **Connect YT Music** button while signed in via One-Tap now opens the YouTube Music step directly (no repeated One-Tap prompt).
+- `AuthSessionManager` keeps the One-Tap Google identity (`googleSubjectId`, name/email/avatar fallback) when the same Google account connects YouTube Music or switches channel; a different YouTube Music account replaces it.
+
+---
+
 ## [Matrix Wave 1.0.3] — 2026-12-05
 
 ### Added

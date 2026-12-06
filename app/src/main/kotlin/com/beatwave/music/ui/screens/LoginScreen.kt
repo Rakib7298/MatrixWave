@@ -9,6 +9,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -38,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -89,7 +91,9 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import com.beatwave.music.LocalPlayerAwareWindowInsets
 import com.beatwave.music.R
+import com.beatwave.music.auth.AuthProviderType
 import com.beatwave.music.auth.AuthSessionManager
+import com.beatwave.music.auth.AuthState
 import com.beatwave.music.auth.GoogleOneTapAuthHelper
 import com.beatwave.music.auth.GoogleOneTapOutcome
 import com.beatwave.music.constants.SavedAccount
@@ -136,7 +140,21 @@ fun LoginScreen(
     val coroutineScope = rememberCoroutineScope()
     val palette = LocalMatrixPalette.current
 
-    var flowMode by remember { mutableStateOf(LoginFlowMode.LANDING) }
+    // Google identity from a completed One-Tap that still needs its YouTube Music library linked.
+    // Restored when the user re-opens Login (e.g. Account screen's "Connect YT Music" button),
+    // or set right after One-Tap succeeds below.
+    val initialPendingLink = remember {
+        (accountSettingsViewModel.authState.value as? AuthState.Authenticated)?.profile
+            ?.takeIf { it.provider == AuthProviderType.GOOGLE_ONE_TAP && !it.hasYouTubeMusicSession }
+    }
+    var linkGoogleName by remember { mutableStateOf(initialPendingLink?.displayName) }
+    var linkHintEmail by remember { mutableStateOf(initialPendingLink?.email) }
+
+    var flowMode by remember {
+        mutableStateOf(
+            if (initialPendingLink != null) LoginFlowMode.GOOGLE_WEB_SIGN_IN else LoginFlowMode.LANDING,
+        )
+    }
     var isAuthenticating by remember { mutableStateOf(false) }
     var authErrorMessage by remember { mutableStateOf<String?>(null) }
     var showAdvancedTokenDialog by remember { mutableStateOf(false) }
@@ -152,27 +170,43 @@ fun LoginScreen(
 
     fun launchPrimaryGoogleSignIn() {
         authErrorMessage = null
+        if (linkGoogleName != null) {
+            // Google identity already confirmed via One-Tap: only the YouTube Music step remains.
+            flowMode = LoginFlowMode.GOOGLE_WEB_SIGN_IN
+            return
+        }
         if (GoogleOneTapAuthHelper.isConfigured() && activity != null) {
             isAuthenticating = true
             coroutineScope.launch {
                 val outcome = GoogleOneTapAuthHelper.signInWithGoogle(activity)
-                isAuthenticating = false
                 when (outcome) {
                     is GoogleOneTapOutcome.Success -> {
-                        accountSettingsViewModel.completeGoogleOneTap(outcome.profile) {
-                            navigateAfterSignIn()
+                        accountSettingsViewModel.completeGoogleOneTap(outcome.profile) { profile ->
+                            isAuthenticating = false
+                            if (profile.hasYouTubeMusicSession) {
+                                navigateAfterSignIn()
+                            } else {
+                                // One-Tap gives identity only (no YouTube Music cookie):
+                                // continue straight into the Connect YouTube Music step.
+                                linkGoogleName = profile.displayName
+                                linkHintEmail = profile.email
+                                flowMode = LoginFlowMode.GOOGLE_WEB_SIGN_IN
+                            }
                         }
                     }
                     GoogleOneTapOutcome.Cancelled -> {
+                        isAuthenticating = false
                         // Silent cancellation — never show an error unnecessarily
                     }
                     GoogleOneTapOutcome.NotConfigured,
                     GoogleOneTapOutcome.NoAccountsAvailable,
                     -> {
+                        isAuthenticating = false
                         // Seamlessly launch Google / YouTube Music sign-in flow
                         flowMode = LoginFlowMode.GOOGLE_WEB_SIGN_IN
                     }
                     is GoogleOneTapOutcome.Error -> {
+                        isAuthenticating = false
                         authErrorMessage = outcome.userMessage
                     }
                 }
@@ -410,6 +444,10 @@ fun LoginScreen(
                 accountSettingsViewModel = accountSettingsViewModel,
                 onCancelToLanding = { flowMode = LoginFlowMode.LANDING },
                 onSignInComplete = { navigateAfterSignIn() },
+                linkedGoogleName = linkGoogleName,
+                hintEmail = linkHintEmail,
+                // Already signed in with Google via One-Tap: allow finishing later from Account.
+                onSkip = if (linkGoogleName != null) ({ navigateAfterSignIn() }) else null,
             )
         }
     }
@@ -481,14 +519,20 @@ private fun GoogleWebSignInStep(
     accountSettingsViewModel: AccountSettingsViewModel,
     onCancelToLanding: () -> Unit,
     onSignInComplete: () -> Unit,
+    linkedGoogleName: String? = null,
+    hintEmail: String? = null,
+    onSkip: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val isLinkingAfterOneTap = linkedGoogleName != null
+    val signInUrl = remember(hintEmail) { buildGoogleSignInUrl(hintEmail) }
 
     var hasCompletedLogin by remember { mutableStateOf(false) }
     var isFinalizingSession by remember { mutableStateOf(false) }
     var loadProgress by remember { mutableIntStateOf(15) }
     var webErrorMessage by remember { mutableStateOf<String?>(null) }
+    var showLinkIntro by remember { mutableStateOf(isLinkingAfterOneTap) }
 
     val liveVisitorData = remember { AtomicReference("") }
     val liveDataSyncId = remember { AtomicReference("") }
@@ -633,7 +677,7 @@ private fun GoogleWebSignInStep(
                         "Android",
                     )
                     webViewRef.value = this
-                    loadUrl("https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com")
+                    loadUrl(signInUrl)
                 }
             },
         )
@@ -641,7 +685,20 @@ private fun GoogleWebSignInStep(
         Column(modifier = Modifier.fillMaxWidth()) {
             TopAppBar(
                 windowInsets = appTopBarWindowInsets(),
-                title = { Text("Continue with Google") },
+                title = {
+                    if (isLinkingAfterOneTap) {
+                        Column {
+                            Text("Connect YouTube Music")
+                            Text(
+                                text = "Step 2 of 2",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        Text("Continue with Google")
+                    }
+                },
                 navigationIcon = {
                     IconButton(
                         onClick = onCancelToLanding,
@@ -650,12 +707,80 @@ private fun GoogleWebSignInStep(
                         Icon(painterResource(R.drawable.arrow_back), contentDescription = "Back")
                     }
                 },
+                actions = {
+                    if (onSkip != null && !isFinalizingSession) {
+                        TextButton(onClick = onSkip) { Text("Skip") }
+                    }
+                },
             )
             if (loadProgress in 1..99 || isFinalizingSession) {
                 LinearProgressIndicator(
                     progress = { if (isFinalizingSession) 1f else loadProgress / 100f },
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+        }
+
+        // Step 2 intro after One-Tap: explains why YouTube Music still needs to be connected.
+        // The WebView keeps loading behind this card, so "Connect" reveals it instantly.
+        if (showLinkIntro && !isFinalizingSession && webErrorMessage == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xF2060B18)),
+                contentAlignment = Alignment.Center,
+            ) {
+                MatrixGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            modifier = Modifier.size(40.dp),
+                            tint = Color(0xFF34D399),
+                        )
+                        Text(
+                            text = "Google account connected",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                        )
+                        val who = listOfNotNull(
+                            linkedGoogleName?.takeIf { it.isNotBlank() },
+                            hintEmail?.takeIf { it.isNotBlank() }?.let { "($it)" },
+                        ).joinToString(" ")
+                        Text(
+                            text = buildString {
+                                if (who.isNotBlank()) append("Signed in as $who. ")
+                                append("One more step: sign in to YouTube Music with the same Google account to sync your playlists, albums, and artists.")
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        Button(
+                            onClick = { showLinkIntro = false },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                        ) {
+                            Text("Connect YouTube Music", fontWeight = FontWeight.SemiBold)
+                        }
+                        if (onSkip != null) {
+                            TextButton(onClick = onSkip) {
+                                Text("Skip for now")
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -707,7 +832,7 @@ private fun GoogleWebSignInStep(
                                 onClick = {
                                     webErrorMessage = null
                                     validationAttempts.set(0)
-                                    webViewRef.value?.loadUrl("https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com")
+                                    webViewRef.value?.loadUrl(signInUrl)
                                 },
                             ) {
                                 Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(16.dp))
@@ -734,4 +859,15 @@ private tailrec fun Context.findLoginActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findLoginActivity()
     else -> null
+}
+
+/**
+ * Google sign-in page that continues to YouTube Music. When the user already picked an account
+ * via One-Tap, its email is passed as a best-effort prefill hint (`Email`) so the same account
+ * is used; Google may ignore the hint, in which case the normal account chooser appears.
+ */
+private fun buildGoogleSignInUrl(hintEmail: String?): String {
+    val base = "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com"
+    val email = hintEmail?.trim().orEmpty()
+    return if (email.isBlank()) base else "$base&Email=${Uri.encode(email)}"
 }
