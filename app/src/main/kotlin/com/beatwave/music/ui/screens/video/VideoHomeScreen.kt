@@ -271,10 +271,11 @@ fun VideoHomeScreen(
     val bgBottom = tokens.bgBottom
     val onDrawBackdrop: ContentDrawScope.() -> Unit = remember(bgTop, bgMid, bgBottom) {
         val brush = Brush.verticalGradient(colors = listOf(bgTop, bgMid, bgBottom))
-        {
+        val block: ContentDrawScope.() -> Unit = {
             drawRect(brush)
             drawContent()
         }
+        block
     }
     val screenBackdrop = rememberLayerBackdrop(onDraw = onDrawBackdrop)
     val glassConfig = LocalGlassEffectConfig.current
