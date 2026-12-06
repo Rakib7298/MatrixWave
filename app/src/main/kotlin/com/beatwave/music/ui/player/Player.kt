@@ -2097,6 +2097,8 @@ fun BottomSheetPlayer(
                         isPlaying = isPlaying,
                         navController = navController,
                         onCollapsePlayer = { state.collapseSoft() },
+                        dynamicAccentColors = gradientColors,
+                        contentColor = TextBackgroundColor,
                         modifier = Modifier.padding(top = 6.dp),
                     )
 

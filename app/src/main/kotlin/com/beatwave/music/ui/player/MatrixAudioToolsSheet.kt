@@ -7,7 +7,11 @@
 
 package com.beatwave.music.ui.player
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -50,6 +55,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.PlaybackParameters
@@ -60,8 +69,11 @@ import com.beatwave.music.constants.MatrixBassBoostStrengthKey
 import com.beatwave.music.constants.MatrixVisualizerEnabledKey
 import com.beatwave.music.constants.MatrixVisualizerStyleKey
 import com.beatwave.music.playback.PlayerConnection
+import com.beatwave.music.playback.audio.MatrixVisualizerBus
+import com.beatwave.music.playback.audio.VisualizerFrame
 import com.beatwave.music.ui.component.MatrixGlassCard
 import com.beatwave.music.ui.component.MediaSourceBadge
+import com.beatwave.music.ui.component.shapes.ContinuousRoundedRectangle
 import com.beatwave.music.ui.component.visualizer.MatrixAudioVisualizer
 import com.beatwave.music.ui.component.visualizer.MatrixVisualizerStyle
 import com.beatwave.music.ui.theme.LocalMatrixPalette
@@ -344,6 +356,8 @@ fun MatrixPlayerStrip(
     navController: NavController,
     onCollapsePlayer: () -> Unit,
     modifier: Modifier = Modifier,
+    dynamicAccentColors: List<Color> = emptyList(),
+    contentColor: Color = Color.White,
 ) {
     val palette = LocalMatrixPalette.current
     val download by LocalDownloadUtil.current.getDownload(mediaId).collectAsState(initial = null)
@@ -366,7 +380,7 @@ fun MatrixPlayerStrip(
     val (visualizerEnabled) = rememberPreference(MatrixVisualizerEnabledKey, defaultValue = true)
     var visualizerStyleName by rememberPreference(
         MatrixVisualizerStyleKey,
-        defaultValue = MatrixVisualizerStyle.NEON_BARS.name,
+        defaultValue = MatrixVisualizerStyle.CRYSTAL_WAVEFORM.name,
     )
     val (bassBoostStrength) = rememberPreference(MatrixBassBoostStrengthKey, defaultValue = 0f)
     val selectedStyle = remember(visualizerStyleName) {
@@ -374,9 +388,34 @@ fun MatrixPlayerStrip(
     }
     var showAudioTools by remember { mutableStateOf(false) }
 
+    // Smoothly track the playing artwork's background accent colors so the liquid glass
+    // visualizer panel & chips melt naturally into the active music gradient (zero black box!)
+    val targetPrimary = dynamicAccentColors.firstOrNull() ?: palette.primaryAccent
+    val targetSecondary = dynamicAccentColors.getOrNull(1) ?: lerp(targetPrimary, Color.White, 0.35f)
+    val animPrimary by animateColorAsState(
+        targetValue = targetPrimary,
+        animationSpec = tween(durationMillis = 700),
+        label = "stripPrimaryAccent",
+    )
+    val animSecondary by animateColorAsState(
+        targetValue = targetSecondary,
+        animationSpec = tween(durationMillis = 700),
+        label = "stripSecondaryAccent",
+    )
+    val luminousHighlight = remember(animPrimary) { lerp(animPrimary, Color.White, 0.55f) }
+
+    // Subscribe to live audio energy so the Apple-grade liquid glass rim & surface reflect wave light!
+    val liveFrame by MatrixVisualizerBus.frames.collectAsState()
+    val waveEnergy = if (isPlaying && visualizerEnabled) {
+        ((liveFrame.bassEnergy * 0.55f) + (liveFrame.midEnergy * 0.30f) + (liveFrame.trebleEnergy * 0.15f))
+            .coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -385,28 +424,48 @@ fun MatrixPlayerStrip(
         ) {
             MediaSourceBadge(sourceType = sourceType)
 
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = palette.surfaceElevated.copy(alpha = 0.65f),
-                border = BorderStroke(1.dp, palette.glassRimHighlight.copy(alpha = 0.55f)),
-                modifier = Modifier.clickable { showAudioTools = true },
+            val chipShape = ContinuousRoundedRectangle(percent = 50)
+            Box(
+                modifier = Modifier
+                    .clip(chipShape)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                animPrimary.copy(alpha = 0.22f),
+                                Color.White.copy(alpha = 0.12f),
+                                animSecondary.copy(alpha = 0.18f),
+                            ),
+                        ),
+                    )
+                    .border(
+                        width = 0.85.dp,
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.32f),
+                                luminousHighlight.copy(alpha = 0.28f),
+                                Color.White.copy(alpha = 0.16f),
+                            ),
+                        ),
+                        shape = chipShape,
+                    )
+                    .clickable { showAudioTools = true }
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.GraphicEq,
                         contentDescription = "Audio Tools",
-                        tint = palette.secondaryAccent,
+                        tint = luminousHighlight,
                         modifier = Modifier.size(14.dp),
                     )
                     val bassPct = (bassBoostStrength * 100).roundToInt()
                     Text(
                         text = if (bassPct > 0) "Audio • Bass $bassPct%" else "Audio • ${selectedStyle.displayName}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = contentColor.copy(alpha = 0.94f),
                         maxLines = 1,
                     )
                 }
@@ -414,22 +473,69 @@ fun MatrixPlayerStrip(
         }
 
         if (visualizerEnabled) {
-            MatrixGlassCard(
+            // Apple-grade Liquid Glass Wave Capsule: background-color adaptive translucent frost,
+            // zero dark/black border, specular top sheen, and real-time wave-light rim reflection.
+            val glassWaveShape = ContinuousRoundedRectangle(20.dp)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
+                    .height(48.dp)
+                    .clip(glassWaveShape)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.14f + waveEnergy * 0.08f),
+                                animPrimary.copy(alpha = 0.20f + waveEnergy * 0.14f),
+                                animSecondary.copy(alpha = 0.14f + waveEnergy * 0.10f),
+                            ),
+                        ),
+                    )
+                    .border(
+                        width = 0.9.dp,
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.34f + waveEnergy * 0.36f),
+                                luminousHighlight.copy(alpha = 0.22f + waveEnergy * 0.38f),
+                                animPrimary.copy(alpha = 0.18f + waveEnergy * 0.32f),
+                                Color.White.copy(alpha = 0.24f + waveEnergy * 0.30f),
+                            ),
+                        ),
+                        shape = glassWaveShape,
+                    )
                     .clickable {
                         val all = MatrixVisualizerStyle.entries
                         val nextIdx = (all.indexOf(selectedStyle) + 1) % all.size
                         visualizerStyleName = all[nextIdx].name
                     },
-                shape = RoundedCornerShape(14.dp),
-                alpha = 0.45f,
             ) {
-                Box(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                // Top curved specular glass reflection sheen
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(18.dp)
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.14f + waveEnergy * 0.10f),
+                                    Color.Transparent,
+                                ),
+                            ),
+                        ),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                ) {
                     MatrixAudioVisualizer(
                         style = selectedStyle,
                         isPlaying = isPlaying,
+                        dynamicColors = if (dynamicAccentColors.isNotEmpty()) {
+                            listOf(animPrimary, animSecondary)
+                        } else {
+                            emptyList()
+                        },
                     )
                 }
             }

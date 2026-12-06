@@ -1,7 +1,17 @@
 {
-  "description": "Matrix Wave 1.0.9 — 100% Home-matched real-time Liquid Glass with live background color refraction/reflection for Video & IPTV Top Floating Panel and Bottom Menu Bar, plus removed duplicate top profile button on Home screen.",
+  "description": "Matrix Wave 1.1.0 — Apple Music Class Player & Queue Redesign (zero top gap, spacious playlist queue, always-visible Cover Title/Artist/Album/Year metadata, dynamic background-adaptive Liquid Glass Wave Panel with live light reflection), Last-Media Blurred Color-Shifting Video Menu BG, and 40%-Smaller Landscape Floating Side Menu with upgraded Video Player controls.",
   "image": "",
   "changelog": [
+    {
+      "title": "Apple Music Class Player, Queue, Liquid Glass Wave & Landscape Upgrade (v1.1.0)",
+      "items": [
+        "Redesigned embedded Queue section in Player V2: removed the duplicate current-song card, dead status-bar top gap, and oversized control blocks so playlist songs scroll smoothly with generous height and compact Liquid Glass Shuffle/Repeat/Radio/Lock pills.",
+        "Upgraded Cover Player layout with responsive artwork sizing so Song Title (marquee), Artist(s), Album, Year/Media Type, Explicit badge, Favorite, and More actions always display cleanly in Apple Music style without clipping.",
+        "Replaced the dark black-bordered visualizer box with an Apple-grade background-color-adaptive Liquid Glass Wave Panel featuring smooth Bezier waveforms, specular frost sheen, and real-time audio-reactive wave light reflection on the glass rim.",
+        "Added dynamic blurred color-shifting background to the Video Menu driven by the last played video/media colors (matching the Audio Music player's blurred color-shifting style).",
+        "Reduced the Landscape Floating Side Menu size by 40% (156dp expanded / 44dp collapsed), centered and aligned all inside buttons, added direct IPTV quick link, auto-collapsed during landscape video playback, hid conflicting mini-player over video, and upgraded Video Player controls (Loop, Mute, Sleep Timer, 0.5x–2.0x speed, HUD sidebar clearance)."
+      ]
+    },
     {
       "title": "Home-Matched Real Liquid Glass Top & Bottom Panels + Home Header Cleanup (v1.0.9)",
       "items": [

@@ -4,6 +4,24 @@ All notable Matrix Player customizations layered onto upstream **BeatWave** (`vo
 
 ---
 
+## [Matrix Wave 1.1.0] — 2026-12-07
+
+### Redesigned & Upgraded
+- **Modern Embedded Queue UI (`Queue.kt`, `Player_v2.kt`):**
+  - Eliminated the duplicate current-song card, unnecessary `systemBars.Top` empty gap, and oversized control blocks when opening Queue inside Player V2.
+  - Added a sleek single-row translucent Liquid Glass Queue Control Strip (`Shuffle`, `Repeat`, `Radio`, `Lock/Unlock`) + compact `Continue Playing • N songs • duration` header, giving the scrollable playlist track list full, smooth visibility.
+- **Apple Music–Class Now Playing Metadata on Cover View (`Player_v2.kt`):**
+  - Replaced rigid `fillMaxWidth().aspectRatio(1f)` artwork sizing with responsive `BoxWithConstraints` sizing so the Song Title (marquee), Explicit badge, Artist(s), Album, Year/Media Type, Favorite, and More actions are ALWAYS 100% visible below the cover artwork on every phone height.
+- **Apple-Grade Liquid Glass Wave Panel (`MatrixAudioToolsSheet.kt`, `MatrixVisualizer.kt`, `Player_v2.kt`, `Player.kt`):**
+  - Removed the dark black box & hard border around the audio visualizer and rebuilt it as a dynamic background-color-adaptive Liquid Glass capsule with curved top specular reflection, smooth quadratic Bezier `Crystal Wave` + harmonic mirror reflection, and real-time audio-reactive wave light bouncing off the glass surface and rim.
+- **Dynamic Blurred Color-Shifting Video Menu Background (`VideoIptvGlassComponents.kt`, `VideoHomeScreen.kt`):**
+  - Added `rememberMediaShiftingBackdrop` & `MediaShiftingBlurredBackground` using `PlayerColorExtractor` + `Palette` on the last played video frame / IPTV logo / active music artwork, driving gently drifting blurred color orbs across the entire Video Menu and refracting through both Liquid Glass Top & Bottom Panels.
+- **40%-Smaller Landscape Floating Side Menu & Advanced Video Player Controls (`FloatingSideBar.kt`, `MainActivity.kt`, `MatrixVideoPlayerScreen.kt`):**
+  - Reduced `AppFloatingSideBar` dimensions by 40% (`260dp → 156dp` expanded, `72dp → 44dp` collapsed, `48dp → 34dp` compact rows, `17dp` icons, centered collapsed footer) with crisp aligned insider buttons, direct **IPTV** quick link, safe Search/video-exit handling, auto-collapse on landscape `video_player`, and hidden conflicting audio mini-player over video.
+  - Upgraded `MatrixVideoPlayerScreen` landscape HUD clearance and `More` menu with working **Loop Video**, **Mute/Unmute**, **Countdown Sleep Timer (15/30/60m)**, and **0.5x–2.0x** speed indicator.
+
+---
+
 ## [Matrix Wave 1.0.9] — 2026-12-06
 
 ### Upgraded — 100% Home-Matched Real Liquid Glass Panels & Home Cleanup

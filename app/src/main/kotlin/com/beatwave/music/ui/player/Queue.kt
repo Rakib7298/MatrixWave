@@ -16,6 +16,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -26,6 +27,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -62,6 +64,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.SnackbarDuration
@@ -186,6 +189,7 @@ fun Queue(
     showInlineLyrics: Boolean,
     playerBackground: PlayerBackgroundStyle = PlayerBackgroundStyle.DEFAULT,
     onToggleLyrics: () -> Unit = {},
+    embeddedInPlayerV2: Boolean = false,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -806,6 +810,211 @@ fun Queue(
                 .fillMaxSize()
                 .background(background),
         ) {
+            if (embeddedInPlayerV2) {
+                // Modern Apple Music Liquid Glass Embedded Queue Header:
+                // Zero dead top status-bar gap, zero duplicate current-song card —
+                // compact translucent glass control bar so the playlist tracks get full screen space!
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // Shuffle Glass Pill
+                        Surface(
+                            onClick = {
+                                if (!isListenTogetherGuest) {
+                                    val next = !shuffleModeEnabled
+                                    coroutineScope.launch {
+                                        lazyListState.animateScrollToItem(
+                                            if (shuffleModeEnabled) currentWindowIndex.coerceAtLeast(0) else 0,
+                                        )
+                                    }.invokeOnCompletion {
+                                        playerConnection.player.shuffleModeEnabled = next
+                                    }
+                                }
+                            },
+                            enabled = !isListenTogetherGuest,
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (shuffleModeEnabled) {
+                                TextBackgroundColor.copy(alpha = 0.26f)
+                            } else {
+                                TextBackgroundColor.copy(alpha = 0.10f)
+                            },
+                            border = BorderStroke(
+                                width = 0.85.dp,
+                                color = TextBackgroundColor.copy(alpha = if (shuffleModeEnabled) 0.48f else 0.18f),
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.shuffle),
+                                    contentDescription = stringResource(R.string.shuffle),
+                                    tint = TextBackgroundColor,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = stringResource(R.string.shuffle),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (shuffleModeEnabled) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium,
+                                    color = TextBackgroundColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
+                        // Repeat Glass Pill
+                        val repeatActive = repeatMode != Player.REPEAT_MODE_OFF
+                        Surface(
+                            onClick = {
+                                if (!isListenTogetherGuest) {
+                                    playerConnection.player.toggleRepeatMode()
+                                }
+                            },
+                            enabled = !isListenTogetherGuest,
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (repeatActive) {
+                                TextBackgroundColor.copy(alpha = 0.26f)
+                            } else {
+                                TextBackgroundColor.copy(alpha = 0.10f)
+                            },
+                            border = BorderStroke(
+                                width = 0.85.dp,
+                                color = TextBackgroundColor.copy(alpha = if (repeatActive) 0.48f else 0.18f),
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(
+                                        when (repeatMode) {
+                                            Player.REPEAT_MODE_ONE -> R.drawable.repeat_one
+                                            else -> R.drawable.repeat
+                                        },
+                                    ),
+                                    contentDescription = stringResource(R.string.repeat),
+                                    tint = TextBackgroundColor,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = stringResource(R.string.repeat),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (repeatActive) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium,
+                                    color = TextBackgroundColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
+                        // Radio Glass Pill
+                        Surface(
+                            onClick = {
+                                if (!isListenTogetherGuest) {
+                                    Toast.makeText(context, context.getString(R.string.starting_radio), Toast.LENGTH_SHORT).show()
+                                    playerConnection.startRadioSeamlessly()
+                                }
+                            },
+                            enabled = !isListenTogetherGuest,
+                            shape = RoundedCornerShape(999.dp),
+                            color = TextBackgroundColor.copy(alpha = 0.10f),
+                            border = BorderStroke(0.85.dp, TextBackgroundColor.copy(alpha = 0.18f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.radio),
+                                    contentDescription = stringResource(R.string.start_an_radio),
+                                    tint = TextBackgroundColor,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = stringResource(R.string.start_an_radio),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                                    color = TextBackgroundColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
+                        // Compact Reorder Lock / Unlock Glass Circle
+                        Surface(
+                            onClick = { locked = !locked },
+                            shape = CircleShape,
+                            color = if (!locked) TextBackgroundColor.copy(alpha = 0.24f) else TextBackgroundColor.copy(alpha = 0.10f),
+                            border = BorderStroke(0.85.dp, TextBackgroundColor.copy(alpha = if (!locked) 0.45f else 0.18f)),
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(if (locked) R.drawable.lock else R.drawable.lock_open),
+                                    contentDescription = if (locked) stringResource(R.string.unlock_queue) else stringResource(R.string.lock_queue),
+                                    tint = TextBackgroundColor,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    // Crisp Single-Line Up Next Summary Row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.continue_playing),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                            color = TextBackgroundColor,
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = TextBackgroundColor.copy(alpha = 0.10f),
+                            border = BorderStroke(0.7.dp, TextBackgroundColor.copy(alpha = 0.16f)),
+                        ) {
+                            val songCountLabel = pluralStringResource(R.plurals.n_song, queueWindows.size, queueWindows.size)
+                            val totalDurationLabel = makeTimeString(queueLength * 1000L)
+                            Text(
+                                text = "$songCountLabel • $totalDurationLabel",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextBackgroundColor.copy(alpha = 0.85f),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                }
+            } else {
             Column(
                 modifier =
                 Modifier
@@ -1086,8 +1295,10 @@ fun Queue(
                         )
                     }
                 }
+            }
+            }
 
-                AnimatedVisibility(
+            AnimatedVisibility(
                     visible = inSelectMode,
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically(),
@@ -1152,12 +1363,13 @@ fun Queue(
                         }
                     }
                 }
-            }
 
             Box(modifier = Modifier.weight(1f)) {
                 LazyColumn(
                     state = lazyListState,
-                    contentPadding =
+                    contentPadding = if (embeddedInPlayerV2) {
+                        PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                    } else {
                         WindowInsets.systemBars
                             .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
                             .add(
@@ -1165,10 +1377,14 @@ fun Queue(
                                     top = 8.dp,
                                     bottom = ListItemHeight + 8.dp,
                                 ),
-                            ).asPaddingValues(),
+                            ).asPaddingValues()
+                    },
                     modifier = Modifier
                         .fillMaxSize()
-                        .nestedScroll(state.preUpPostDownNestedScrollConnection)
+                        .then(
+                            if (embeddedInPlayerV2) Modifier
+                            else Modifier.nestedScroll(state.preUpPostDownNestedScrollConnection),
+                        ),
                 ) {
                     item(key = "queue_top_spacer") {
                         Spacer(

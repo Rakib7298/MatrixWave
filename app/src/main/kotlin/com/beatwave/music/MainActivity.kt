@@ -1862,6 +1862,9 @@ class MainActivity : ComponentActivity() {
                                     // Search as an item, so this cannot live only on the phone
                                     // bar's search circle.
                                     if (screen == Screens.Search) {
+                                        if (navController.currentBackStackEntry?.destination?.route == "video_player") {
+                                            navController.popBackStack()
+                                        }
                                         enterSearch()
                                     } else if (isSelected) {
                                         navController.currentBackStackEntry?.savedStateHandle?.set("scrollToTop", true)
@@ -2076,6 +2079,9 @@ class MainActivity : ComponentActivity() {
                                     // Search as an item, so this cannot live only on the phone
                                     // bar's search circle.
                                     if (screen == Screens.Search) {
+                                        if (navController.currentBackStackEntry?.destination?.route == "video_player") {
+                                            navController.popBackStack()
+                                        }
                                         enterSearch()
                                     } else if (isSelected) {
                                         navController.currentBackStackEntry?.savedStateHandle?.set("scrollToTop", true)
@@ -2324,15 +2330,14 @@ class MainActivity : ComponentActivity() {
                             // floating nav bar above, or the rail floats over its full-screen
                             // visualizer with no route-based reason to.
                             if (showRail && currentRoute != "ambient_mode" && currentRoute != "settings/appearance/diy") {
-                                // No global floating Back here anymore: each screen's own
-                                // back button (TopAppBar nav icon or floating chrome row)
-                                // now insets clear of the side panel, so a second global
-                                // one just duplicated it.
+                                // Keep the floating side menu unobtrusively compact (44dp rail) when
+                                // entering landscape video playback — still 1-tap expandable anytime.
+                                LaunchedEffect(currentRoute) {
+                                    if (currentRoute == "video_player" && !sideBarCollapsed) {
+                                        onSideBarCollapsedChange(true)
+                                    }
+                                }
 
-                                // Everything the top bar carries on a phone moves in
-                                // here, plus the user's pinned playlists â€” the DAO's
-                                // playlists() already filters to bookmarkedAt, so this
-                                // is the pinned set, not every local playlist.
                                 val sidebarPlaylists by database
                                     .playlists(PlaylistSortType.NAME, descending = false)
                                     .collectAsStateWithLifecycle(initialValue = emptyList())
@@ -2344,12 +2349,27 @@ class MainActivity : ComponentActivity() {
                                 ) {
                                     buildList {
                                         val quick = buildList {
+                                            add(
+                                                SideBarLink(
+                                                    label = "IPTV",
+                                                    iconRes = R.drawable.stream_old_player,
+                                                    onClick = {
+                                                        navController.navigate("iptv") {
+                                                            launchSingleTop = true
+                                                        }
+                                                    },
+                                                )
+                                            )
                                             if (showHistoryButton) {
                                                 add(
                                                     SideBarLink(
                                                         label = getString(R.string.history),
                                                         iconRes = R.drawable.music_history,
-                                                        onClick = { navController.navigate("history") },
+                                                        onClick = {
+                                                            navController.navigate("history") {
+                                                                launchSingleTop = true
+                                                            }
+                                                        },
                                                     )
                                                 )
                                             }
@@ -2358,7 +2378,11 @@ class MainActivity : ComponentActivity() {
                                                     SideBarLink(
                                                         label = getString(R.string.stats),
                                                         iconRes = R.drawable.stats,
-                                                        onClick = { navController.navigate("stats") },
+                                                        onClick = {
+                                                            navController.navigate("stats") {
+                                                                launchSingleTop = true
+                                                            }
+                                                        },
                                                     )
                                                 )
                                             }
@@ -2368,7 +2392,9 @@ class MainActivity : ComponentActivity() {
                                                         label = getString(R.string.together),
                                                         iconRes = R.drawable.group_outlined,
                                                         onClick = {
-                                                            navController.navigate("listen_together_from_topbar")
+                                                            navController.navigate("listen_together_from_topbar") {
+                                                                launchSingleTop = true
+                                                            }
                                                         },
                                                     )
                                                 )
@@ -2387,7 +2413,9 @@ class MainActivity : ComponentActivity() {
                                                             onClick = {
                                                                 navController.navigate(
                                                                     "local_playlist/${playlist.id}"
-                                                                )
+                                                                ) {
+                                                                    launchSingleTop = true
+                                                                }
                                                             },
                                                         )
                                                     },
@@ -2438,7 +2466,8 @@ class MainActivity : ComponentActivity() {
                                 // search input bar while searching, same slide+fade
                                 // the phone's own AppFloatingNavBar uses to hide its
                                 // mini player for the keyboard.
-                                if (playerMediaMetadata != null || inSearchScreen) {
+                                val isVideoPlayerRoute = currentRoute == "video_player" || currentRoute == "matrix_video"
+                                if (!isVideoPlayerRoute && (playerMediaMetadata != null || inSearchScreen)) {
                                     // Centred on the content area, not the screen:
                                     // the side bar's space is padded out first, and
                                     // the pill takes 80% of whatever is left.

@@ -119,6 +119,7 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.beatwave.music.LocalPlayerAwareWindowInsets
+import com.beatwave.music.LocalPlayerConnection
 import com.beatwave.music.constants.VideoDefaultSortKey
 import com.beatwave.music.constants.VideoGridLayoutKey
 import com.beatwave.music.ui.component.CachedVideoThumbnail
@@ -135,17 +136,20 @@ import com.beatwave.music.ui.component.GlassStatCard
 import com.beatwave.music.ui.component.GlassTopBar
 import com.beatwave.music.ui.component.LocalAppBackdrop
 import com.beatwave.music.ui.component.LocalGlassEffectConfig
+import com.beatwave.music.ui.component.MediaShiftingBlurredBackground
 import com.beatwave.music.ui.component.backdrop.backdrops.layerBackdrop
 import com.beatwave.music.ui.component.backdrop.backdrops.rememberBackdropFreeze
 import com.beatwave.music.ui.component.backdrop.backdrops.rememberLayerBackdrop
 import com.beatwave.music.ui.component.isGlassAllowed
 import com.beatwave.music.ui.component.rememberDevicePerformanceTier
+import com.beatwave.music.ui.component.rememberMediaShiftingBackdrop
 import com.beatwave.music.ui.screens.Screens
 import com.beatwave.music.ui.component.formatFileSize
 import com.beatwave.music.ui.component.formatVideoDuration
 import com.beatwave.music.ui.component.rememberGlassThemeTokens
 import com.beatwave.music.utils.rememberPreference
 import com.beatwave.music.video.PlayableVideoEntry
+import com.beatwave.music.video.data.VideoMediaTypes
 import com.beatwave.music.video.data.VideoPlaybackHistoryEntity
 import com.beatwave.music.video.local.LocalVideoFolder
 import com.beatwave.music.video.local.LocalVideoItem
@@ -266,9 +270,36 @@ fun VideoHomeScreen(
         navController.navigate("video_player")
     }
 
-    val bgTop = tokens.bgTop
-    val bgMid = tokens.bgMid
-    val bgBottom = tokens.bgBottom
+    val playerConnection = LocalPlayerConnection.current
+    val activeMusicMeta = playerConnection?.mediaMetadata?.collectAsState()?.value
+
+    // Drive full Video Menu blurred color-shifting background from the last played media
+    // (most recent local video -> IPTV channel logo -> active music artwork -> first local video)
+    val latestHistory = playbackHistory.firstOrNull()
+    val lastLocalVideoUri = remember(latestHistory, allLocalVideos) {
+        when {
+            latestHistory != null && !latestHistory.isLive && latestHistory.mediaType == VideoMediaTypes.LOCAL_VIDEO ->
+                latestHistory.uri
+            latestHistory == null -> allLocalVideos.firstOrNull()?.uri
+            else -> null
+        }
+    }
+    val lastImageUrl = remember(latestHistory, activeMusicMeta) {
+        when {
+            !latestHistory?.logoOrThumbUrl.isNullOrBlank() -> latestHistory?.logoOrThumbUrl
+            !activeMusicMeta?.thumbnailUrl.isNullOrBlank() -> activeMusicMeta?.thumbnailUrl
+            else -> null
+        }
+    }
+    val shiftingPalette = rememberMediaShiftingBackdrop(
+        lastLocalVideoUri = lastLocalVideoUri,
+        lastImageUrl = lastImageUrl,
+        tokens = tokens,
+    )
+
+    val bgTop = shiftingPalette.topColor
+    val bgMid = shiftingPalette.midColor
+    val bgBottom = shiftingPalette.bottomColor
     val onDrawBackdrop: ContentDrawScope.() -> Unit = remember(bgTop, bgMid, bgBottom) {
         val brush = Brush.verticalGradient(colors = listOf(bgTop, bgMid, bgBottom))
         val block: ContentDrawScope.() -> Unit = {
@@ -293,15 +324,10 @@ fun VideoHomeScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Backdrop Source Sibling — captured for real-time Liquid Glass refraction on Top & Bottom bars
+        // Backdrop Source Sibling — blurred shifting colors from last playing media + scrollable grid
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(tokens.bgTop, tokens.bgMid, tokens.bgBottom),
-                    ),
-                )
                 .then(
                     if (useScreenBackdrop) {
                         Modifier
@@ -323,6 +349,11 @@ fun VideoHomeScreen(
                     },
                 ),
         ) {
+        MediaShiftingBlurredBackground(
+            palette = shiftingPalette,
+            isDark = tokens.isDark,
+            modifier = Modifier.fillMaxSize(),
+        )
         // Scrollable Video Content — strictly independent from the persistent floating GlassTopBar
         LazyVerticalGrid(
             columns = if (isGridLayout) GridCells.Adaptive(minSize = 158.dp) else GridCells.Fixed(1),

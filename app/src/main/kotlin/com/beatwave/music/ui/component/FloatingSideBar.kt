@@ -69,17 +69,17 @@ import com.beatwave.music.ui.theme.BrandName
 import com.beatwave.music.ui.theme.rememberBrandFontFamily
 import com.beatwave.music.ui.utils.fadingEdge
 
-/** Panel corner. A tall panel, so a rounded rect rather than the phone bar's capsule. */
-private val SideBarShape = ContinuousRoundedRectangle(28.dp)
+/** Panel corner. Compact landscape/tablet floating glass panel (40% reduced footprint). */
+private val SideBarShape = ContinuousRoundedRectangle(20.dp)
 
 /** Row/puck corner inside the panel: a full capsule. */
 private val SideRowShape = ContinuousRoundedRectangle(percent = 50)
 
-/** Width of the whole floating panel. */
-val SideBarWidth: Dp = 260.dp
+/** Width of the whole floating panel (40% smaller than original 260dp). */
+val SideBarWidth: Dp = 156.dp
 
-/** Width when collapsed to an icon-only rail — just enough for the icon + padding. */
-val SideBarCollapsedWidth: Dp = 72.dp
+/** Width when collapsed to an icon-only rail (40% smaller than original 72dp). */
+val SideBarCollapsedWidth: Dp = 44.dp
 
 /**
  * Container width at or above which the app lays itself out for tab view on its
@@ -88,7 +88,7 @@ val SideBarCollapsedWidth: Dp = 72.dp
 val TabletWidthThreshold: Dp = 840.dp
 
 /** Panel inset from the screen edge, and the gap it leaves to the content. */
-val SideBarMargin: Dp = 12.dp
+val SideBarMargin: Dp = 8.dp
 
 /**
  * Horizontal space content should reserve on the start edge.
@@ -107,16 +107,15 @@ val SideBarContentInset: Dp = SideBarWidth + SideBarMargin * 2
 private const val PuckRestHighlightAlpha = 0.5f
 private const val PuckRestShadowAlpha = 0.35f
 
-private val SideTabHeight = 48.dp
-private val SideBarContentPadding = PaddingValues(6.dp)
+private val SideTabHeight = 34.dp
+private val SideBarContentPadding = PaddingValues(4.dp)
 
 /**
  * Fixed leading slot every row's icon/artwork/avatar is centred in, so the labels
- * all start at the same x. Without it a 22dp icon row and a 24dp artwork row put
- * their text 2dp apart, which is exactly what reads as "the icons don't line up".
+ * all start at the same x even inside the compact 40%-reduced floating panel.
  */
-private val SideRowLeadingSlot = 24.dp
-private val SideRowIconSize = 22.dp
+private val SideRowLeadingSlot = 18.dp
+private val SideRowIconSize = 17.dp
 
 /**
  * The free-floating now playing pill in tab view: 80% of the width left over
@@ -236,47 +235,60 @@ fun AppFloatingSideBar(
             .then(panelSurface)
             .then(interactiveHighlight.modifier)
             .then(interactiveHighlight.gestureModifier)
-            .padding(vertical = 14.dp),
+            .padding(vertical = 8.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = if (collapsed) 0.dp else 22.dp, bottom = 10.dp),
+                .padding(
+                    start = if (collapsed) 0.dp else 12.dp,
+                    end = if (collapsed) 0.dp else 8.dp,
+                    bottom = 6.dp,
+                ),
             horizontalArrangement = if (collapsed) Arrangement.Center else Arrangement.SpaceBetween,
         ) {
             if (!collapsed) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
+                ) {
                     Text(
                         text = "Matrix ",
                         fontFamily = rememberBrandFontFamily(),
                         fontWeight = FontWeight.Bold,
-                        fontSize = 22.sp,
-                        letterSpacing = (-0.3).sp,
+                        fontSize = 14.sp,
+                        letterSpacing = (-0.2).sp,
                         color = glassConfig.textColor,
+                        maxLines = 1,
                     )
                     Text(
                         text = "Wave",
                         fontFamily = rememberBrandFontFamily(),
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 22.sp,
-                        letterSpacing = (-0.3).sp,
+                        fontSize = 14.sp,
+                        letterSpacing = (-0.2).sp,
                         color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
                     )
                 }
             }
-            Icon(
-                painter = painterResource(if (collapsed) R.drawable.chevron_right_px else R.drawable.chevron_leftpx),
-                contentDescription = stringResource(
-                    if (collapsed) R.string.expand_side_panel else R.string.collapse_side_panel
-                ),
-                tint = glassConfig.textColor.copy(alpha = 0.7f),
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .padding(end = if (collapsed) 0.dp else 16.dp)
-                    .size(22.dp)
+                    .size(26.dp)
                     .clip(CircleShape)
                     .clickable(onClick = onToggleCollapsed),
-            )
+            ) {
+                Icon(
+                    painter = painterResource(if (collapsed) R.drawable.chevron_right_px else R.drawable.chevron_leftpx),
+                    contentDescription = stringResource(
+                        if (collapsed) R.string.expand_side_panel else R.string.collapse_side_panel
+                    ),
+                    tint = glassConfig.textColor.copy(alpha = 0.78f),
+                    modifier = Modifier.size(17.dp),
+                )
+            }
         }
 
         // Pinned above the scroll area: the primary tabs stay reachable however
@@ -289,7 +301,7 @@ fun AppFloatingSideBar(
             backgroundColor = backgroundColor,
             collapsed = collapsed,
             frozen = backdropFrozen,
-            modifier = Modifier.padding(horizontal = 6.dp),
+            modifier = Modifier.padding(horizontal = 4.dp),
         )
 
         Column(
@@ -297,22 +309,21 @@ fun AppFloatingSideBar(
                 .weight(1f)
                 // Rows dissolve into the pinned wordmark and footer instead of
                 // being clipped by a hard edge.
-                .fadingEdge(vertical = 18.dp)
+                .fadingEdge(vertical = 12.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 6.dp),
+                .padding(horizontal = 4.dp),
         ) {
-            // The library sections (playlists, history, ...) need a text label to
-            // mean anything — an icon-only rail collapses to just the primary tabs,
-            // same as NavigationRail never showing arbitrary link lists either.
             if (!collapsed) {
                 sections.forEach { section ->
                     section.title?.let { title ->
                         Text(
                             text = title,
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = glassConfig.textColor.copy(alpha = 0.6f),
-                            modifier = Modifier.padding(start = 16.dp, top = 18.dp, bottom = 4.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 10.dp, top = 10.dp, bottom = 2.dp),
                         )
                     }
                     section.links.forEach { link ->
@@ -322,7 +333,7 @@ fun AppFloatingSideBar(
             }
         }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         footer(collapsed)
     }
 }
@@ -419,8 +430,8 @@ private fun SideNavTabs(
                                 // than the frost around it.
                                 blur(glassConfig.sidePanelBlurRadius.dp.toPx())
                                 lens(
-                                    32f.dp.toPx(),
-                                    28f.dp.toPx(),
+                                    20f.dp.toPx(),
+                                    18f.dp.toPx(),
                                     chromaticAberration = true,
                                 )
                             },
@@ -533,13 +544,14 @@ fun SideBarAccountRow(
     val contentColor = LocalGlassEffectConfig.current.textColor
     Row(
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (collapsed) Arrangement.Center else Arrangement.Start,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 6.dp)
+            .padding(horizontal = 4.dp)
             .height(SideTabHeight)
             .clip(SideRowShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = if (collapsed) 0.dp else 10.dp),
     ) {
         Box(
             modifier = Modifier.size(SideRowLeadingSlot),
@@ -564,13 +576,13 @@ fun SideBarAccountRow(
             }
         }
         if (!collapsed) {
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(8.dp))
             Text(
                 text = stringResource(
                     if (accountImageUrl != null) R.string.account else R.string.settings
                 ),
                 color = contentColor,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -592,7 +604,7 @@ private fun SideTabRow(
         horizontalArrangement = if (collapsed) Arrangement.Center else Arrangement.Start,
         modifier = modifier
             .graphicsLayer { this.alpha = alpha }
-            .padding(horizontal = if (collapsed) 0.dp else 16.dp),
+            .padding(horizontal = if (collapsed) 0.dp else 10.dp),
     ) {
         Box(
             modifier = Modifier.size(SideRowLeadingSlot),
@@ -608,11 +620,11 @@ private fun SideTabRow(
             )
         }
         if (!collapsed) {
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(8.dp))
             Text(
                 text = stringResource(tab.screen.titleId),
                 color = contentColor,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -629,7 +641,7 @@ private fun SideBarLinkRow(link: SideBarLink, contentColor: Color) {
             .height(SideTabHeight)
             .clip(SideRowShape)
             .clickable(onClick = link.onClick)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 10.dp),
     ) {
         Box(
             modifier = Modifier.size(SideRowLeadingSlot),
@@ -642,7 +654,7 @@ private fun SideBarLinkRow(link: SideBarLink, contentColor: Color) {
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(ContinuousRoundedRectangle(6.dp)),
+                        .clip(ContinuousRoundedRectangle(5.dp)),
                 )
 
                 link.iconRes != null -> Icon(
@@ -653,11 +665,11 @@ private fun SideBarLinkRow(link: SideBarLink, contentColor: Color) {
                 )
             }
         }
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(8.dp))
         Text(
             text = link.label,
             color = contentColor,
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.labelMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

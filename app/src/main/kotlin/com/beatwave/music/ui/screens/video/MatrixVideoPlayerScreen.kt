@@ -69,10 +69,14 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -111,6 +115,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -250,7 +255,35 @@ fun MatrixVideoPlayerScreen(
     var isCurrentStreamLive by remember { mutableStateOf(false) }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
     var aspectMode by remember { mutableStateOf(AspectResizeMode.FIT) }
+    var isLooping by remember { mutableStateOf(false) }
+    var isMuted by remember { mutableStateOf(false) }
+    var sleepTimerMinutes by remember { mutableIntStateOf(0) }
+    var sleepTimerRemainingSec by remember { mutableIntStateOf(0) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    val configuration = LocalConfiguration.current
+    val hasFloatingSideRail = configuration.screenWidthDp >= 840
+    val hudStartClearance = if (hasFloatingSideRail) 58.dp else 14.dp
+
+    // Real countdown sleep timer: pauses playback cleanly when elapsed
+    LaunchedEffect(sleepTimerMinutes) {
+        if (sleepTimerMinutes <= 0) {
+            sleepTimerRemainingSec = 0
+            return@LaunchedEffect
+        }
+        sleepTimerRemainingSec = sleepTimerMinutes * 60
+        while (sleepTimerRemainingSec > 0) {
+            delay(1_000L)
+            sleepTimerRemainingSec--
+        }
+        if (videoPlayer.isPlaying) {
+            videoPlayer.pause()
+        }
+        sleepTimerMinutes = 0
+        gestureBannerIcon = null
+        gestureBannerText = "Sleep timer finished — playback paused"
+        hudVisible = true
+    }
 
     // Observed real stream telemetry from ExoPlayer
     var observedResolution by remember { mutableStateOf<String?>(null) }
@@ -942,7 +975,7 @@ fun MatrixVideoPlayerScreen(
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
                         .statusBarsPadding()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(start = hudStartClearance, end = 14.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -1037,6 +1070,60 @@ fun MatrixVideoPlayerScreen(
                                     expanded = showMoreMenu,
                                     onDismissRequest = { showMoreMenu = false },
                                 ) {
+                                    if (!isEffectivelyLive) {
+                                        DropdownMenuItem(
+                                            text = { Text(if (isLooping) "Loop Video: On" else "Loop Video: Off") },
+                                            leadingIcon = {
+                                                Icon(
+                                                    if (isLooping) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                                                    null,
+                                                )
+                                            },
+                                            onClick = {
+                                                isLooping = !isLooping
+                                                videoPlayer.repeatMode = if (isLooping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                                                gestureBannerIcon = null
+                                                gestureBannerText = if (isLooping) "Loop enabled" else "Loop disabled"
+                                                showMoreMenu = false
+                                            },
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text(if (isMuted) "Unmute Audio" else "Mute Audio") },
+                                        leadingIcon = {
+                                            Icon(
+                                                if (isMuted) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
+                                                null,
+                                            )
+                                        },
+                                        onClick = {
+                                            isMuted = !isMuted
+                                            videoPlayer.volume = if (isMuted) 0f else 1f
+                                            gestureBannerIcon = "VOLUME"
+                                            gestureBannerText = if (isMuted) "Audio Muted" else "Audio Unmuted"
+                                            showMoreMenu = false
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
+                                            val label = if (sleepTimerRemainingSec > 0) {
+                                                val mins = (sleepTimerRemainingSec + 59) / 60
+                                                "Sleep Timer (${mins}m left)"
+                                            } else {
+                                                "Sleep Timer: Off"
+                                            }
+                                            Text(label)
+                                        },
+                                        leadingIcon = { Icon(Icons.Rounded.Timer, null) },
+                                        onClick = {
+                                            val options = listOf(0, 15, 30, 60)
+                                            val next = options[(options.indexOf(sleepTimerMinutes) + 1) % options.size]
+                                            sleepTimerMinutes = next
+                                            gestureBannerIcon = null
+                                            gestureBannerText = if (next > 0) "Sleep timer: ${next} min" else "Sleep timer off"
+                                            showMoreMenu = false
+                                        },
+                                    )
                                     DropdownMenuItem(
                                         text = { Text("Open Local Video File") },
                                         leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) },
@@ -1129,7 +1216,7 @@ fun MatrixVideoPlayerScreen(
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                        .padding(start = hudStartClearance, end = 18.dp, top = 12.dp, bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (isEffectivelyLive) {
@@ -1332,14 +1419,17 @@ fun MatrixVideoPlayerScreen(
                                     }
                                 }
 
-                                // Playback Speed Pill (cycles 0.75x → 1.0x → 1.25x → 1.5x → 2.0x)
+                                // Playback Speed Pill (cycles 0.5x → 0.75x → 1.0x → 1.25x → 1.5x → 2.0x)
                                 if (!isEffectivelyLive) {
                                     TextButton(
                                         onClick = {
-                                            val speeds = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
-                                            val next = speeds[(speeds.indexOf(playbackSpeed) + 1) % speeds.size]
+                                            val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+                                            val idx = speeds.indexOf(playbackSpeed).let { if (it < 0) 2 else it }
+                                            val next = speeds[(idx + 1) % speeds.size]
                                             playbackSpeed = next
                                             videoPlayer.playbackParameters = PlaybackParameters(next)
+                                            gestureBannerIcon = null
+                                            gestureBannerText = "Playback Speed: ${next}x"
                                             hudInteractionTick++
                                         },
                                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),

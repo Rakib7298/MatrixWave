@@ -6,14 +6,21 @@
 package com.beatwave.music.ui.component
 
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -83,12 +90,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -99,7 +109,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.palette.graphics.Palette
 import coil3.compose.AsyncImage
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.toBitmap
 import com.beatwave.music.constants.AppBackgroundColorKey
 import com.beatwave.music.constants.AppTextColorKey
 import com.beatwave.music.ui.component.floatingtabbar.FloatingTabBar
@@ -109,6 +124,7 @@ import com.beatwave.music.ui.component.floatingtabbar.LocalTabBarBackdropFrozen
 import com.beatwave.music.ui.component.floatingtabbar.rememberFloatingTabBarScrollConnection
 import com.beatwave.music.ui.component.shapes.ContinuousRoundedRectangle
 import com.beatwave.music.ui.theme.LocalMatrixPalette
+import com.beatwave.music.ui.theme.PlayerColorExtractor
 import com.beatwave.music.ui.utils.Motion
 import com.beatwave.music.utils.rememberPreference
 import com.beatwave.music.video.data.ChannelHealthStates
@@ -116,7 +132,11 @@ import com.beatwave.music.video.data.IptvChannelEntity
 import com.beatwave.music.video.data.VideoPlaybackHistoryEntity
 import com.beatwave.music.video.local.LocalVideoItem
 import com.beatwave.music.video.local.LocalVideoThumbnailLoader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.sin
 
 @Immutable
 data class GlassThemeTokens(
@@ -2175,5 +2195,186 @@ fun formatFileSize(bytes: Long): String {
         gb >= 1.0 -> String.format(Locale.US, "%.2f GB", gb)
         mb >= 1.0 -> String.format(Locale.US, "%.1f MB", mb)
         else -> String.format(Locale.US, "%.0f KB", kb)
+    }
+}
+
+@Immutable
+data class MediaShiftingBackdropPalette(
+    val topColor: Color,
+    val midColor: Color,
+    val bottomColor: Color,
+    val orbPrimary: Color,
+    val orbSecondary: Color,
+)
+
+/**
+ * Extracts and smoothly animates blurred background colors from the last playing media
+ * (local video frame thumbnail, IPTV logo, or active music artwork) using the exact same
+ * [PlayerColorExtractor] pipeline as the Audio Music player.
+ */
+@Composable
+fun rememberMediaShiftingBackdrop(
+    lastLocalVideoUri: String?,
+    lastImageUrl: String?,
+    tokens: GlassThemeTokens,
+): MediaShiftingBackdropPalette {
+    val context = LocalContext.current
+    var extractedPrimary by remember { mutableStateOf<Color?>(null) }
+    var extractedSecondary by remember { mutableStateOf<Color?>(null) }
+
+    LaunchedEffect(lastLocalVideoUri, lastImageUrl) {
+        val resultPair = withContext(Dispatchers.IO) {
+            val rawBitmap: Bitmap? = when {
+                !lastLocalVideoUri.isNullOrBlank() -> {
+                    LocalVideoThumbnailLoader.load(context, lastLocalVideoUri, widthPx = 160, heightPx = 96)
+                }
+                !lastImageUrl.isNullOrBlank() -> {
+                    val req = ImageRequest.Builder(context)
+                        .data(lastImageUrl)
+                        .size(112, 112)
+                        .allowHardware(false)
+                        .build()
+                    runCatching { context.imageLoader.execute(req).image?.toBitmap() }.getOrNull()
+                }
+                else -> null
+            } ?: return@withContext null
+
+            val swBitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && rawBitmap.config == Bitmap.Config.HARDWARE) {
+                runCatching { rawBitmap.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() ?: return@withContext null
+            } else {
+                rawBitmap
+            }
+
+            val palette = runCatching {
+                Palette.from(swBitmap).maximumColorCount(10).resizeBitmapArea(96 * 96).generate()
+            }.getOrNull() ?: return@withContext null
+
+            val fallback = PlayerColorExtractor.NeutralFallbackColor.toArgb()
+            val grad = PlayerColorExtractor.extractGradientColors(palette, fallback)
+            val primary = grad.firstOrNull() ?: return@withContext null
+            val secondary = listOfNotNull(
+                palette.vibrantSwatch?.rgb?.let(::Color),
+                palette.lightVibrantSwatch?.rgb?.let(::Color),
+                palette.mutedSwatch?.rgb?.let(::Color),
+                grad.getOrNull(1),
+            ).firstOrNull { it != primary } ?: grad.getOrNull(1) ?: primary
+            primary to secondary
+        }
+
+        if (resultPair != null) {
+            extractedPrimary = resultPair.first
+            extractedSecondary = resultPair.second
+        }
+    }
+
+    val rawPrimary = extractedPrimary
+    val rawSecondary = extractedSecondary
+
+    val targetTop = remember(rawPrimary, tokens) {
+        if (rawPrimary == null) {
+            tokens.bgTop
+        } else if (tokens.isDark) {
+            lerp(tokens.bgTop, rawPrimary, 0.44f)
+        } else {
+            lerp(tokens.bgTop, rawPrimary, 0.22f)
+        }
+    }
+    val targetMid = remember(rawPrimary, rawSecondary, tokens) {
+        if (rawPrimary == null) {
+            tokens.bgMid
+        } else {
+            val accent = rawSecondary ?: rawPrimary
+            if (tokens.isDark) lerp(tokens.bgMid, accent, 0.30f) else lerp(tokens.bgMid, accent, 0.14f)
+        }
+    }
+    val targetBottom = remember(rawPrimary, tokens) {
+        if (rawPrimary == null) {
+            tokens.bgBottom
+        } else if (tokens.isDark) {
+            lerp(tokens.bgBottom, rawPrimary, 0.18f)
+        } else {
+            lerp(tokens.bgBottom, rawPrimary, 0.08f)
+        }
+    }
+    val targetOrbPrimary = rawPrimary ?: tokens.cyanAccent
+    val targetOrbSecondary = rawSecondary ?: tokens.indigoAccent
+
+    val animTop by animateColorAsState(targetTop, tween(1100), label = "videoBgTop")
+    val animMid by animateColorAsState(targetMid, tween(1100), label = "videoBgMid")
+    val animBottom by animateColorAsState(targetBottom, tween(1100), label = "videoBgBottom")
+    val animOrb1 by animateColorAsState(targetOrbPrimary, tween(1100), label = "videoOrb1")
+    val animOrb2 by animateColorAsState(targetOrbSecondary, tween(1100), label = "videoOrb2")
+
+    return MediaShiftingBackdropPalette(
+        topColor = animTop,
+        midColor = animMid,
+        bottomColor = animBottom,
+        orbPrimary = animOrb1,
+        orbSecondary = animOrb2,
+    )
+}
+
+/**
+ * Full-screen blurred color-shifting background matching the Audio Music Player's fluid
+ * color-wash style: gently drifting luminous radial color orbs over the media-tinted base.
+ */
+@Composable
+fun MediaShiftingBlurredBackground(
+    palette: MediaShiftingBackdropPalette,
+    isDark: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val transition = rememberInfiniteTransition(label = "mediaBgDrift")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (Math.PI * 2.0).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 18_000, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "mediaBgPhase",
+    )
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(palette.topColor, palette.midColor, palette.bottomColor),
+            ),
+        )
+
+        val orb1Alpha = if (isDark) 0.34f else 0.20f
+        val orb2Alpha = if (isDark) 0.26f else 0.16f
+        val cx1 = size.width * (0.28f + 0.16f * cos(phase))
+        val cy1 = size.height * (0.20f + 0.10f * sin(phase))
+        val cx2 = size.width * (0.74f + 0.16f * sin(phase))
+        val cy2 = size.height * (0.68f + 0.12f * cos(phase))
+
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    palette.orbPrimary.copy(alpha = orb1Alpha),
+                    palette.orbPrimary.copy(alpha = orb1Alpha * 0.35f),
+                    Color.Transparent,
+                ),
+                center = Offset(cx1, cy1),
+                radius = size.maxDimension * 0.62f,
+            ),
+            center = Offset(cx1, cy1),
+            radius = size.maxDimension * 0.62f,
+        )
+
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    palette.orbSecondary.copy(alpha = orb2Alpha),
+                    palette.orbSecondary.copy(alpha = orb2Alpha * 0.32f),
+                    Color.Transparent,
+                ),
+                center = Offset(cx2, cy2),
+                radius = size.maxDimension * 0.58f,
+            ),
+            center = Offset(cx2, cy2),
+            radius = size.maxDimension * 0.58f,
+        )
     }
 }

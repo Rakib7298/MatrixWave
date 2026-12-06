@@ -20,8 +20,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import com.beatwave.music.playback.audio.MatrixVisualizerBus
 import com.beatwave.music.playback.audio.VisualizerFrame
 import com.beatwave.music.ui.theme.LocalMatrixPalette
@@ -58,11 +60,26 @@ fun MatrixAudioVisualizer(
     style: MatrixVisualizerStyle,
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
+    dynamicColors: List<Color> = emptyList(),
 ) {
     val palette = LocalMatrixPalette.current
-    val primary = palette.primaryAccent
-    val secondary = palette.secondaryAccent
-    val tertiary = palette.visualizerColors.getOrElse(2) { primary.copy(alpha = 0.75f) }
+    val baseDynamic = dynamicColors.firstOrNull()
+    val secondaryDynamic = dynamicColors.getOrNull(1)
+    val primary = if (baseDynamic != null) {
+        lerp(baseDynamic, Color.White, 0.36f)
+    } else {
+        palette.primaryAccent
+    }
+    val secondary = if (baseDynamic != null) {
+        lerp(secondaryDynamic ?: baseDynamic, Color.White, 0.58f)
+    } else {
+        palette.secondaryAccent
+    }
+    val tertiary = if (baseDynamic != null) {
+        lerp(baseDynamic, Color.White, 0.20f)
+    } else {
+        palette.visualizerColors.getOrElse(2) { primary.copy(alpha = 0.75f) }
+    }
 
     // Acquire real PCM FFT stream ONLY while this visualizer is active in composition.
     DisposableEffect(Unit) {
@@ -75,6 +92,39 @@ fun MatrixAudioVisualizer(
     val peakCaps = remember(style) { FloatArray(VisualizerFrame.BAND_COUNT) }
 
     Canvas(modifier = modifier.fillMaxSize()) {
+        // Subtle audio-reactive wave light reflection cast across the glass surface
+        val energy = ((frame.bassEnergy * 0.55f) + (frame.midEnergy * 0.30f) + (frame.trebleEnergy * 0.15f))
+            .coerceIn(0f, 1f)
+        if (energy > 0.01f) {
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        primary.copy(alpha = 0.10f + energy * 0.24f),
+                        secondary.copy(alpha = 0.04f + energy * 0.10f),
+                        Color.Transparent,
+                    ),
+                    center = Offset(size.width * 0.5f, size.height * 0.5f),
+                    radius = size.width * (0.48f + energy * 0.22f),
+                ),
+            )
+            // Top & bottom glass edge light bounce reflecting the live wave
+            drawLine(
+                brush = Brush.horizontalGradient(
+                    listOf(
+                        Color.Transparent,
+                        secondary.copy(alpha = 0.14f + energy * 0.38f),
+                        Color.White.copy(alpha = 0.16f + energy * 0.35f),
+                        primary.copy(alpha = 0.14f + energy * 0.38f),
+                        Color.Transparent,
+                    ),
+                ),
+                start = Offset(size.width * 0.06f, 1f),
+                end = Offset(size.width * 0.94f, 1f),
+                strokeWidth = 1.6f,
+                cap = StrokeCap.Round,
+            )
+        }
+
         when (style) {
             MatrixVisualizerStyle.NEON_BARS -> drawNeonBars(frame, peakCaps, primary, secondary)
             MatrixVisualizerStyle.MIRROR_WAVE -> drawMirrorWave(frame, primary, secondary)
@@ -197,23 +247,93 @@ private fun DrawScope.drawCrystalWaveform(
     if (samples.isEmpty()) return
     val centerY = size.height / 2f
     val stepX = size.width / (samples.size - 1).coerceAtLeast(1)
+    val energy = ((frame.bassEnergy * 0.6f) + (frame.midEnergy * 0.4f)).coerceIn(0f, 1f)
 
-    val path = Path()
-    for (i in samples.indices) {
+    // Smooth quadratic Bezier primary waveform
+    val wavePath = Path()
+    val fillPath = Path()
+    val mirrorPath = Path()
+
+    var prevX = 0f
+    var prevY = centerY - samples[0].coerceIn(-1f, 1f) * (centerY * 0.84f)
+    var prevMirrorY = centerY + (samples[0].coerceIn(-1f, 1f) * (centerY * 0.42f))
+    wavePath.moveTo(prevX, prevY)
+    mirrorPath.moveTo(prevX, prevMirrorY)
+    fillPath.moveTo(0f, centerY)
+    fillPath.lineTo(prevX, prevY)
+
+    for (i in 1 until samples.size) {
         val x = i * stepX
-        val y = centerY - samples[i].coerceIn(-1f, 1f) * (centerY * 0.85f)
-        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        val y = centerY - samples[i].coerceIn(-1f, 1f) * (centerY * 0.84f)
+        val mirrorY = centerY + samples[i].coerceIn(-1f, 1f) * (centerY * 0.42f)
+        val midX = (prevX + x) * 0.5f
+        val midY = (prevY + y) * 0.5f
+        val midMirrorY = (prevMirrorY + mirrorY) * 0.5f
+        wavePath.quadraticTo(prevX, prevY, midX, midY)
+        mirrorPath.quadraticTo(prevX, prevMirrorY, midX, midMirrorY)
+        fillPath.quadraticTo(prevX, prevY, midX, midY)
+        prevX = x
+        prevY = y
+        prevMirrorY = mirrorY
     }
+    wavePath.lineTo(prevX, prevY)
+    mirrorPath.lineTo(prevX, prevMirrorY)
+    fillPath.lineTo(prevX, prevY)
+    fillPath.lineTo(size.width, centerY)
+    fillPath.close()
 
+    // Soft glass reflection fill beneath the wave
     drawPath(
-        path = path,
-        brush = Brush.horizontalGradient(listOf(primary.copy(alpha = 0.35f), secondary.copy(alpha = 0.45f), primary.copy(alpha = 0.35f))),
-        style = Stroke(width = 12f, cap = StrokeCap.Round),
+        path = fillPath,
+        brush = Brush.verticalGradient(
+            colors = listOf(
+                secondary.copy(alpha = 0.22f + energy * 0.16f),
+                primary.copy(alpha = 0.06f),
+                Color.Transparent,
+            ),
+        ),
     )
+
+    // Subtle secondary harmonic mirror reflection inside the liquid glass
     drawPath(
-        path = path,
-        brush = Brush.horizontalGradient(listOf(primary, Color.White, secondary)),
-        style = Stroke(width = 3.5f, cap = StrokeCap.Round),
+        path = mirrorPath,
+        brush = Brush.horizontalGradient(
+            listOf(
+                Color.Transparent,
+                primary.copy(alpha = 0.26f + energy * 0.18f),
+                secondary.copy(alpha = 0.30f + energy * 0.18f),
+                Color.Transparent,
+            ),
+        ),
+        style = Stroke(width = 2.2f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+    )
+
+    // Wide luminous wave aura
+    drawPath(
+        path = wavePath,
+        brush = Brush.horizontalGradient(
+            listOf(
+                primary.copy(alpha = 0.24f + energy * 0.22f),
+                secondary.copy(alpha = 0.42f + energy * 0.28f),
+                Color.White.copy(alpha = 0.36f + energy * 0.26f),
+                primary.copy(alpha = 0.24f + energy * 0.22f),
+            ),
+        ),
+        style = Stroke(width = 11f + energy * 4f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+    )
+
+    // Crisp luminous liquid-glass filament core
+    drawPath(
+        path = wavePath,
+        brush = Brush.horizontalGradient(
+            listOf(
+                primary.copy(alpha = 0.88f),
+                Color.White.copy(alpha = 0.96f),
+                secondary.copy(alpha = 0.94f),
+                Color.White.copy(alpha = 0.92f),
+            ),
+        ),
+        style = Stroke(width = 3.2f, cap = StrokeCap.Round, join = StrokeJoin.Round),
     )
 }
 

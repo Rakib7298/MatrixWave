@@ -6,7 +6,7 @@
 
 **Crystal Liquid Glass Android Media Hub — Music · 10-Style Audio Visualizer · Local Video · Live IPTV**
 
-[![Version](https://img.shields.io/badge/version-1.0.9-22D3EE?style=for-the-badge)](https://github.com/Rakib7298/MatrixWave/releases)
+[![Version](https://img.shields.io/badge/version-1.1.0-22D3EE?style=for-the-badge)](https://github.com/Rakib7298/MatrixWave/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-34D399?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Rakib7298/MatrixWave/releases)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-8B5CF6?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![CI](https://github.com/Rakib7298/MatrixWave/actions/workflows/matrix-ci.yml/badge.svg)](https://github.com/Rakib7298/MatrixWave/actions/workflows/matrix-ci.yml)
