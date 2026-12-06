@@ -4,6 +4,20 @@ All notable Matrix Player customizations layered onto upstream **BeatWave** (`vo
 
 ---
 
+## [Matrix Wave 1.0.7] — 2026-12-06
+
+### Fixed & Refined
+- **IPTV Channel Name Visibility & Bento Grid Cards (`VideoIptvGlassComponents.kt`, `IptvMenuScreen.kt`):**
+  - Replaced cramped single-row 2-column channel tiles with dedicated vertical Bento Grid channel cards (`136.dp` uniform height): aligned `40.dp` logo + online dot + top-right Favorite/More actions, a full-width 1–2 line readable channel title container (fixing `"6..."`, `"5..."`, `"3..."`, `"Gene..."` truncation), and a bottom category + quality/latency strip.
+- **Section-Aware Floating Bottom Navigation (`MainActivity.kt`, `VideoHomeScreen.kt`, `IptvMenuScreen.kt`, `VideoIptvGlassComponents.kt`):**
+  - Added `GlassSectionBottomNav` and hid Home's `AppFloatingNavBar` on Video (`"video"`) and IPTV (`"iptv"`) routes so Home is never wrongly highlighted or stacked inside Video/IPTV.
+  - **Video Section** displays `Video · IPTV · Library · Favorites · Search`; **IPTV Section** displays `IPTV · Favorites · History · Playlists · Search` with smooth back-navigation state restoration (`BackHandler`).
+- **Uniform Top Toolbar & Equal-Height Bento Dashboard (`VideoIptvGlassComponents.kt`, `VideoHomeScreen.kt`, `IptvMenuScreen.kt`):**
+  - Introduced shared `GlassToolbarTokens` (`38.dp` button diameter, `19.dp` icons, `1.dp` border, `8.dp` spacing) so Back, Play, Search/Close, Grid/List, and Add controls have identical dimensions.
+  - Aligned all 3 Bento dashboard stat cards via `IntrinsicSize.Max` + `fillMaxHeight()` for crisp, balanced row heights.
+
+---
+
 ## [Matrix Wave 1.0.6] — 2026-12-06
 
 ### Added / Redesigned

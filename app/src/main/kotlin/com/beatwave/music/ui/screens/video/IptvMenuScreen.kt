@@ -5,6 +5,7 @@
 
 package com.beatwave.music.ui.screens.video
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -67,6 +70,7 @@ import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SatelliteAlt
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
@@ -113,9 +117,10 @@ import com.beatwave.music.constants.IptvGridLayoutKey
 import com.beatwave.music.ui.component.CrystalGlassSurface
 import com.beatwave.music.ui.component.GlassCategoryCard
 import com.beatwave.music.ui.component.GlassChannelCard
-import com.beatwave.music.ui.component.GlassFloatingControlPanel
 import com.beatwave.music.ui.component.GlassLiveChannelCard
+import com.beatwave.music.ui.component.GlassNavItem
 import com.beatwave.music.ui.component.GlassSearchField
+import com.beatwave.music.ui.component.GlassSectionBottomNav
 import com.beatwave.music.ui.component.GlassSectionHeader
 import com.beatwave.music.ui.component.GlassStatCard
 import com.beatwave.music.ui.component.GlassTopBar
@@ -187,11 +192,9 @@ fun IptvMenuScreen(
         availabilityFilter != "ALL"
 
     val statusTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val playerAwareBottom = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
-    val topBarClearance = statusTopPadding + 80.dp
-    // Reserve space for both the Floating IPTV Action Capsule (56dp) and the global bottom nav bar
-    val floatingActionBottomOffset = maxOf(playerAwareBottom, 88.dp) + 8.dp
-    val bottomClearance = floatingActionBottomOffset + 76.dp
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val topBarClearance = statusTopPadding + 78.dp
+    val bottomClearance = navBarBottom + 96.dp
 
     fun openChannelList(
         group: String? = null,
@@ -209,7 +212,12 @@ fun IptvMenuScreen(
         viewModel.setAvailabilityFilter("ALL")
         viewModel.setSelectedPlaylistId(null)
         viewModel.setIptvSearchQuery("")
+        showSearchBar = false
         viewModeName = IptvViewMode.DASHBOARD.name
+    }
+
+    BackHandler(enabled = showChannelListing) {
+        returnToDashboard()
     }
 
     Box(
@@ -225,7 +233,7 @@ fun IptvMenuScreen(
             columns = if (showChannelListing && !isGridLayout) {
                 GridCells.Fixed(1)
             } else if (showChannelListing) {
-                GridCells.Adaptive(minSize = 170.dp)
+                GridCells.Adaptive(minSize = 158.dp)
             } else {
                 GridCells.Fixed(2)
             },
@@ -302,10 +310,12 @@ fun IptvMenuScreen(
                 }
             }
 
-            // 3. Three Equal-Width IPTV Statistics Cards (Channels · Live Now · Categories) — Reference Image B
+            // 3. Coordinated Equal-Height Bento IPTV Dashboard Statistics (Channels · Live Now · Categories)
             item(key = "iptv_stats_row", span = { GridItemSpan(maxLineSpan) }) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     GlassStatCard(
@@ -314,7 +324,7 @@ fun IptvMenuScreen(
                         label = "Channels",
                         accentColor = tokens.cyanAccent,
                         selected = showChannelListing && availabilityFilter == "ALL" && selectedGroup == null,
-                        subtitle = if (playlists.isNotEmpty()) "${playlists.size} playlists" else null,
+                        subtitle = if (playlists.isNotEmpty()) "${playlists.size} playlists" else "import M3U",
                         onClick = {
                             if (visibleChannels.isNotEmpty()) openChannelList(availability = "ALL")
                             else navController.navigate("video/add_playlist")
@@ -327,7 +337,7 @@ fun IptvMenuScreen(
                         label = "Live Now",
                         accentColor = tokens.indigoAccent,
                         selected = availabilityFilter == "ONLINE",
-                        subtitle = if (verifiedOnlineCount > 0) "verified" else null,
+                        subtitle = if (verifiedOnlineCount > 0) "verified" else "live",
                         onClick = {
                             if (verifiedOnlineCount > 0) {
                                 openChannelList(availability = "ONLINE")
@@ -345,6 +355,7 @@ fun IptvMenuScreen(
                         label = "Categories",
                         accentColor = tokens.mintAccent,
                         selected = !showChannelListing,
+                        subtitle = "groups",
                         onClick = { returnToDashboard() },
                         modifier = Modifier.weight(1f),
                     )
@@ -468,6 +479,27 @@ fun IptvMenuScreen(
                                     }
                                 }
                                 Surface(
+                                    onClick = { showParentalSheet = true },
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (parentalState.enabled) tokens.mintAccent.copy(alpha = 0.18f) else tokens.pillSurface,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (parentalState.enabled) tokens.mintAccent.copy(alpha = 0.55f) else tokens.rimCyan,
+                                    ),
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Lock,
+                                            contentDescription = "Parental Control",
+                                            tint = if (parentalState.enabled) tokens.mintAccent else tokens.textSecondary,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                    }
+                                }
+                                Surface(
                                     onClick = { showFilterSheet = true },
                                     shape = RoundedCornerShape(999.dp),
                                     color = tokens.pillSurface,
@@ -533,6 +565,7 @@ fun IptvMenuScreen(
                     itemsIndexed(filteredChannels, key = { _, ch -> ch.id }) { idx, ch ->
                         GlassChannelCard(
                             channel = ch,
+                            isGridMode = isGridLayout,
                             onPlay = {
                                 viewModel.openIptvChannelQueue(filteredChannels, idx)
                                 navController.navigate("video_player")
@@ -826,6 +859,15 @@ fun IptvMenuScreen(
                                     )
                                 }
                                 IconButton(
+                                    onClick = { showParentalSheet = true },
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Lock,
+                                        contentDescription = "Parental Control",
+                                        tint = if (parentalState.enabled) tokens.mintAccent else tokens.textSecondary,
+                                    )
+                                }
+                                IconButton(
                                     onClick = { viewModel.syncAllPlaylists() },
                                     enabled = !isSyncing,
                                 ) {
@@ -838,7 +880,7 @@ fun IptvMenuScreen(
             }
         }
 
-        // Persistent Floating Glass IPTV Top Bar — NEVER scrolls away, NEVER collapses!
+        // Persistent Floating Glass IPTV Top Bar — uniform toolbar dimensions, NEVER collapses!
         GlassTopBar(
             title = "IPTV",
             leadingIcon = Icons.Rounded.PlayArrow,
@@ -865,16 +907,63 @@ fun IptvMenuScreen(
                 .padding(horizontal = 14.dp, vertical = 10.dp),
         )
 
-        // Persistent Floating Glass IPTV Bottom Action Panel (Add M3U · Favorites · History · Parental)
-        GlassFloatingControlPanel(
-            onAddM3uClick = { navController.navigate("video/add_playlist") },
-            onFavoritesClick = { openChannelList(availability = "FAVORITES") },
-            onHistoryClick = { showHistorySheet = true },
-            onParentalClick = { showParentalSheet = true },
-            parentalEnabled = parentalState.enabled,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(start = 14.dp, end = 14.dp, bottom = floatingActionBottomOffset),
+        // Section-Aware Floating Glass IPTV Bottom Navigation (IPTV · Favorites · History · Playlists · Search)
+        val isFavoritesActive = showChannelListing && availabilityFilter == "FAVORITES"
+        val isIptvRootActive = !isFavoritesActive && !showHistorySheet && !showSearchBar
+        GlassSectionBottomNav(
+            items = listOf(
+                GlassNavItem(
+                    id = "iptv",
+                    label = "IPTV",
+                    icon = Icons.Rounded.LiveTv,
+                    selected = isIptvRootActive,
+                    accentColor = tokens.cyanAccent,
+                    onClick = {
+                        showHistorySheet = false
+                        returnToDashboard()
+                    },
+                ),
+                GlassNavItem(
+                    id = "favorites",
+                    label = "Favorites",
+                    icon = Icons.Rounded.Favorite,
+                    selected = isFavoritesActive,
+                    accentColor = tokens.pinkAccent,
+                    onClick = {
+                        showHistorySheet = false
+                        if (isFavoritesActive) returnToDashboard()
+                        else openChannelList(availability = "FAVORITES")
+                    },
+                ),
+                GlassNavItem(
+                    id = "history",
+                    label = "History",
+                    icon = Icons.Rounded.History,
+                    selected = showHistorySheet,
+                    accentColor = tokens.indigoAccent,
+                    onClick = { showHistorySheet = !showHistorySheet },
+                ),
+                GlassNavItem(
+                    id = "playlists",
+                    label = "Playlists",
+                    icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                    selected = false,
+                    accentColor = tokens.mintAccent,
+                    onClick = { navController.navigate("video/playlists") },
+                ),
+                GlassNavItem(
+                    id = "search",
+                    label = "Search",
+                    icon = Icons.Rounded.Search,
+                    selected = showSearchBar,
+                    accentColor = tokens.aquaAccent,
+                    onClick = {
+                        showSearchBar = !showSearchBar
+                        if (!showSearchBar) viewModel.setIptvSearchQuery("")
+                    },
+                ),
+            ),
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
 
@@ -983,6 +1072,22 @@ fun IptvMenuScreen(
                     OutlinedButton(
                         onClick = {
                             showFilterSheet = false
+                            showParentalSheet = true
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = if (parentalState.enabled) tokens.mintAccent else tokens.textPrimary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (parentalState.enabled) "Locked" else "Parental")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showFilterSheet = false
                             viewModel.probeVisibleChannelsBatch()
                         },
                         modifier = Modifier.weight(1f),
@@ -991,15 +1096,15 @@ fun IptvMenuScreen(
                         Spacer(Modifier.width(6.dp))
                         Text("Probe Live")
                     }
-                    Button(
-                        onClick = {
-                            showFilterSheet = false
-                            viewModeName = IptvViewMode.CHANNELS_LIST.name
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text("Show (${filteredChannels.size})")
-                    }
+                }
+                Button(
+                    onClick = {
+                        showFilterSheet = false
+                        viewModeName = IptvViewMode.CHANNELS_LIST.name
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Show Channels (${filteredChannels.size})")
                 }
                 Spacer(Modifier.height(16.dp))
             }

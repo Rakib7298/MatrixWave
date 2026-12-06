@@ -27,12 +27,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -237,9 +240,21 @@ fun CrystalGlassSurface(
     )
 }
 
+/** Shared dimension tokens ensuring every floating toolbar control has identical sizing & rhythm. */
+object GlassToolbarTokens {
+    val ButtonSize: Dp = 38.dp
+    val IconSize: Dp = 19.dp
+    val BorderWidth: Dp = 1.dp
+    val ButtonSpacing: Dp = 8.dp
+    val HorizontalPadding: Dp = 10.dp
+    val VerticalPadding: Dp = 8.dp
+}
+
 /**
  * Persistent Floating Liquid Glass Capsule Header for Video & IPTV Menus.
  * Always positioned independently from scrollable content so it stays permanently visible.
+ * Every circular control shares [GlassToolbarTokens] so Back, Play, Search/Close, Layout, and Add
+ * maintain identical dimensions, border thickness, and visual alignment.
  */
 @Composable
 fun GlassTopBar(
@@ -278,95 +293,103 @@ fun GlassTopBar(
                     colors = listOf(tokens.capsuleTop, tokens.capsuleBottom),
                 ),
             )
-            .border(width = 1.15.dp, brush = rimBrush, shape = shape)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .border(width = GlassToolbarTokens.BorderWidth, brush = rimBrush, shape = shape)
+            .padding(
+                horizontal = GlassToolbarTokens.HorizontalPadding,
+                vertical = GlassToolbarTokens.VerticalPadding,
+            ),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(GlassToolbarTokens.ButtonSpacing),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f),
-            ) {
-                if (onBackClick != null) {
-                    GlassActionButton(
-                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
-                        onClick = onBackClick,
-                        size = 38.dp,
-                        iconSize = 20.dp,
-                    )
-                }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    tokens.cyanAccent.copy(alpha = if (tokens.isDark) 0.72f else 0.26f),
-                                    tokens.aquaAccent.copy(alpha = if (tokens.isDark) 0.34f else 0.14f),
-                                ),
-                            ),
-                        )
-                        .border(1.dp, tokens.cyanAccent.copy(alpha = 0.65f), CircleShape),
-                ) {
-                    Icon(
-                        imageVector = leadingIcon,
-                        contentDescription = null,
-                        tint = if (tokens.isDark) Color.White else tokens.cyanAccent,
-                        modifier = Modifier.size(21.dp),
-                    )
-                }
-                Text(
-                    text = title,
-                    color = if (tokens.isDark) Color(0xFFBDF2FF) else tokens.textPrimary,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            if (onBackClick != null) {
+                GlassActionButton(
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    onClick = onBackClick,
+                    size = GlassToolbarTokens.ButtonSize,
+                    iconSize = GlassToolbarTokens.IconSize,
                 )
             }
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            // Section Play / Identity circular badge — identical size & border to toolbar buttons
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(GlassToolbarTokens.ButtonSize)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                tokens.cyanAccent.copy(alpha = if (tokens.isDark) 0.72f else 0.26f),
+                                tokens.aquaAccent.copy(alpha = if (tokens.isDark) 0.34f else 0.14f),
+                            ),
+                        ),
+                    )
+                    .border(
+                        width = GlassToolbarTokens.BorderWidth,
+                        color = tokens.cyanAccent.copy(alpha = 0.65f),
+                        shape = CircleShape,
+                    ),
             ) {
-                GlassActionButton(
-                    icon = if (isSearchActive) Icons.Rounded.Close else Icons.Rounded.Search,
-                    contentDescription = if (isSearchActive) "Close Search" else "Search",
-                    onClick = onSearchClick,
-                    highlighted = isSearchActive,
-                )
-                GlassActionButton(
-                    icon = if (isGridLayout) Icons.Rounded.GridView else Icons.Rounded.ViewAgenda,
-                    contentDescription = "Switch Layout",
-                    onClick = onToggleLayoutClick,
-                )
-                GlassActionButton(
-                    icon = Icons.Rounded.Add,
-                    contentDescription = "Add or Import",
-                    onClick = onAddClick,
-                    highlighted = true,
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = if (tokens.isDark) Color.White else tokens.cyanAccent,
+                    modifier = Modifier.size(GlassToolbarTokens.IconSize),
                 )
             }
+
+            Text(
+                text = title,
+                color = if (tokens.isDark) Color(0xFFBDF2FF) else tokens.textPrimary,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 2.dp),
+            )
+
+            GlassActionButton(
+                icon = if (isSearchActive) Icons.Rounded.Close else Icons.Rounded.Search,
+                contentDescription = if (isSearchActive) "Close Search" else "Search",
+                onClick = onSearchClick,
+                size = GlassToolbarTokens.ButtonSize,
+                iconSize = GlassToolbarTokens.IconSize,
+                highlighted = isSearchActive,
+            )
+            GlassActionButton(
+                icon = if (isGridLayout) Icons.Rounded.GridView else Icons.Rounded.ViewAgenda,
+                contentDescription = "Switch Layout",
+                onClick = onToggleLayoutClick,
+                size = GlassToolbarTokens.ButtonSize,
+                iconSize = GlassToolbarTokens.IconSize,
+            )
+            GlassActionButton(
+                icon = Icons.Rounded.Add,
+                contentDescription = "Add or Import",
+                onClick = onAddClick,
+                size = GlassToolbarTokens.ButtonSize,
+                iconSize = GlassToolbarTokens.IconSize,
+                highlighted = true,
+            )
         }
     }
 }
 
-/** Circular translucent glass icon button with optional aqua neon highlight. */
+/** Circular translucent glass icon button with uniform shared sizing & press feedback. */
 @Composable
 fun GlassActionButton(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 40.dp,
-    iconSize: Dp = 20.dp,
+    size: Dp = GlassToolbarTokens.ButtonSize,
+    iconSize: Dp = GlassToolbarTokens.IconSize,
     highlighted: Boolean = false,
     tint: Color? = null,
 ) {
@@ -396,7 +419,7 @@ fun GlassActionButton(
             .clip(CircleShape)
             .background(bgBrush)
             .border(
-                width = 1.dp,
+                width = GlassToolbarTokens.BorderWidth,
                 color = if (highlighted) tokens.cyanAccent.copy(alpha = 0.72f) else tokens.rimLight.copy(alpha = 0.55f),
                 shape = CircleShape,
             )
@@ -416,7 +439,7 @@ fun GlassActionButton(
     }
 }
 
-/** Compact equal-width glass statistic card matching Reference Images A & B. */
+/** Compact, equal-height Bento glass statistic card for Video & IPTV dashboards. */
 @Composable
 fun GlassStatCard(
     icon: ImageVector,
@@ -438,6 +461,7 @@ fun GlassStatCard(
 
     CrystalGlassSurface(
         modifier = modifier
+            .fillMaxHeight()
             .glassPressScale(interaction, 0.96f)
             .clickable(
                 interactionSource = interaction,
@@ -445,13 +469,13 @@ fun GlassStatCard(
                 role = Role.Button,
                 onClick = onClick,
             ),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         highlighted = selected,
         accentGlow = accentColor,
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
@@ -460,23 +484,23 @@ fun GlassStatCard(
                         ),
                     ),
                 )
-                .padding(horizontal = 10.dp, vertical = 14.dp),
+                .padding(horizontal = 8.dp, vertical = 11.dp),
             contentAlignment = Alignment.Center,
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = accentColor,
-                    modifier = Modifier.size(26.dp),
+                    modifier = Modifier.size(22.dp),
                 )
                 Text(
                     text = animatedCount.toString(),
                     color = tokens.textPrimary,
-                    fontSize = 30.sp,
+                    fontSize = 25.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                 )
@@ -488,22 +512,20 @@ fun GlassStatCard(
                     Text(
                         text = label,
                         color = if (tokens.isDark) Color(0xFFDFF6FF) else accentColor,
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.5.dp),
                     )
                 }
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        color = tokens.textSecondary,
-                        fontSize = 10.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    text = subtitle.orEmpty(),
+                    color = tokens.textSecondary,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -1342,7 +1364,16 @@ fun GlassLiveChannelCard(
     }
 }
 
-/** Compact IPTV Channel Card for Recommended Strip, Grid, and Category channel lists. */
+/**
+ * Responsive Bento IPTV Channel Card.
+ *
+ * - In [isGridMode] (`true`): uses a dedicated vertical Bento card (`136.dp` uniform row height)
+ *   where the logo + online indicator + Favorite/More buttons sit cleanly on the top row, leaving
+ *   the FULL card width exclusively for the channel name (1–2 controlled lines) and category/quality
+ *   footer — completely eliminating aggressive `"6..."` / `"3..."` truncation on 2-column mobile grids.
+ * - In list / horizontal carousel mode (`isGridMode = false`): spacious full-width horizontal Bento
+ *   row with aligned logo, 2-line channel title, metadata subtitle, and right-aligned actions.
+ */
 @Composable
 fun GlassChannelCard(
     channel: IptvChannelEntity,
@@ -1350,111 +1381,285 @@ fun GlassChannelCard(
     onToggleFavorite: () -> Unit,
     onInspect: () -> Unit,
     modifier: Modifier = Modifier,
+    isGridMode: Boolean = false,
 ) {
     val tokens = rememberGlassThemeTokens()
     val interaction = remember { MutableInteractionSource() }
+    val isOnline = channel.healthStatus == ChannelHealthStates.ONLINE
+    val qualityTag = channel.resolution?.takeIf { it.isNotBlank() }
+        ?: channel.connectTimeMs?.let { "${it}ms" }
 
-    CrystalGlassSurface(
-        modifier = modifier
-            .glassPressScale(interaction, 0.97f)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClick = onPlay,
-            ),
-        shape = RoundedCornerShape(18.dp),
-    ) {
-        Row(
-            modifier = Modifier
+    if (isGridMode) {
+        CrystalGlassSurface(
+            modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                .height(136.dp)
+                .glassPressScale(interaction, 0.97f)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onPlay,
+                ),
+            shape = RoundedCornerShape(18.dp),
+            highlighted = isOnline,
+            accentGlow = if (isOnline) tokens.mintAccent else tokens.cyanAccent,
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(tokens.pillSurface)
-                    .border(0.8.dp, tokens.rimCyan, RoundedCornerShape(12.dp)),
-            ) {
-                if (!channel.logoUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = channel.logoUrl,
-                        contentDescription = channel.name,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(4.dp),
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.LiveTv,
-                        contentDescription = null,
-                        tint = tokens.cyanAccent,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
-
             Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
             ) {
+                // Top Row: Channel logo + Online status indicator + Favorite & More actions
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Box(modifier = Modifier.size(40.dp)) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(tokens.pillSurface)
+                                .border(0.8.dp, tokens.rimCyan, RoundedCornerShape(11.dp)),
+                        ) {
+                            if (!channel.logoUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = channel.logoUrl,
+                                    contentDescription = channel.name,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(4.dp),
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.LiveTv,
+                                    contentDescription = null,
+                                    tint = tokens.cyanAccent,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                        if (isOnline) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(tokens.mintAccent)
+                                    .border(1.2.dp, tokens.bgMid, CircleShape),
+                            )
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onToggleFavorite),
+                        ) {
+                            Icon(
+                                imageVector = if (channel.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = "Favorite",
+                                tint = if (channel.isFavorite) tokens.pinkAccent else tokens.textSecondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onInspect),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MoreHoriz,
+                                contentDescription = "Channel details",
+                                tint = tokens.textSecondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+
+                // Middle: Dedicated FULL-WIDTH channel name container (1–2 controlled lines, crisp readability)
+                Text(
+                    text = channel.name,
+                    color = tokens.textPrimary,
+                    fontSize = 13.5.sp,
+                    lineHeight = 17.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                // Bottom Row: Category label + optional real resolution/latency badge
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = channel.name,
-                        color = tokens.textPrimary,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        text = channel.groupTitle.ifBlank { "IPTV" },
+                        color = tokens.textSecondary,
+                        fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
+                        modifier = Modifier.weight(1f),
                     )
-                    if (channel.healthStatus == ChannelHealthStates.ONLINE) {
+                    if (!qualityTag.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = (if (isOnline) tokens.mintAccent else tokens.cyanAccent).copy(alpha = 0.16f),
+                            border = BorderStroke(
+                                0.7.dp,
+                                (if (isOnline) tokens.mintAccent else tokens.cyanAccent).copy(alpha = 0.42f),
+                            ),
+                        ) {
+                            Text(
+                                text = qualityTag,
+                                color = if (isOnline) tokens.mintAccent else tokens.cyanAccent,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        CrystalGlassSurface(
+            modifier = modifier
+                .glassPressScale(interaction, 0.97f)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onPlay,
+                ),
+            shape = RoundedCornerShape(18.dp),
+            highlighted = isOnline,
+            accentGlow = if (isOnline) tokens.mintAccent else tokens.cyanAccent,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(modifier = Modifier.size(46.dp)) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(tokens.pillSurface)
+                            .border(0.8.dp, tokens.rimCyan, RoundedCornerShape(12.dp)),
+                    ) {
+                        if (!channel.logoUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = channel.logoUrl,
+                                contentDescription = channel.name,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(4.dp),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.LiveTv,
+                                contentDescription = null,
+                                tint = tokens.cyanAccent,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                    if (isOnline) {
                         Box(
                             modifier = Modifier
-                                .size(7.dp)
+                                .align(Alignment.TopEnd)
+                                .size(9.dp)
                                 .clip(CircleShape)
-                                .background(tokens.mintAccent),
+                                .background(tokens.mintAccent)
+                                .border(1.2.dp, tokens.bgMid, CircleShape),
                         )
                     }
                 }
-                val metaParts = listOfNotNull(
-                    channel.groupTitle.takeIf { it.isNotBlank() },
-                    channel.resolution?.takeIf { it.isNotBlank() },
-                    channel.connectTimeMs?.let { "${it}ms" },
-                )
-                Text(
-                    text = metaParts.joinToString(" • ").ifBlank { "IPTV Stream" },
-                    color = tokens.textSecondary,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
 
-            Icon(
-                imageVector = if (channel.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                contentDescription = "Favorite",
-                tint = if (channel.isFavorite) tokens.pinkAccent else tokens.textSecondary,
-                modifier = Modifier
-                    .size(20.dp)
-                    .clickable(onClick = onToggleFavorite),
-            )
-            Icon(
-                imageVector = Icons.Rounded.MoreHoriz,
-                contentDescription = "Details",
-                tint = tokens.textSecondary,
-                modifier = Modifier
-                    .size(20.dp)
-                    .clickable(onClick = onInspect),
-            )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = channel.name,
+                        color = tokens.textPrimary,
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val metaParts = listOfNotNull(
+                        channel.groupTitle.takeIf { it.isNotBlank() },
+                        channel.resolution?.takeIf { it.isNotBlank() },
+                        channel.connectTimeMs?.let { "${it}ms" },
+                    )
+                    Text(
+                        text = metaParts.joinToString(" • ").ifBlank { "IPTV Stream" },
+                        color = tokens.textSecondary,
+                        fontSize = 11.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onToggleFavorite),
+                    ) {
+                        Icon(
+                            imageVector = if (channel.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = "Favorite",
+                            tint = if (channel.isFavorite) tokens.pinkAccent else tokens.textSecondary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onInspect),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreHoriz,
+                            contentDescription = "Details",
+                            tint = tokens.textSecondary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -1582,6 +1787,136 @@ fun GlassCategoryCard(
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Immutable
+data class GlassNavItem(
+    val id: String,
+    val label: String,
+    val icon: ImageVector,
+    val selected: Boolean,
+    val accentColor: Color? = null,
+    val onClick: () -> Unit,
+)
+
+/**
+ * Section-Aware Floating Liquid Glass Bottom Navigation Capsule used exclusively by
+ * Video Menu (`Video · IPTV · Library · Favorites · Search`) and IPTV Menu
+ * (`IPTV · Favorites · History · Playlists · Search`), replacing the Home bottom bar
+ * whenever those sections are active.
+ */
+@Composable
+fun GlassSectionBottomNav(
+    items: List<GlassNavItem>,
+    modifier: Modifier = Modifier,
+) {
+    val tokens = rememberGlassThemeTokens()
+    val shape = RoundedCornerShape(999.dp)
+    val rimBrush = Brush.linearGradient(
+        colors = listOf(
+            tokens.cyanAccent.copy(alpha = if (tokens.isDark) 0.56f else 0.36f),
+            tokens.aquaAccent.copy(alpha = 0.24f),
+            tokens.indigoAccent.copy(alpha = if (tokens.isDark) 0.48f else 0.32f),
+        ),
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .widthIn(max = 500.dp)
+                .fillMaxWidth()
+                .shadow(
+                    elevation = if (tokens.isDark) 16.dp else 8.dp,
+                    shape = shape,
+                    ambientColor = tokens.cyanAccent.copy(alpha = 0.30f),
+                    spotColor = tokens.cyanAccent.copy(alpha = 0.28f),
+                )
+                .clip(shape)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(tokens.capsuleTop, tokens.capsuleBottom),
+                    ),
+                )
+                .border(width = 1.dp, brush = rimBrush, shape = shape)
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items.forEach { item ->
+                    val interaction = remember { MutableInteractionSource() }
+                    val accent = item.accentColor ?: tokens.cyanAccent
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .glassPressScale(interaction, 0.94f)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(
+                                if (item.selected) {
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            accent.copy(alpha = if (tokens.isDark) 0.30f else 0.20f),
+                                            accent.copy(alpha = if (tokens.isDark) 0.16f else 0.10f),
+                                        ),
+                                    )
+                                } else {
+                                    Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+                                },
+                            )
+                            .border(
+                                width = if (item.selected) 0.9.dp else 0.dp,
+                                color = if (item.selected) accent.copy(alpha = 0.65f) else Color.Transparent,
+                                shape = RoundedCornerShape(999.dp),
+                            )
+                            .clickable(
+                                interactionSource = interaction,
+                                indication = null,
+                                role = Role.Tab,
+                                onClick = item.onClick,
+                            )
+                            .padding(vertical = 6.dp, horizontal = 4.dp),
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = item.label,
+                                tint = if (item.selected) {
+                                    if (tokens.isDark) Color.White else accent
+                                } else {
+                                    tokens.textSecondary
+                                },
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = item.label,
+                                color = if (item.selected) {
+                                    if (tokens.isDark) Color(0xFFE6FAFF) else accent
+                                } else {
+                                    tokens.textSecondary
+                                },
+                                fontSize = 10.sp,
+                                fontWeight = if (item.selected) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }

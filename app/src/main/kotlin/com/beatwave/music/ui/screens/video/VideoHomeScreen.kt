@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -66,6 +68,7 @@ import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SatelliteAlt
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Smartphone
@@ -118,10 +121,13 @@ import com.beatwave.music.ui.component.CachedVideoThumbnail
 import com.beatwave.music.ui.component.CrystalGlassSurface
 import com.beatwave.music.ui.component.GlassContinueWatchingCard
 import com.beatwave.music.ui.component.GlassMediaCard
+import com.beatwave.music.ui.component.GlassNavItem
 import com.beatwave.music.ui.component.GlassSearchField
+import com.beatwave.music.ui.component.GlassSectionBottomNav
 import com.beatwave.music.ui.component.GlassSectionHeader
 import com.beatwave.music.ui.component.GlassStatCard
 import com.beatwave.music.ui.component.GlassTopBar
+import com.beatwave.music.ui.screens.Screens
 import com.beatwave.music.ui.component.formatFileSize
 import com.beatwave.music.ui.component.formatVideoDuration
 import com.beatwave.music.ui.component.rememberGlassThemeTokens
@@ -217,9 +223,9 @@ fun VideoHomeScreen(
     val historyByKey = remember(playbackHistory) { playbackHistory.associateBy { it.mediaKey } }
 
     val statusTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val playerAwareBottom = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
-    val topBarClearance = statusTopPadding + 80.dp
-    val bottomClearance = maxOf(playerAwareBottom, 96.dp) + 28.dp
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val topBarClearance = statusTopPadding + 78.dp
+    val bottomClearance = navBarBottom + 96.dp
 
     val displayVideos = remember(browsingFolders, activeFolderPath, localVideos) {
         val folderPath = activeFolderPath
@@ -319,10 +325,12 @@ fun VideoHomeScreen(
                 }
             }
 
-            // 3. Three Equal-Width Glass Statistics Cards (Local · IPTV · Folders) — Reference Image A
+            // 3. Coordinated Equal-Height Bento Dashboard Statistics (Local · IPTV · Folders)
             item(key = "video_stats_row", span = { GridItemSpan(maxLineSpan) }) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     GlassStatCard(
@@ -330,11 +338,13 @@ fun VideoHomeScreen(
                         count = allLocalVideos.size,
                         label = "Local",
                         accentColor = tokens.cyanAccent,
-                        selected = !browsingFolders,
+                        selected = !browsingFolders && videoFilter != VideoLibraryFilter.FAVORITES,
+                        subtitle = "videos",
                         onClick = {
                             browsingFolders = false
                             activeFolderPath = null
                             viewModel.setSelectedVideoFolder(null)
+                            viewModel.setVideoFilter(VideoLibraryFilter.ALL)
                         },
                         modifier = Modifier.weight(1f),
                     )
@@ -344,6 +354,7 @@ fun VideoHomeScreen(
                         label = "IPTV",
                         accentColor = tokens.indigoAccent,
                         selected = false,
+                        subtitle = "channels",
                         onClick = { navController.navigate("iptv") },
                         modifier = Modifier.weight(1f),
                     )
@@ -353,6 +364,7 @@ fun VideoHomeScreen(
                         label = "Folders",
                         accentColor = tokens.mintAccent,
                         selected = browsingFolders,
+                        subtitle = "indexed",
                         onClick = {
                             browsingFolders = !browsingFolders
                             activeFolderPath = null
@@ -615,12 +627,23 @@ fun VideoHomeScreen(
             }
         }
 
-        // Persistent Floating Glass Video Top Bar — NEVER scrolls away, NEVER collapses!
+        // Persistent Floating Glass Video Top Bar — uniform toolbar dimensions, NEVER collapses!
         GlassTopBar(
             title = "Video",
             leadingIcon = Icons.Rounded.PlayArrow,
             isGridLayout = isGridLayout,
             isSearchActive = showSearchBar,
+            onBackClick = {
+                if (browsingFolders && activeFolderPath != null) {
+                    activeFolderPath = null
+                } else if (browsingFolders) {
+                    browsingFolders = false
+                } else if (!navController.popBackStack()) {
+                    navController.navigate(Screens.Home.route) {
+                        launchSingleTop = true
+                    }
+                }
+            },
             onSearchClick = {
                 showSearchBar = !showSearchBar
                 if (!showSearchBar) viewModel.setSearchQuery("")
@@ -631,6 +654,74 @@ fun VideoHomeScreen(
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
                 .padding(horizontal = 14.dp, vertical = 10.dp),
+        )
+
+        // Section-Aware Floating Glass Video Bottom Navigation (Video · IPTV · Library · Favorites · Search)
+        val isVideoRootSelected = !browsingFolders && videoFilter != VideoLibraryFilter.FAVORITES && !showSearchBar
+        GlassSectionBottomNav(
+            items = listOf(
+                GlassNavItem(
+                    id = "video",
+                    label = "Video",
+                    icon = Icons.Rounded.VideoLibrary,
+                    selected = isVideoRootSelected,
+                    accentColor = tokens.cyanAccent,
+                    onClick = {
+                        browsingFolders = false
+                        activeFolderPath = null
+                        showSearchBar = false
+                        viewModel.setSearchQuery("")
+                        viewModel.setVideoFilter(VideoLibraryFilter.ALL)
+                        viewModel.setSelectedVideoFolder(null)
+                    },
+                ),
+                GlassNavItem(
+                    id = "iptv",
+                    label = "IPTV",
+                    icon = Icons.Rounded.SatelliteAlt,
+                    selected = false,
+                    accentColor = tokens.indigoAccent,
+                    onClick = { navController.navigate("iptv") },
+                ),
+                GlassNavItem(
+                    id = "library",
+                    label = "Library",
+                    icon = Icons.Rounded.Layers,
+                    selected = browsingFolders,
+                    accentColor = tokens.mintAccent,
+                    onClick = {
+                        browsingFolders = !browsingFolders
+                        activeFolderPath = null
+                    },
+                ),
+                GlassNavItem(
+                    id = "favorites",
+                    label = "Favorites",
+                    icon = Icons.Rounded.Favorite,
+                    selected = !browsingFolders && videoFilter == VideoLibraryFilter.FAVORITES,
+                    accentColor = tokens.pinkAccent,
+                    onClick = {
+                        browsingFolders = false
+                        activeFolderPath = null
+                        viewModel.setVideoFilter(
+                            if (videoFilter == VideoLibraryFilter.FAVORITES) VideoLibraryFilter.ALL
+                            else VideoLibraryFilter.FAVORITES,
+                        )
+                    },
+                ),
+                GlassNavItem(
+                    id = "search",
+                    label = "Search",
+                    icon = Icons.Rounded.Search,
+                    selected = showSearchBar,
+                    accentColor = tokens.aquaAccent,
+                    onClick = {
+                        showSearchBar = !showSearchBar
+                        if (!showSearchBar) viewModel.setSearchQuery("")
+                    },
+                ),
+            ),
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
 

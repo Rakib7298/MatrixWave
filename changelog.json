@@ -1,7 +1,15 @@
 {
-  "description": "Matrix Wave 1.0.6 — Complete Crystal Liquid Glass Video Menu & IPTV Dashboard UI redesign with persistent floating glass top bars, real-time statistics, Continue Watching carousel, responsive Video grid, Live Now IPTV dashboard, dynamic Categories, Favorites manager, and PIN-protected Parental Control.",
+  "description": "Matrix Wave 1.0.7 — Advanced Bento Grid Video & IPTV refinement: full channel-name visibility fix, uniform floating toolbar sizing, equal-height Bento dashboard cards, and section-aware Video & IPTV floating bottom navigation.",
   "image": "",
   "changelog": [
+    {
+      "title": "Bento Grid Refinement, Channel Name Fix & Section-Aware Navigation (v1.0.7)",
+      "items": [
+        "Fixed truncated IPTV channel names ('6...', '5...', '3...', 'Gene...') by introducing a dedicated 2-column Bento Grid channel card layout with full-width 1–2 line titles, aligned logos, online status dot, and uniform equal row heights.",
+        "Implemented section-aware floating glass bottom navigation: Video shows Video · IPTV · Library · Favorites · Search; IPTV shows IPTV · Favorites · History · Playlists · Search; Home bottom bar no longer stays highlighted or stacked inside Video/IPTV.",
+        "Unified all floating top toolbar circular buttons via shared GlassToolbarTokens (identical 38dp diameter, 19dp icons, 1dp rim borders, balanced spacing) and aligned all 3 Bento dashboard stat cards to exact equal heights."
+      ]
+    },
     {
       "title": "Crystal Liquid Glass Video Menu Redesign (v1.0.6)",
       "items": [

@@ -1913,10 +1913,12 @@ class MainActivity : ComponentActivity() {
                             // Pre-calculate values for graphicsLayer to avoid reading state during composition
                             val navBarTotalHeight = bottomInset + NavigationBarHeight
 
+                            val isVideoOrIptvSectionRoute = currentRoute == Screens.Video.route ||
+                                currentRoute == "iptv"
                             val isImmersiveVideoRoute = currentRoute == "matrix_video" ||
                                 currentRoute?.startsWith("video_player") == true ||
                                 currentRoute?.startsWith("video/") == true
-                            if (!showRail && !showSettingDialoge && !isImmersiveVideoRoute && currentRoute?.startsWith("settings/") != true && currentRoute !in setOf("wrapped", "update", "listen_together/chat", "login", "equalizer", "ambient_mode")) {
+                            if (!showRail && !showSettingDialoge && !isImmersiveVideoRoute && !isVideoOrIptvSectionRoute && currentRoute?.startsWith("settings/") != true && currentRoute !in setOf("wrapped", "update", "listen_together/chat", "login", "equalizer", "ambient_mode")) {
                                 Box {
                                     // Apple Music-style progressive scrim: content fades out under
                                     // the floating glass bar instead of hard-clipping, so the bar
@@ -2027,7 +2029,7 @@ class MainActivity : ComponentActivity() {
 
                                 }
                             } else {
-                                if (!isImmersiveVideoRoute && currentRoute != "wrapped" && currentRoute != "update" && currentRoute != "listen_together/chat" && currentRoute != "ambient_mode") {
+                                if (!isImmersiveVideoRoute && !isVideoOrIptvSectionRoute && currentRoute != "wrapped" && currentRoute != "update" && currentRoute != "listen_together/chat" && currentRoute != "ambient_mode") {
                                     BottomSheetPlayer(
                                         state = playerBottomSheetState,
                                         navController = navController,
@@ -2043,7 +2045,7 @@ class MainActivity : ComponentActivity() {
                                         // Use graphicsLayer for background color changes
                                         .graphicsLayer {
                                             val progress = playerBottomSheetState.progress
-                                            alpha = if (progress > 0f || (useNewMiniPlayerDesign && !shouldShowNavigationBar)) 0f else 1f
+                                            alpha = if (progress > 0f || isVideoOrIptvSectionRoute || (useNewMiniPlayerDesign && !shouldShowNavigationBar)) 0f else 1f
                                         }
                                         .background(baseBg)
                                 )

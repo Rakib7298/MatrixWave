@@ -6,7 +6,7 @@
 
 **Crystal Liquid Glass Android Media Hub — Music · 10-Style Audio Visualizer · Local Video · Live IPTV**
 
-[![Version](https://img.shields.io/badge/version-1.0.6-22D3EE?style=for-the-badge)](https://github.com/Rakib7298/MatrixWave/releases)
+[![Version](https://img.shields.io/badge/version-1.0.7-22D3EE?style=for-the-badge)](https://github.com/Rakib7298/MatrixWave/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-34D399?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Rakib7298/MatrixWave/releases)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-8B5CF6?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![CI](https://github.com/Rakib7298/MatrixWave/actions/workflows/matrix-ci.yml/badge.svg)](https://github.com/Rakib7298/MatrixWave/actions/workflows/matrix-ci.yml)
@@ -73,7 +73,7 @@
 ## 📦 Installation
 
 1. Open the [**Latest Release**](https://github.com/Rakib7298/MatrixWave/releases/latest) page.
-2. Download **`MatrixWave-v1.0.6-arm64-gms-release.apk`** (recommended for modern ARM64 Android 8.0+ phones; includes Google Sign-In & Cast).
+2. Download **`MatrixWave-v1.0.7-arm64-gms-release.apk`** (recommended for modern ARM64 Android 8.0+ phones; includes Google Sign-In & Cast).
    - *FOSS (Play-Services-free) universal debug builds are also published in [GitHub Actions](https://github.com/Rakib7298/MatrixWave/actions/workflows/matrix-ci.yml).*
 3. Install the APK on your Android device (allow *Install unknown apps* if prompted).
 4. All official releases are signed with Matrix Wave's persistent release key so future versions update cleanly in place without data loss.
