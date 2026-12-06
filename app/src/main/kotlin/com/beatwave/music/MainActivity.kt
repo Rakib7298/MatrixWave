@@ -1775,50 +1775,50 @@ class MainActivity : ComponentActivity() {
                                              }
                                          },
                                         actions = {
-                                            // History/Stats/Together moved to Settings (see
-                                            // SettingsScreen.kt's ACTIVITY section + the
-                                            // existing ACCOUNT entry) â€” the top bar now
-                                            // shows only the wordmark and this settings/
-                                            // profile pill, per the simplified-chrome pass.
-                                             IconButton(onClick = {
-                                                  if (enableSettingsPopup) {
-                                                      showSettingDialoge = true
-                                                  } else {
-                                                      navController.navigate(Screens.Settings.route) {
-                                                          popUpTo(navController.graph.startDestinationId) {
-                                                              saveState = true
-                                                          }
-                                                          launchSingleTop = true
-                                                          restoreState = true
-                                                      }
-                                                  }
-                                              }) {
-                                                BadgedBox(badge = {}) {
-                                                    if (accountImageUrl != null) {
-                                                        AsyncImage(
-                                                            model = accountImageUrl,
-                                                            contentDescription = stringResource(R.string.account),
-                                                            modifier = Modifier
-                                                                .size(34.dp)
-                                                                .clip(CircleShape)
-                                                        )
+                                            // Home screen already renders its own Profile / Account Quick Glass
+                                            // button in the greeting header; hide the duplicate top-bar profile
+                                            // pill on Home while preserving it on other top-bar screens.
+                                            if (effectiveRoute != Screens.Home.route) {
+                                                IconButton(onClick = {
+                                                    if (enableSettingsPopup) {
+                                                        showSettingDialoge = true
                                                     } else {
-                                                        val composition by rememberLottieComposition(
-                                                            LottieCompositionSpec.RawRes(R.raw.setting)
-                                                        )
-                                                        val progress by animateLottieCompositionAsState(
-                                                            composition = composition,
-                                                            isPlaying = true,
-                                                            iterations = 1,
-                                                            speed = 1.5f
-                                                        )
+                                                        navController.navigate(Screens.Settings.route) {
+                                                            popUpTo(navController.graph.startDestinationId) {
+                                                                saveState = true
+                                                            }
+                                                            launchSingleTop = true
+                                                            restoreState = true
+                                                        }
+                                                    }
+                                                }) {
+                                                    BadgedBox(badge = {}) {
+                                                        if (accountImageUrl != null) {
+                                                            AsyncImage(
+                                                                model = accountImageUrl,
+                                                                contentDescription = stringResource(R.string.account),
+                                                                modifier = Modifier
+                                                                    .size(34.dp)
+                                                                    .clip(CircleShape)
+                                                            )
+                                                        } else {
+                                                            val composition by rememberLottieComposition(
+                                                                LottieCompositionSpec.RawRes(R.raw.setting)
+                                                            )
+                                                            val progress by animateLottieCompositionAsState(
+                                                                composition = composition,
+                                                                isPlaying = true,
+                                                                iterations = 1,
+                                                                speed = 1.5f
+                                                            )
 
-                                                        LottieAnimation(
-                                                            composition = composition,
-                                                            progress = { progress },
-                                                            modifier = Modifier.size(50.dp),
-                                                            contentScale = ContentScale.Fit
-                                                        )
+                                                            LottieAnimation(
+                                                                composition = composition,
+                                                                progress = { progress },
+                                                                modifier = Modifier.size(50.dp),
+                                                                contentScale = ContentScale.Fit
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
@@ -2146,6 +2146,8 @@ class MainActivity : ComponentActivity() {
                                         .then(
                                             if (DIAG_DISABLE_BACKDROP ||
                                                 currentRoute in WebViewRoutes ||
+                                                currentRoute == Screens.Video.route ||
+                                                currentRoute == "iptv" ||
                                                 !glassEffectConfig.anyComponentEnabled ||
                                                 !glassAllowed
                                             ) {

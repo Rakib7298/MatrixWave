@@ -1,7 +1,15 @@
 {
-  "description": "Matrix Wave 1.0.8 — Upgraded IPTV Channel Checking System (HLS manifest verification, fake HTML error-page rejection, live resolution extraction, smart untested/stale prioritization, live Bento progress & Stop, scoped checks, Hide & Remove Offline) + v1.0.7 Bento Grid & section-aware navigation.",
+  "description": "Matrix Wave 1.0.9 — 100% Home-matched real-time Liquid Glass with live background color refraction/reflection for Video & IPTV Top Floating Panel and Bottom Menu Bar, plus removed duplicate top profile button on Home screen.",
   "image": "",
   "changelog": [
+    {
+      "title": "Home-Matched Real Liquid Glass Top & Bottom Panels + Home Header Cleanup (v1.0.9)",
+      "items": [
+        "Redesigned Video & IPTV Bottom Navigation (GlassSectionBottomNav) using the exact same FloatingTabBar + Modifier.liquidGlass real-time backdrop refraction engine, draggable refractive selection puck, detached circular Search pill, and live background color reflection as Home's floating bottom bar.",
+        "Upgraded Video & IPTV Top Floating Panel (GlassTopBar) to use the exact same ContinuousRoundedRectangle + Modifier.liquidGlass live backdrop refraction and background color reflection.",
+        "Removed the duplicate top-bar profile/account icon on the Home screen so only the clean greeting-row Profile / Account Quick Glass button remains."
+      ]
+    },
     {
       "title": "Upgraded IPTV Channel Checking System (v1.0.8)",
       "items": [

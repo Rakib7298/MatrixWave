@@ -92,6 +92,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -103,6 +104,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -117,8 +121,10 @@ import coil3.compose.AsyncImage
 import com.beatwave.music.LocalPlayerAwareWindowInsets
 import com.beatwave.music.constants.IptvGridLayoutKey
 import com.beatwave.music.ui.component.CrystalGlassSurface
+import com.beatwave.music.ui.component.DevicePerformanceTier
 import com.beatwave.music.ui.component.GlassCategoryCard
 import com.beatwave.music.ui.component.GlassChannelCard
+import com.beatwave.music.ui.component.GlassComponent
 import com.beatwave.music.ui.component.GlassLiveChannelCard
 import com.beatwave.music.ui.component.GlassNavItem
 import com.beatwave.music.ui.component.GlassSearchField
@@ -126,6 +132,13 @@ import com.beatwave.music.ui.component.GlassSectionBottomNav
 import com.beatwave.music.ui.component.GlassSectionHeader
 import com.beatwave.music.ui.component.GlassStatCard
 import com.beatwave.music.ui.component.GlassTopBar
+import com.beatwave.music.ui.component.LocalAppBackdrop
+import com.beatwave.music.ui.component.LocalGlassEffectConfig
+import com.beatwave.music.ui.component.backdrop.backdrops.layerBackdrop
+import com.beatwave.music.ui.component.backdrop.backdrops.rememberBackdropFreeze
+import com.beatwave.music.ui.component.backdrop.backdrops.rememberLayerBackdrop
+import com.beatwave.music.ui.component.isGlassAllowed
+import com.beatwave.music.ui.component.rememberDevicePerformanceTier
 import com.beatwave.music.ui.component.rememberGlassThemeTokens
 import com.beatwave.music.utils.rememberPreference
 import com.beatwave.music.video.PlayableVideoEntry
@@ -238,15 +251,62 @@ fun IptvMenuScreen(
         returnToDashboard()
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(tokens.bgTop, tokens.bgMid, tokens.bgBottom),
+    val bgTop = tokens.bgTop
+    val bgMid = tokens.bgMid
+    val bgBottom = tokens.bgBottom
+    val onDrawBackdrop: ContentDrawScope.() -> Unit = remember(bgTop, bgMid, bgBottom) {
+        val brush = Brush.verticalGradient(colors = listOf(bgTop, bgMid, bgBottom))
+        {
+            drawRect(brush)
+            drawContent()
+        }
+    }
+    val screenBackdrop = rememberLayerBackdrop(onDraw = onDrawBackdrop)
+    val glassConfig = LocalGlassEffectConfig.current
+    val useScreenBackdrop = glassConfig.isEnabledFor(GlassComponent.NAV_BAR) && isGlassAllowed()
+    val deviceTier = rememberDevicePerformanceTier()
+    val backdropFreeze = rememberBackdropFreeze()
+    val entryClockNs = remember { System.nanoTime() }
+    val liveFreezeProvider: () -> Boolean = remember(deviceTier, backdropFreeze, entryClockNs) {
+        if (deviceTier == DevicePerformanceTier.LOW) {
+            backdropFreeze.frozen
+        } else {
+            // Freeze only during the 300ms route slide-in; refract live background colors while scrolling.
+            { System.nanoTime() - entryClockNs < 300_000_000L }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Backdrop Source Sibling — captured for real-time Liquid Glass refraction on Top & Bottom bars
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(tokens.bgTop, tokens.bgMid, tokens.bgBottom),
+                    ),
+                )
+                .then(
+                    if (useScreenBackdrop) {
+                        Modifier
+                            .graphicsLayer()
+                            .layerBackdrop(
+                                screenBackdrop,
+                                frozen = liveFreezeProvider,
+                            )
+                            .graphicsLayer()
+                            .then(
+                                if (deviceTier == DevicePerformanceTier.LOW) {
+                                    Modifier.nestedScroll(backdropFreeze.connection)
+                                } else {
+                                    Modifier
+                                },
+                            )
+                    } else {
+                        Modifier
+                    },
                 ),
-            ),
-    ) {
+        ) {
         LazyVerticalGrid(
             columns = if (showChannelListing && !isGridLayout) {
                 GridCells.Fixed(1)
@@ -1034,92 +1094,98 @@ fun IptvMenuScreen(
                 }
             }
         }
+        }
 
-        // Persistent Floating Glass IPTV Top Bar — uniform toolbar dimensions, NEVER collapses!
-        GlassTopBar(
-            title = "IPTV",
-            leadingIcon = Icons.Rounded.PlayArrow,
-            isGridLayout = isGridLayout,
-            isSearchActive = showSearchBar,
-            onBackClick = {
-                if (showChannelListing) returnToDashboard()
-                else navController.navigateUp()
-            },
-            onSearchClick = {
-                showSearchBar = !showSearchBar
-                if (!showSearchBar) viewModel.setIptvSearchQuery("")
-            },
-            onToggleLayoutClick = {
-                isGridLayout = !isGridLayout
-                if (!showChannelListing && visibleChannels.isNotEmpty()) {
-                    openChannelList(availability = "ALL")
-                }
-            },
-            onAddClick = { navController.navigate("video/add_playlist") },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-        )
+        // Real-Time Liquid Glass Chrome Siblings (Top Floating Panel + Home-Matched Bottom Menu)
+        CompositionLocalProvider(
+            LocalAppBackdrop provides if (useScreenBackdrop) screenBackdrop else null,
+        ) {
+            // Persistent Floating Glass IPTV Top Bar — Home-matched real liquid glass, NEVER collapses!
+            GlassTopBar(
+                title = "IPTV",
+                leadingIcon = Icons.Rounded.PlayArrow,
+                isGridLayout = isGridLayout,
+                isSearchActive = showSearchBar,
+                onBackClick = {
+                    if (showChannelListing) returnToDashboard()
+                    else navController.navigateUp()
+                },
+                onSearchClick = {
+                    showSearchBar = !showSearchBar
+                    if (!showSearchBar) viewModel.setIptvSearchQuery("")
+                },
+                onToggleLayoutClick = {
+                    isGridLayout = !isGridLayout
+                    if (!showChannelListing && visibleChannels.isNotEmpty()) {
+                        openChannelList(availability = "ALL")
+                    }
+                },
+                onAddClick = { navController.navigate("video/add_playlist") },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            )
 
-        // Section-Aware Floating Glass IPTV Bottom Navigation (IPTV · Favorites · History · Playlists · Search)
-        val isFavoritesActive = showChannelListing && availabilityFilter == "FAVORITES"
-        val isIptvRootActive = !isFavoritesActive && !showHistorySheet && !showSearchBar
-        GlassSectionBottomNav(
-            items = listOf(
-                GlassNavItem(
-                    id = "iptv",
-                    label = "IPTV",
-                    icon = Icons.Rounded.LiveTv,
-                    selected = isIptvRootActive,
-                    accentColor = tokens.cyanAccent,
-                    onClick = {
-                        showHistorySheet = false
-                        returnToDashboard()
-                    },
+            // Section-Aware Floating Liquid Glass IPTV Bottom Navigation (IPTV · Favorites · History · Playlists + Search)
+            val isFavoritesActive = showChannelListing && availabilityFilter == "FAVORITES"
+            val isIptvRootActive = !isFavoritesActive && !showHistorySheet && !showSearchBar
+            GlassSectionBottomNav(
+                items = listOf(
+                    GlassNavItem(
+                        id = "iptv",
+                        label = "IPTV",
+                        icon = Icons.Rounded.LiveTv,
+                        selected = isIptvRootActive,
+                        accentColor = tokens.cyanAccent,
+                        onClick = {
+                            showHistorySheet = false
+                            returnToDashboard()
+                        },
+                    ),
+                    GlassNavItem(
+                        id = "favorites",
+                        label = "Favorites",
+                        icon = Icons.Rounded.Favorite,
+                        selected = isFavoritesActive,
+                        accentColor = tokens.pinkAccent,
+                        onClick = {
+                            showHistorySheet = false
+                            if (isFavoritesActive) returnToDashboard()
+                            else openChannelList(availability = "FAVORITES")
+                        },
+                    ),
+                    GlassNavItem(
+                        id = "history",
+                        label = "History",
+                        icon = Icons.Rounded.History,
+                        selected = showHistorySheet,
+                        accentColor = tokens.indigoAccent,
+                        onClick = { showHistorySheet = !showHistorySheet },
+                    ),
+                    GlassNavItem(
+                        id = "playlists",
+                        label = "Playlists",
+                        icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                        selected = false,
+                        accentColor = tokens.mintAccent,
+                        onClick = { navController.navigate("video/playlists") },
+                    ),
+                    GlassNavItem(
+                        id = "search",
+                        label = "Search",
+                        icon = Icons.Rounded.Search,
+                        selected = showSearchBar,
+                        accentColor = tokens.aquaAccent,
+                        onClick = {
+                            showSearchBar = !showSearchBar
+                            if (!showSearchBar) viewModel.setIptvSearchQuery("")
+                        },
+                    ),
                 ),
-                GlassNavItem(
-                    id = "favorites",
-                    label = "Favorites",
-                    icon = Icons.Rounded.Favorite,
-                    selected = isFavoritesActive,
-                    accentColor = tokens.pinkAccent,
-                    onClick = {
-                        showHistorySheet = false
-                        if (isFavoritesActive) returnToDashboard()
-                        else openChannelList(availability = "FAVORITES")
-                    },
-                ),
-                GlassNavItem(
-                    id = "history",
-                    label = "History",
-                    icon = Icons.Rounded.History,
-                    selected = showHistorySheet,
-                    accentColor = tokens.indigoAccent,
-                    onClick = { showHistorySheet = !showHistorySheet },
-                ),
-                GlassNavItem(
-                    id = "playlists",
-                    label = "Playlists",
-                    icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
-                    selected = false,
-                    accentColor = tokens.mintAccent,
-                    onClick = { navController.navigate("video/playlists") },
-                ),
-                GlassNavItem(
-                    id = "search",
-                    label = "Search",
-                    icon = Icons.Rounded.Search,
-                    selected = showSearchBar,
-                    accentColor = tokens.aquaAccent,
-                    onClick = {
-                        showSearchBar = !showSearchBar
-                        if (!showSearchBar) viewModel.setIptvSearchQuery("")
-                    },
-                ),
-            ),
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
     }
 
     // ===== Channel Details Sheet (Reusing existing IptvChannelDetailsSheet) =====

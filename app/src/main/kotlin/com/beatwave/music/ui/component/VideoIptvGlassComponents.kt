@@ -6,6 +6,8 @@
 package com.beatwave.music.ui.component
 
 import android.graphics.Bitmap
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
@@ -21,6 +23,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -97,7 +100,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.beatwave.music.constants.AppBackgroundColorKey
+import com.beatwave.music.constants.AppTextColorKey
+import com.beatwave.music.ui.component.floatingtabbar.FloatingTabBar
+import com.beatwave.music.ui.component.floatingtabbar.FloatingTabBarDefaults
+import com.beatwave.music.ui.component.floatingtabbar.FloatingTabBarInlineBehavior
+import com.beatwave.music.ui.component.floatingtabbar.LocalTabBarBackdropFrozen
+import com.beatwave.music.ui.component.floatingtabbar.rememberFloatingTabBarScrollConnection
+import com.beatwave.music.ui.component.shapes.ContinuousRoundedRectangle
 import com.beatwave.music.ui.theme.LocalMatrixPalette
+import com.beatwave.music.ui.utils.Motion
+import com.beatwave.music.utils.rememberPreference
 import com.beatwave.music.video.data.ChannelHealthStates
 import com.beatwave.music.video.data.IptvChannelEntity
 import com.beatwave.music.video.data.VideoPlaybackHistoryEntity
@@ -252,9 +265,10 @@ object GlassToolbarTokens {
 
 /**
  * Persistent Floating Liquid Glass Capsule Header for Video & IPTV Menus.
- * Always positioned independently from scrollable content so it stays permanently visible.
- * Every circular control shares [GlassToolbarTokens] so Back, Play, Search/Close, Layout, and Add
- * maintain identical dimensions, border thickness, and visual alignment.
+ * Uses the exact same real-time backdrop Liquid Glass engine ([Modifier.liquidGlass] +
+ * [ContinuousRoundedRectangle]) as the Home screen floating navigation bar so scrolling
+ * thumbnails, channel logos, and cards refract and reflect live through the top panel.
+ * Every circular control shares [GlassToolbarTokens] for uniform sizing and rhythm.
  */
 @Composable
 fun GlassTopBar(
@@ -269,8 +283,19 @@ fun GlassTopBar(
     onBackClick: (() -> Unit)? = null,
 ) {
     val tokens = rememberGlassThemeTokens()
-    val shape = RoundedCornerShape(999.dp)
-    val rimBrush = Brush.linearGradient(
+    val glassConfig = LocalGlassEffectConfig.current
+    val appBackdrop = LocalAppBackdrop.current
+    val useLiveGlass = glassConfig.isEnabledFor(GlassComponent.NAV_BAR) && isGlassAllowed() && appBackdrop != null
+    val (appTextColorInt) = rememberPreference(AppTextColorKey, 0)
+    val rawGlassTextColor = if (appTextColorInt != 0) Color(appTextColorInt) else glassConfig.textColor
+    val glassTextColor by animateColorAsState(
+        targetValue = rawGlassTextColor,
+        animationSpec = Motion.appear(),
+        label = "glassTopBarTextColor",
+    )
+
+    val capsuleShape = ContinuousRoundedRectangle(percent = 50)
+    val fallbackRimBrush = Brush.linearGradient(
         colors = listOf(
             tokens.cyanAccent.copy(alpha = if (tokens.isDark) 0.55f else 0.40f),
             tokens.aquaAccent.copy(alpha = 0.22f),
@@ -278,27 +303,53 @@ fun GlassTopBar(
         ),
     )
 
-    Box(
-        modifier = modifier
+    val containerModifier = if (useLiveGlass) {
+        modifier
+            .fillMaxWidth()
+            .shadow(elevation = 12.dp, shape = capsuleShape)
+            .clip(capsuleShape)
+            .liquidGlass(
+                config = glassConfig,
+                shape = capsuleShape,
+                highlightAlpha = 0.3f,
+                frozen = LocalTabBarBackdropFrozen.current,
+            )
+            .padding(
+                horizontal = GlassToolbarTokens.HorizontalPadding,
+                vertical = GlassToolbarTokens.VerticalPadding,
+            )
+    } else {
+        modifier
             .fillMaxWidth()
             .shadow(
                 elevation = if (tokens.isDark) 14.dp else 8.dp,
-                shape = shape,
+                shape = capsuleShape,
                 ambientColor = tokens.cyanAccent.copy(alpha = 0.28f),
                 spotColor = tokens.cyanAccent.copy(alpha = 0.32f),
             )
-            .clip(shape)
+            .clip(capsuleShape)
             .background(
                 Brush.verticalGradient(
                     colors = listOf(tokens.capsuleTop, tokens.capsuleBottom),
                 ),
             )
-            .border(width = GlassToolbarTokens.BorderWidth, brush = rimBrush, shape = shape)
+            .border(width = GlassToolbarTokens.BorderWidth, brush = fallbackRimBrush, shape = capsuleShape)
             .padding(
                 horizontal = GlassToolbarTokens.HorizontalPadding,
                 vertical = GlassToolbarTokens.VerticalPadding,
-            ),
-    ) {
+            )
+    }
+
+    val titleColor = if (useLiveGlass) {
+        glassTextColor
+    } else if (tokens.isDark) {
+        Color(0xFFBDF2FF)
+    } else {
+        tokens.textPrimary
+    }
+    val actionTint = if (useLiveGlass) glassTextColor else null
+
+    Box(modifier = containerModifier) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -311,40 +362,54 @@ fun GlassTopBar(
                     onClick = onBackClick,
                     size = GlassToolbarTokens.ButtonSize,
                     iconSize = GlassToolbarTokens.IconSize,
+                    tint = actionTint,
                 )
             }
 
-            // Section Play / Identity circular badge — identical size & border to toolbar buttons
+            // Section Play / Identity circular badge — identical size & translucent glass treatment
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(GlassToolbarTokens.ButtonSize)
                     .clip(CircleShape)
                     .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                tokens.cyanAccent.copy(alpha = if (tokens.isDark) 0.72f else 0.26f),
-                                tokens.aquaAccent.copy(alpha = if (tokens.isDark) 0.34f else 0.14f),
-                            ),
-                        ),
+                        if (useLiveGlass) {
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    glassTextColor.copy(alpha = 0.22f),
+                                    tokens.cyanAccent.copy(alpha = 0.16f),
+                                ),
+                            )
+                        } else {
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    tokens.cyanAccent.copy(alpha = if (tokens.isDark) 0.72f else 0.26f),
+                                    tokens.aquaAccent.copy(alpha = if (tokens.isDark) 0.34f else 0.14f),
+                                ),
+                            )
+                        },
                     )
                     .border(
                         width = GlassToolbarTokens.BorderWidth,
-                        color = tokens.cyanAccent.copy(alpha = 0.65f),
+                        color = if (useLiveGlass) {
+                            glassTextColor.copy(alpha = 0.30f)
+                        } else {
+                            tokens.cyanAccent.copy(alpha = 0.65f)
+                        },
                         shape = CircleShape,
                     ),
             ) {
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
-                    tint = if (tokens.isDark) Color.White else tokens.cyanAccent,
+                    tint = if (useLiveGlass) glassTextColor else if (tokens.isDark) Color.White else tokens.cyanAccent,
                     modifier = Modifier.size(GlassToolbarTokens.IconSize),
                 )
             }
 
             Text(
                 text = title,
-                color = if (tokens.isDark) Color(0xFFBDF2FF) else tokens.textPrimary,
+                color = titleColor,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -361,6 +426,7 @@ fun GlassTopBar(
                 size = GlassToolbarTokens.ButtonSize,
                 iconSize = GlassToolbarTokens.IconSize,
                 highlighted = isSearchActive,
+                tint = actionTint,
             )
             GlassActionButton(
                 icon = if (isGridLayout) Icons.Rounded.GridView else Icons.Rounded.ViewAgenda,
@@ -368,6 +434,7 @@ fun GlassTopBar(
                 onClick = onToggleLayoutClick,
                 size = GlassToolbarTokens.ButtonSize,
                 iconSize = GlassToolbarTokens.IconSize,
+                tint = actionTint,
             )
             GlassActionButton(
                 icon = Icons.Rounded.Add,
@@ -375,7 +442,8 @@ fun GlassTopBar(
                 onClick = onAddClick,
                 size = GlassToolbarTokens.ButtonSize,
                 iconSize = GlassToolbarTokens.IconSize,
-                highlighted = true,
+                highlighted = !useLiveGlass,
+                tint = actionTint,
             )
         }
     }
@@ -1805,120 +1873,149 @@ data class GlassNavItem(
 )
 
 /**
- * Section-Aware Floating Liquid Glass Bottom Navigation Capsule used exclusively by
- * Video Menu (`Video · IPTV · Library · Favorites · Search`) and IPTV Menu
- * (`IPTV · Favorites · History · Playlists · Search`), replacing the Home bottom bar
- * whenever those sections are active.
+ * Section-Aware Floating Liquid Glass Bottom Navigation matching Home's [AppFloatingNavBar]
+ * 100%: uses the exact same [FloatingTabBar], [Modifier.liquidGlass], continuous superellipse
+ * capsule, draggable refractive selection puck, live background color reflection, and detached
+ * circular Search button on the right.
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun GlassSectionBottomNav(
     items: List<GlassNavItem>,
     modifier: Modifier = Modifier,
 ) {
-    val tokens = rememberGlassThemeTokens()
-    val shape = RoundedCornerShape(999.dp)
-    val rimBrush = Brush.linearGradient(
-        colors = listOf(
-            tokens.cyanAccent.copy(alpha = if (tokens.isDark) 0.56f else 0.36f),
-            tokens.aquaAccent.copy(alpha = 0.24f),
-            tokens.indigoAccent.copy(alpha = if (tokens.isDark) 0.48f else 0.32f),
-        ),
+    val glassConfig = LocalGlassEffectConfig.current
+    val appBackdrop = LocalAppBackdrop.current
+    val useGlass = glassConfig.isEnabledFor(GlassComponent.NAV_BAR) && isGlassAllowed() && appBackdrop != null
+
+    val (appBackgroundColorInt) = rememberPreference(AppBackgroundColorKey, 0)
+    val (appTextColorInt) = rememberPreference(AppTextColorKey, 0)
+    val backgroundColor = when {
+        useGlass -> Color.Transparent
+        appBackgroundColorInt != 0 -> Color(appBackgroundColorInt)
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+
+    val rawTabTextColor = if (appTextColorInt != 0) Color(appTextColorInt) else glassConfig.textColor
+    val tabTextColor by animateColorAsState(
+        targetValue = rawTabTextColor,
+        animationSpec = Motion.appear(),
+        label = "sectionNavBarTextColor",
+    )
+    val selectedContentColor = tabTextColor
+    val unselectedContentColor = tabTextColor.copy(alpha = 0.6f)
+
+    val navBarShape = ContinuousRoundedRectangle(percent = 50)
+    val tabBarContentModifier = if (useGlass) {
+        Modifier.liquidGlass(
+            config = glassConfig,
+            shape = navBarShape,
+            highlightAlpha = 0.3f,
+            frozen = LocalTabBarBackdropFrozen.current,
+        )
+    } else {
+        Modifier
+    }
+
+    // Match Home's exact 4-tab pill + standalone circular Search tab geometry
+    val standaloneItem = remember(items) { items.lastOrNull { it.id == "search" } }
+    val mainItems = remember(items, standaloneItem) {
+        if (standaloneItem != null) items.filterNot { it.id == standaloneItem.id } else items
+    }
+
+    // Keep the refractive selection puck anchored on the active main section tab even when
+    // the standalone Search toggle is active.
+    var stickyMainKey by remember { mutableStateOf(mainItems.firstOrNull()?.id) }
+    val currentMainSelected = mainItems.firstOrNull { it.selected }?.id
+    if (currentMainSelected != null) {
+        stickyMainKey = currentMainSelected
+    }
+    val selectedTabKey = currentMainSelected ?: stickyMainKey ?: mainItems.firstOrNull()?.id
+
+    val scrollConnection = rememberFloatingTabBarScrollConnection(
+        inlineBehavior = FloatingTabBarInlineBehavior.Never,
     )
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
+            .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .widthIn(max = 500.dp)
-                .fillMaxWidth()
-                .shadow(
-                    elevation = if (tokens.isDark) 16.dp else 8.dp,
-                    shape = shape,
-                    ambientColor = tokens.cyanAccent.copy(alpha = 0.30f),
-                    spotColor = tokens.cyanAccent.copy(alpha = 0.28f),
-                )
-                .clip(shape)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(tokens.capsuleTop, tokens.capsuleBottom),
-                    ),
-                )
-                .border(width = 1.dp, brush = rimBrush, shape = shape)
-                .padding(horizontal = 6.dp, vertical = 6.dp),
+        val standaloneReserve = if (standaloneItem != null) 80.dp else 16.dp
+        val tabWidth = if (mainItems.isEmpty()) {
+            FloatingTabBarDefaults.TabWidth
+        } else {
+            ((maxWidth - standaloneReserve) / mainItems.size)
+                .coerceIn(56.dp, FloatingTabBarDefaults.TabWidth)
+        }
+
+        FloatingTabBar(
+            selectedTabKey = selectedTabKey,
+            scrollConnection = scrollConnection,
+            modifier = Modifier.fillMaxWidth(),
+            tabBarContentModifier = tabBarContentModifier,
+            colors = FloatingTabBarDefaults.colors(
+                backgroundColor = backgroundColor,
+                accessoryBackgroundColor = backgroundColor,
+            ),
+            sizes = FloatingTabBarDefaults.sizes(
+                tabBarContentPadding = PaddingValues(vertical = 4.dp, horizontal = 4.dp),
+                tabExpandedContentPadding = PaddingValues(vertical = 4.dp, horizontal = 6.dp),
+                tabInlineContentPadding = PaddingValues(8.dp),
+                tabWidth = tabWidth,
+            ),
+            backdrop = if (useGlass) appBackdrop else null,
+            accentColor = tabTextColor,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                items.forEach { item ->
-                    val interaction = remember { MutableInteractionSource() }
-                    val accent = item.accentColor ?: tokens.cyanAccent
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .weight(1f)
-                            .glassPressScale(interaction, 0.94f)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(
-                                if (item.selected) {
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            accent.copy(alpha = if (tokens.isDark) 0.30f else 0.20f),
-                                            accent.copy(alpha = if (tokens.isDark) 0.16f else 0.10f),
-                                        ),
-                                    )
-                                } else {
-                                    Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
-                                },
-                            )
-                            .border(
-                                width = if (item.selected) 0.9.dp else 0.dp,
-                                color = if (item.selected) accent.copy(alpha = 0.65f) else Color.Transparent,
-                                shape = RoundedCornerShape(999.dp),
-                            )
-                            .clickable(
-                                interactionSource = interaction,
-                                indication = null,
-                                role = Role.Tab,
-                                onClick = item.onClick,
-                            )
-                            .padding(vertical = 6.dp, horizontal = 4.dp),
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Icon(
-                                imageVector = item.icon,
-                                contentDescription = item.label,
-                                tint = if (item.selected) {
-                                    if (tokens.isDark) Color.White else accent
-                                } else {
-                                    tokens.textSecondary
-                                },
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text(
-                                text = item.label,
-                                color = if (item.selected) {
-                                    if (tokens.isDark) Color(0xFFE6FAFF) else accent
-                                } else {
-                                    tokens.textSecondary
-                                },
-                                fontSize = 10.sp,
-                                fontWeight = if (item.selected) FontWeight.SemiBold else FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
+            mainItems.forEach { item ->
+                val isSelected = item.id == selectedTabKey
+                tab(
+                    key = item.id,
+                    title = {
+                        Text(
+                            text = item.label,
+                            color = if (isSelected) selectedContentColor else unselectedContentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontSize = 10.sp,
+                        )
+                    },
+                    icon = {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = item.label,
+                            tint = if (isSelected) selectedContentColor else unselectedContentColor,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    },
+                    onClick = item.onClick,
+                )
+            }
+
+            if (standaloneItem != null) {
+                val searchActive = standaloneItem.selected
+                standaloneTab(
+                    key = standaloneItem.id,
+                    title = {
+                        Text(
+                            text = standaloneItem.label,
+                            color = if (searchActive) selectedContentColor else unselectedContentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontSize = 10.sp,
+                        )
+                    },
+                    icon = {
+                        Icon(
+                            imageVector = if (searchActive) Icons.Rounded.Close else standaloneItem.icon,
+                            contentDescription = standaloneItem.label,
+                            tint = if (searchActive) selectedContentColor else unselectedContentColor,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    },
+                    onClick = standaloneItem.onClick,
+                )
             }
         }
     }

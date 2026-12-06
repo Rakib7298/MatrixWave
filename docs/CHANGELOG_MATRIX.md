@@ -4,6 +4,18 @@ All notable Matrix Player customizations layered onto upstream **BeatWave** (`vo
 
 ---
 
+## [Matrix Wave 1.0.9] — 2026-12-06
+
+### Upgraded — 100% Home-Matched Real Liquid Glass Panels & Home Cleanup
+- **Home-Style Real Liquid Glass Bottom Menu (`VideoIptvGlassComponents.kt`, `VideoHomeScreen.kt`, `IptvMenuScreen.kt`):**
+  - Rebuilt `GlassSectionBottomNav` on top of the exact same `FloatingTabBar` + `Modifier.liquidGlass` + `ContinuousRoundedRectangle(percent = 50)` engine used by Home's `AppFloatingNavBar` — featuring live GPU backdrop refraction, background color reflection, draggable spring selection puck, specular rim highlight, and detached circular Search pill.
+- **Home-Style Real Liquid Glass Top Floating Panel (`VideoIptvGlassComponents.kt`, `VideoHomeScreen.kt`, `IptvMenuScreen.kt`):**
+  - Upgraded `GlassTopBar` to sample each screen's live `LayerBackdrop` via `Modifier.liquidGlass` so scrolling thumbnails, channel logos, and Bento cards refract and reflect live through both top and bottom floating capsules (while skipping MainActivity's redundant outer backdrop capture on Video/IPTV routes).
+- **Home Screen Duplicate Profile Cleanup (`MainActivity.kt`):**
+  - Removed the duplicate top-right profile/account icon from Home's `TopAppBar`, keeping only the clean Profile / Account Quick Glass button in Home's greeting row.
+
+---
+
 ## [Matrix Wave 1.0.8] — 2026-12-06
 
 ### Upgraded — IPTV Channel Checking System
