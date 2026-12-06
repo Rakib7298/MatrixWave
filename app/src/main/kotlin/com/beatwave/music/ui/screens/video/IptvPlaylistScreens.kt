@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.beatwave.music.ui.component.MatrixGlassCard
+import com.beatwave.music.ui.component.formatFileSize
 import com.beatwave.music.ui.theme.LocalMatrixPalette
 import com.beatwave.music.video.data.IptvPlaylistEntity
 import com.beatwave.music.video.data.IptvSourceTypes

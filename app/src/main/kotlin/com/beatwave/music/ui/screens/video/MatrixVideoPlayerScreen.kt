@@ -5,6 +5,7 @@
 
 package com.beatwave.music.ui.screens.video
 
+import com.beatwave.music.ui.component.formatVideoDuration
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Context
