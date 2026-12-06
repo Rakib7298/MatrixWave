@@ -94,6 +94,7 @@ import com.beatwave.music.ui.screens.settings.integrations.IntegrationScreen
 import com.beatwave.music.ui.screens.settings.integrations.LastFMSettings
 import com.beatwave.music.ui.screens.settings.integrations.ListenTogetherSettings
 import com.beatwave.music.ui.screens.video.AddIptvPlaylistScreen
+import com.beatwave.music.ui.screens.video.IptvMenuScreen
 import com.beatwave.music.ui.screens.video.IptvPlaylistManagerScreen
 import com.beatwave.music.ui.screens.video.MatrixVideoPlayerScreen
 import com.beatwave.music.ui.screens.video.VideoHomeScreen
@@ -136,6 +137,10 @@ fun NavGraphBuilder.navigationBuilder(
 
     sharedComposable(Screens.Video.route) {
         VideoHomeScreen(navController)
+    }
+
+    sharedComposable("iptv") {
+        IptvMenuScreen(navController)
     }
 
     sharedComposable("video/playlists") {

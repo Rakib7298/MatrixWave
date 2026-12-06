@@ -1,5 +1,5 @@
 /**
- * Matrix Wave — Video & IPTV Module (C) 2026
+ * Matrix Wave — Redesigned Crystal Liquid Glass Video Menu (C) 2026
  * Licensed under GPL-3.0
  */
 
@@ -7,40 +7,53 @@ package com.beatwave.music.ui.screens.video
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Favorite
@@ -48,32 +61,34 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LiveTv
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SatelliteAlt
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -87,8 +102,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,41 +111,35 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
-import coil3.compose.AsyncImage
+import com.beatwave.music.LocalPlayerAwareWindowInsets
 import com.beatwave.music.constants.VideoDefaultSortKey
-import com.beatwave.music.ui.component.MatrixGlassCard
-import com.beatwave.music.ui.theme.LocalMatrixPalette
+import com.beatwave.music.constants.VideoGridLayoutKey
+import com.beatwave.music.ui.component.CachedVideoThumbnail
+import com.beatwave.music.ui.component.CrystalGlassSurface
+import com.beatwave.music.ui.component.GlassContinueWatchingCard
+import com.beatwave.music.ui.component.GlassMediaCard
+import com.beatwave.music.ui.component.GlassSearchField
+import com.beatwave.music.ui.component.GlassSectionHeader
+import com.beatwave.music.ui.component.GlassStatCard
+import com.beatwave.music.ui.component.GlassTopBar
+import com.beatwave.music.ui.component.formatFileSize
+import com.beatwave.music.ui.component.formatVideoDuration
+import com.beatwave.music.ui.component.rememberGlassThemeTokens
 import com.beatwave.music.utils.rememberPreference
 import com.beatwave.music.video.PlayableVideoEntry
-import com.beatwave.music.video.data.IptvChannelEntity
-import com.beatwave.music.video.data.IptvPlaylistEntity
-import com.beatwave.music.video.data.LocalVideoPlaylistEntity
-import com.beatwave.music.video.data.VideoMediaTypes
 import com.beatwave.music.video.data.VideoPlaybackHistoryEntity
-import com.beatwave.music.video.health.ChannelSortMode
 import com.beatwave.music.video.local.LocalVideoFolder
 import com.beatwave.music.video.local.LocalVideoItem
 import com.beatwave.music.video.local.LocalVideoSortMode
-import com.beatwave.music.video.local.LocalVideoThumbnailLoader
-import java.util.Locale
 
-private enum class VideoHubCategory(val label: String) {
-    ALL_VIDEOS("All Videos"),
-    IPTV_CHANNELS("IPTV Channels"),
-    FOLDERS("Folders"),
-    RECENTLY_ADDED("Recently Added"),
-    RECENTLY_PLAYED("Recently Played"),
-    FAVORITES("Favorites"),
-    PLAYLISTS("Playlists"),
-}
-
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun VideoHomeScreen(
     navController: NavController,
     viewModel: VideoHubViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
-    val palette = LocalMatrixPalette.current
+    val tokens = rememberGlassThemeTokens()
 
     val localVideos by viewModel.sortedFilteredLocalVideos.collectAsState()
     val allLocalVideos by viewModel.localVideos.collectAsState()
@@ -139,42 +147,37 @@ fun VideoHomeScreen(
     val duplicates by viewModel.duplicateGroups.collectAsState()
     val isScanningLocal by viewModel.isScanningLocal.collectAsState()
     val localSortMode by viewModel.localSortMode.collectAsState()
+    val videoFilter by viewModel.videoFilter.collectAsState()
+    val selectedFolderFilter by viewModel.selectedVideoFolder.collectAsState()
     val localFavorites by viewModel.localFavoriteUris.collectAsState()
     val localPlaylists by viewModel.localVideoPlaylists.collectAsState()
 
-    val iptvPlaylists by viewModel.playlists.collectAsState()
-    val iptvChannels by viewModel.filteredSortedChannels.collectAsState()
-    val allIptvChannels by viewModel.allChannels.collectAsState()
-    val channelGroups by viewModel.channelGroups.collectAsState()
-    val selectedGroup by viewModel.selectedGroup.collectAsState()
-    val selectedPlaylistId by viewModel.selectedPlaylistId.collectAsState()
-    val availabilityFilter by viewModel.availabilityFilter.collectAsState()
-    val channelSortMode by viewModel.channelSortMode.collectAsState()
-    val isProbingHealth by viewModel.isProbingHealth.collectAsState()
-
+    val visibleIptvChannels by viewModel.visibleChannels.collectAsState()
+    val continueWatching by viewModel.continueWatchingItems.collectAsState()
     val playbackHistory by viewModel.playbackHistory.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val statusBanner by viewModel.statusBanner.collectAsState()
 
     val defaultSortName by rememberPreference(VideoDefaultSortKey, defaultValue = LocalVideoSortMode.DATE.name)
+    var isGridLayout by rememberPreference(VideoGridLayoutKey, defaultValue = true)
     LaunchedEffect(defaultSortName) {
         viewModel.setLocalSortMode(LocalVideoSortMode.fromNameOrDefault(defaultSortName))
     }
 
-    var selectedCategoryName by rememberSaveable { mutableStateOf(VideoHubCategory.ALL_VIDEOS.name) }
-    val selectedCategory = remember(selectedCategoryName) {
-        VideoHubCategory.entries.firstOrNull { it.name == selectedCategoryName } ?: VideoHubCategory.ALL_VIDEOS
-    }
-
     var showSearchBar by rememberSaveable { mutableStateOf(false) }
+    var browsingFolders by rememberSaveable { mutableStateOf(false) }
     var activeFolderPath by rememberSaveable { mutableStateOf<String?>(null) }
-    var inspectedChannel by remember { mutableStateOf<IptvChannelEntity?>(null) }
-    var showDuplicatesDialog by remember { mutableStateOf(false) }
+
+    // Sheets & Dialogs
+    var showAddSheet by remember { mutableStateOf(false) }
+    var showFilterSheet by remember { mutableStateOf(false) }
+    var showContinueWatchingSheet by remember { mutableStateOf(false) }
+    var optionsVideo by remember { mutableStateOf<LocalVideoItem?>(null) }
+    var infoVideo by remember { mutableStateOf<LocalVideoItem?>(null) }
     var videoToAddToPlaylist by remember { mutableStateOf<LocalVideoItem?>(null) }
-    var showCreateLocalPlaylistDialog by remember { mutableStateOf(false) }
-    var newLocalPlaylistName by remember { mutableStateOf("") }
-    var showSortDropdown by remember { mutableStateOf(false) }
-    var showChannelSortDropdown by remember { mutableStateOf(false) }
+    var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var newPlaylistName by remember { mutableStateOf("") }
+    var showDuplicatesDialog by remember { mutableStateOf(false) }
 
     val videoPermission = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -212,114 +215,82 @@ fun VideoHomeScreen(
     }
 
     val historyByKey = remember(playbackHistory) { playbackHistory.associateBy { it.mediaKey } }
-    val playlistNameById = remember(iptvPlaylists) { iptvPlaylists.associate { it.id to it.name } }
+
+    val statusTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val playerAwareBottom = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
+    val topBarClearance = statusTopPadding + 80.dp
+    val bottomClearance = maxOf(playerAwareBottom, 96.dp) + 28.dp
+
+    val displayVideos = remember(browsingFolders, activeFolderPath, localVideos) {
+        val folderPath = activeFolderPath
+        if (browsingFolders && folderPath != null) {
+            localVideos.filter { it.folderPath == folderPath }
+        } else {
+            localVideos
+        }
+    }
+
+    fun resumeHistoryEntry(entry: VideoPlaybackHistoryEntity) {
+        viewModel.sessionHolder.openSingleEntry(
+            PlayableVideoEntry(
+                mediaKey = entry.mediaKey,
+                title = entry.title,
+                uri = entry.uri,
+                subtitle = entry.subtitle,
+                logoUrl = entry.logoOrThumbUrl,
+                isLiveIptv = entry.isLive,
+                channelId = entry.channelId,
+                durationMs = entry.durationMs,
+                resumePositionMs = entry.positionMs,
+            ),
+        )
+        navController.navigate("video_player")
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(
-                        palette.surfaceDeep,
-                        palette.surfaceDeep.copy(alpha = 0.96f),
-                        Color(0xFF05070D),
-                    ),
+                    colors = listOf(tokens.bgTop, tokens.bgMid, tokens.bgBottom),
                 ),
             ),
     ) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 128.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+        // Scrollable Video Content — strictly independent from the persistent floating GlassTopBar
+        LazyVerticalGrid(
+            columns = if (isGridLayout) GridCells.Adaptive(minSize = 158.dp) else GridCells.Fixed(1),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 14.dp,
+                end = 14.dp,
+                top = topBarClearance,
+                bottom = bottomClearance,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 1. Liquid Glass Main Header
-            item(key = "header") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+            // 1. Collapsible Glass Search Bar
+            item(key = "video_search", span = { GridItemSpan(maxLineSpan) }) {
+                AnimatedVisibility(
+                    visible = showSearchBar,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically(),
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Video",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = "${allLocalVideos.size} local • ${allIptvChannels.size} IPTV channels",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(
-                            onClick = {
-                                showSearchBar = !showSearchBar
-                                if (!showSearchBar) viewModel.setSearchQuery("")
-                            },
-                        ) {
-                            Icon(
-                                imageVector = if (showSearchBar) Icons.Rounded.Close else Icons.Rounded.Search,
-                                contentDescription = "Search",
-                            )
-                        }
-                        IconButton(onClick = { navController.navigate("video/playlists") }) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
-                                contentDescription = "IPTV Playlists",
-                            )
-                        }
-                        IconButton(onClick = { navController.navigate("video/add_playlist") }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = "Add IPTV Playlist",
-                            )
-                        }
-                        IconButton(onClick = { navController.navigate("video/settings") }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Settings,
-                                contentDescription = "Video Settings",
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 2. Search Bar (collapsible)
-            item(key = "search") {
-                AnimatedVisibility(visible = showSearchBar) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { viewModel.setSearchQuery(it) },
-                        placeholder = { Text("Search local videos, folders, or IPTV channels...") },
-                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { viewModel.setSearchQuery("") }) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Clear")
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth(),
+                    GlassSearchField(
+                        query = searchQuery,
+                        onQueryChange = { viewModel.setSearchQuery(it) },
+                        placeholder = "Search title, file name, folder, resolution...",
                     )
                 }
             }
 
-            // 3. Status Banner
+            // 2. Status Banner (if any)
             statusBanner?.let { banner ->
-                item(key = "status_banner") {
+                item(key = "video_status_banner", span = { GridItemSpan(maxLineSpan) }) {
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = palette.primaryAccent.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, palette.primaryAccent.copy(alpha = 0.45f)),
+                        shape = RoundedCornerShape(16.dp),
+                        color = tokens.cyanAccent.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, tokens.cyanAccent.copy(alpha = 0.45f)),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
@@ -328,6 +299,7 @@ fun VideoHomeScreen(
                         ) {
                             Text(
                                 text = banner,
+                                color = tokens.textPrimary,
                                 style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.weight(1f),
                             )
@@ -335,79 +307,11 @@ fun VideoHomeScreen(
                                 onClick = { viewModel.clearStatusBanner() },
                                 modifier = Modifier.size(24.dp),
                             ) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Dismiss", modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 4. Quick Source Actions (Open File / Import IPTV / Manage)
-            item(key = "quick_actions") {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        QuickGlassActionPill(
-                            icon = Icons.Rounded.FolderOpen,
-                            label = "Open File",
-                            onClick = { openSafVideoLauncher.launch(arrayOf("video/*")) },
-                        )
-                    }
-                    item {
-                        QuickGlassActionPill(
-                            icon = Icons.Rounded.LiveTv,
-                            label = "Add IPTV / Git",
-                            onClick = { navController.navigate("video/add_playlist") },
-                        )
-                    }
-                    item {
-                        QuickGlassActionPill(
-                            icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
-                            label = "Playlists (${iptvPlaylists.size})",
-                            onClick = { navController.navigate("video/playlists") },
-                        )
-                    }
-                    item {
-                        QuickGlassActionPill(
-                            icon = Icons.Rounded.Refresh,
-                            label = if (isScanningLocal) "Scanning..." else "Rescan",
-                            onClick = {
-                                if (hasVideoPermission) viewModel.scanLocalVideos()
-                                else permissionLauncher.launch(videoPermission)
-                            },
-                        )
-                    }
-                }
-            }
-
-            // 5. Continue Watching / Recently Played Hero Strip
-            if (playbackHistory.isNotEmpty() && selectedCategory != VideoHubCategory.RECENTLY_PLAYED) {
-                item(key = "continue_watching") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = "Continue Watching",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(playbackHistory.take(8), key = { it.mediaKey }) { item ->
-                                ContinueWatchingCard(
-                                    item = item,
-                                    onClick = {
-                                        viewModel.sessionHolder.openSingleEntry(
-                                            PlayableVideoEntry(
-                                                mediaKey = item.mediaKey,
-                                                title = item.title,
-                                                uri = item.uri,
-                                                subtitle = item.subtitle,
-                                                logoUrl = item.logoOrThumbUrl,
-                                                isLiveIptv = item.isLive,
-                                                channelId = item.channelId,
-                                                durationMs = item.durationMs,
-                                                resumePositionMs = item.positionMs,
-                                            ),
-                                        )
-                                        navController.navigate("video_player")
-                                    },
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = "Dismiss",
+                                    tint = tokens.textPrimary,
+                                    modifier = Modifier.size(16.dp),
                                 )
                             }
                         }
@@ -415,39 +319,53 @@ fun VideoHomeScreen(
                 }
             }
 
-            // 6. Category Navigation Chips
-            item(key = "categories") {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(VideoHubCategory.entries) { cat ->
-                        FilterChip(
-                            selected = selectedCategory == cat,
-                            onClick = {
-                                selectedCategoryName = cat.name
-                                activeFolderPath = null
-                            },
-                            label = {
-                                val badge = when (cat) {
-                                    VideoHubCategory.ALL_VIDEOS -> if (allLocalVideos.isNotEmpty()) " (${allLocalVideos.size})" else ""
-                                    VideoHubCategory.IPTV_CHANNELS -> if (allIptvChannels.isNotEmpty()) " (${allIptvChannels.size})" else ""
-                                    VideoHubCategory.FOLDERS -> if (folders.isNotEmpty()) " (${folders.size})" else ""
-                                    else -> ""
-                                }
-                                Text("${cat.label}$badge")
-                            },
-                        )
-                    }
+            // 3. Three Equal-Width Glass Statistics Cards (Local · IPTV · Folders) — Reference Image A
+            item(key = "video_stats_row", span = { GridItemSpan(maxLineSpan) }) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    GlassStatCard(
+                        icon = Icons.Rounded.Smartphone,
+                        count = allLocalVideos.size,
+                        label = "Local",
+                        accentColor = tokens.cyanAccent,
+                        selected = !browsingFolders,
+                        onClick = {
+                            browsingFolders = false
+                            activeFolderPath = null
+                            viewModel.setSelectedVideoFolder(null)
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    GlassStatCard(
+                        icon = Icons.Rounded.SatelliteAlt,
+                        count = visibleIptvChannels.size,
+                        label = "IPTV",
+                        accentColor = tokens.indigoAccent,
+                        selected = false,
+                        onClick = { navController.navigate("iptv") },
+                        modifier = Modifier.weight(1f),
+                    )
+                    GlassStatCard(
+                        icon = Icons.Rounded.Folder,
+                        count = folders.size,
+                        label = "Folders",
+                        accentColor = tokens.mintAccent,
+                        selected = browsingFolders,
+                        onClick = {
+                            browsingFolders = !browsingFolders
+                            activeFolderPath = null
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
 
-            // 7. Runtime Video Permission Card (for local video tabs when permission not granted)
-            if (!hasVideoPermission && selectedCategory in setOf(
-                    VideoHubCategory.ALL_VIDEOS,
-                    VideoHubCategory.FOLDERS,
-                    VideoHubCategory.RECENTLY_ADDED,
-                )
-            ) {
-                item(key = "permission_card") {
-                    MatrixGlassCard(modifier = Modifier.fillMaxWidth()) {
+            // 4. Runtime Video Permission Card (when MediaStore video access not yet granted)
+            if (!hasVideoPermission) {
+                item(key = "video_permission_card", span = { GridItemSpan(maxLineSpan) }) {
+                    CrystalGlassSurface(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -459,25 +377,26 @@ fun VideoHomeScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.VideoLibrary,
                                     contentDescription = null,
-                                    tint = palette.secondaryAccent,
+                                    tint = tokens.cyanAccent,
                                 )
                                 Text(
                                     text = "Access Device Videos",
+                                    color = tokens.textPrimary,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             }
                             Text(
-                                text = "Grant video media permission to automatically scan all device videos, folders, thumbnails, and duplicates. Or pick a single video using Open File above.",
+                                text = "Grant video permission to index your local videos, folders, and thumbnails, or open a single file directly.",
+                                color = tokens.textSecondary,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Button(onClick = { permissionLauncher.launch(videoPermission) }) {
-                                    Text("Grant Video Access")
+                                    Text("Grant Access")
                                 }
                                 OutlinedButton(onClick = { openSafVideoLauncher.launch(arrayOf("video/*")) }) {
-                                    Text("Open Single File")
+                                    Text("Open File")
                                 }
                             }
                         }
@@ -485,579 +404,753 @@ fun VideoHomeScreen(
                 }
             }
 
-            // 8. Category-Specific Content
-            when (selectedCategory) {
-                VideoHubCategory.ALL_VIDEOS,
-                VideoHubCategory.RECENTLY_ADDED,
-                -> {
-                    val displayList = if (selectedCategory == VideoHubCategory.RECENTLY_ADDED) {
-                        localVideos.sortedByDescending { it.dateAddedSec }
-                    } else {
-                        localVideos
-                    }
-
-                    item(key = "local_toolbar") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = if (selectedCategory == VideoHubCategory.RECENTLY_ADDED) {
-                                    "Recently Added (${displayList.size})"
-                                } else {
-                                    "Local Videos (${displayList.size})"
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (duplicates.isNotEmpty()) {
-                                    TextButton(onClick = { showDuplicatesDialog = true }) {
-                                        Icon(
-                                            Icons.Rounded.WarningAmber,
-                                            contentDescription = null,
-                                            tint = Color(0xFFFBBF24),
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("${duplicates.size} Dupes", color = Color(0xFFFBBF24))
-                                    }
-                                }
-                                if (selectedCategory == VideoHubCategory.ALL_VIDEOS) {
-                                    Box {
-                                        TextButton(onClick = { showSortDropdown = true }) {
-                                            Icon(Icons.Rounded.Sort, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(localSortMode.label)
-                                        }
-                                        DropdownMenu(
-                                            expanded = showSortDropdown,
-                                            onDismissRequest = { showSortDropdown = false },
-                                        ) {
-                                            LocalVideoSortMode.entries.forEach { mode ->
-                                                DropdownMenuItem(
-                                                    text = { Text(mode.label) },
-                                                    onClick = {
-                                                        viewModel.setLocalSortMode(mode)
-                                                        showSortDropdown = false
-                                                    },
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
+            // 5. Continue Watching Section (Horizontal Glass Carousel) — Reference Image A
+            if (continueWatching.isNotEmpty() && !browsingFolders) {
+                item(key = "continue_watching_section", span = { GridItemSpan(maxLineSpan) }) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        GlassSectionHeader(
+                            icon = Icons.Rounded.AutoAwesome,
+                            title = "Continue Watching",
+                            actionLabel = "See all",
+                            showChevron = true,
+                            onActionClick = { showContinueWatchingSheet = true },
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(continueWatching.take(10), key = { it.mediaKey }) { entry ->
+                                GlassContinueWatchingCard(
+                                    item = entry,
+                                    onClick = { resumeHistoryEntry(entry) },
+                                )
                             }
-                        }
-                    }
-
-                    if (isScanningLocal && displayList.isEmpty()) {
-                        item(key = "scanning_spinner") {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 32.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CircularProgressIndicator()
-                            }
-                        }
-                    } else if (displayList.isEmpty() && hasVideoPermission) {
-                        item(key = "empty_videos") {
-                            EmptyStateGlassCard(
-                                title = "No Local Videos Found",
-                                message = "Tap Rescan or open a video directly from storage, or switch to IPTV Channels to stream live playlists.",
-                                actionLabel = "Open Video File",
-                                onAction = { openSafVideoLauncher.launch(arrayOf("video/*")) },
-                            )
-                        }
-                    } else {
-                        itemsIndexed(displayList, key = { _, v -> v.uri }) { idx, video ->
-                            val hist = historyByKey[video.uri]
-                            LocalVideoCard(
-                                video = video,
-                                isFavorite = video.uri in localFavorites,
-                                resumePositionMs = hist?.positionMs ?: 0L,
-                                onPlay = {
-                                    viewModel.openLocalVideoQueue(displayList, idx)
-                                    navController.navigate("video_player")
-                                },
-                                onToggleFavorite = { viewModel.toggleLocalVideoFavorite(video) },
-                                onAddToPlaylist = { videoToAddToPlaylist = video },
-                                onHideFolder = { viewModel.excludeFolder(video.folderPath) },
-                            )
                         }
                     }
                 }
+            }
 
-                VideoHubCategory.FOLDERS -> {
-                    val folderPath = activeFolderPath
-                    if (folderPath == null) {
-                        item(key = "folders_header") {
-                            Text(
-                                text = "Video Folders (${folders.size})",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                        if (folders.isEmpty()) {
-                            item(key = "empty_folders") {
-                                EmptyStateGlassCard(
-                                    title = "No Video Folders",
-                                    message = "Grant video permission or rescan to browse folders.",
-                                    actionLabel = "Rescan",
-                                    onAction = {
-                                        if (hasVideoPermission) viewModel.scanLocalVideos()
-                                        else permissionLauncher.launch(videoPermission)
-                                    },
-                                )
-                            }
-                        } else {
-                            items(folders, key = { it.path }) { folder ->
-                                LocalVideoFolderCard(
-                                    folder = folder,
-                                    onOpen = { activeFolderPath = folder.path },
-                                    onHide = { viewModel.excludeFolder(folder.path) },
-                                )
-                            }
-                        }
-                    } else {
-                        val folderVideos = localVideos.filter { it.folderPath == folderPath }
-                        item(key = "folder_back") {
+            // 6. Folder Browser Mode OR Video Library Section
+            if (browsingFolders && activeFolderPath == null) {
+                item(key = "folders_section_header", span = { GridItemSpan(maxLineSpan) }) {
+                    GlassSectionHeader(
+                        icon = Icons.Rounded.Folder,
+                        title = "Folders (${folders.size})",
+                        actionLabel = "All Videos",
+                        onActionClick = { browsingFolders = false },
+                    )
+                }
+                if (folders.isEmpty()) {
+                    item(key = "folders_empty", span = { GridItemSpan(maxLineSpan) }) {
+                        VideoEmptyGlassCard(
+                            title = "No Video Folders Indexed",
+                            message = "Grant media access or rescan to browse device video folders.",
+                            actionLabel = "Rescan",
+                            onAction = {
+                                if (hasVideoPermission) viewModel.scanLocalVideos()
+                                else permissionLauncher.launch(videoPermission)
+                            },
+                        )
+                    }
+                } else {
+                    items(folders, key = { it.path }) { folder ->
+                        VideoFolderGlassCard(
+                            folder = folder,
+                            onClick = { activeFolderPath = folder.path },
+                            onHide = { viewModel.excludeFolder(folder.path) },
+                        )
+                    }
+                }
+            } else {
+                // Library Header (or Active Folder Header)
+                item(key = "library_section_header", span = { GridItemSpan(maxLineSpan) }) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (browsingFolders && activeFolderPath != null) {
                             Row(
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 IconButton(onClick = { activeFolderPath = null }) {
-                                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to folders")
+                                    Icon(
+                                        Icons.AutoMirrored.Rounded.ArrowBack,
+                                        contentDescription = "Back to folders",
+                                        tint = tokens.textPrimary,
+                                    )
                                 }
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = folderPath.substringAfterLast('/'),
+                                        text = activeFolderPath!!.substringAfterLast('/'),
+                                        color = tokens.textPrimary,
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        text = "$folderPath • ${folderVideos.size} videos",
+                                        text = "${displayVideos.size} videos • $activeFolderPath",
+                                        color = tokens.textSecondary,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
-                        }
-                        itemsIndexed(folderVideos, key = { _, v -> v.uri }) { idx, video ->
-                            LocalVideoCard(
-                                video = video,
-                                isFavorite = video.uri in localFavorites,
-                                resumePositionMs = historyByKey[video.uri]?.positionMs ?: 0L,
-                                onPlay = {
-                                    viewModel.openLocalVideoQueue(folderVideos, idx)
-                                    navController.navigate("video_player")
-                                },
-                                onToggleFavorite = { viewModel.toggleLocalVideoFavorite(video) },
-                                onAddToPlaylist = { videoToAddToPlaylist = video },
-                                onHideFolder = {
-                                    viewModel.excludeFolder(video.folderPath)
-                                    activeFolderPath = null
-                                },
+                        } else {
+                            GlassSectionHeader(
+                                icon = Icons.Rounded.Layers,
+                                title = "Library",
+                                actionLabel = "Filter",
+                                actionIcon = Icons.Rounded.Tune,
+                                onActionClick = { showFilterSheet = true },
                             )
+                        }
+
+                        // Active Filter / Sort / Duplicate Indicator Row
+                        val hasActiveFilter = videoFilter != VideoLibraryFilter.ALL ||
+                            selectedFolderFilter != null ||
+                            duplicates.isNotEmpty()
+                        if (hasActiveFilter) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (videoFilter != VideoLibraryFilter.ALL) {
+                                    item(key = "chip_active_filter") {
+                                        FilterChip(
+                                            selected = true,
+                                            onClick = { viewModel.setVideoFilter(VideoLibraryFilter.ALL) },
+                                            label = { Text(videoFilter.label) },
+                                            trailingIcon = {
+                                                Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp))
+                                            },
+                                        )
+                                    }
+                                }
+                                if (selectedFolderFilter != null) {
+                                    item(key = "chip_active_folder") {
+                                        FilterChip(
+                                            selected = true,
+                                            onClick = { viewModel.setSelectedVideoFolder(null) },
+                                            label = { Text(selectedFolderFilter!!.substringAfterLast('/')) },
+                                            trailingIcon = {
+                                                Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp))
+                                            },
+                                        )
+                                    }
+                                }
+                                if (duplicates.isNotEmpty()) {
+                                    item(key = "chip_dupes") {
+                                        FilterChip(
+                                            selected = false,
+                                            onClick = { showDuplicatesDialog = true },
+                                            leadingIcon = {
+                                                Icon(
+                                                    Icons.Rounded.WarningAmber,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFFFBBF24),
+                                                    modifier = Modifier.size(15.dp),
+                                                )
+                                            },
+                                            label = { Text("${duplicates.size} Duplicates") },
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
 
-                VideoHubCategory.RECENTLY_PLAYED -> {
-                    item(key = "recent_header") {
-                        Text(
-                            text = "Recently Played (${playbackHistory.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                if (isScanningLocal && displayVideos.isEmpty()) {
+                    item(key = "video_loading", span = { GridItemSpan(maxLineSpan) }) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 36.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(color = tokens.cyanAccent)
+                        }
+                    }
+                } else if (displayVideos.isEmpty() && hasVideoPermission) {
+                    item(key = "video_empty", span = { GridItemSpan(maxLineSpan) }) {
+                        VideoEmptyGlassCard(
+                            title = if (searchQuery.isNotBlank() || videoFilter != VideoLibraryFilter.ALL) {
+                                "No Matching Videos"
+                            } else {
+                                "No Local Videos Found"
+                            },
+                            message = if (searchQuery.isNotBlank() || videoFilter != VideoLibraryFilter.ALL) {
+                                "Try clearing your search or filter, or switch to IPTV to stream live channels."
+                            } else {
+                                "Open a video file from storage, rescan local media, or tap IPTV above to add M3U playlists."
+                            },
+                            actionLabel = if (videoFilter != VideoLibraryFilter.ALL || searchQuery.isNotBlank()) {
+                                "Clear Filters"
+                            } else {
+                                "Open Video File"
+                            },
+                            onAction = {
+                                if (videoFilter != VideoLibraryFilter.ALL || searchQuery.isNotBlank()) {
+                                    viewModel.setVideoFilter(VideoLibraryFilter.ALL)
+                                    viewModel.setSelectedVideoFolder(null)
+                                    viewModel.setSearchQuery("")
+                                } else {
+                                    openSafVideoLauncher.launch(arrayOf("video/*"))
+                                }
+                            },
                         )
                     }
-                    if (playbackHistory.isEmpty()) {
-                        item(key = "empty_recent") {
-                            EmptyStateGlassCard(
-                                title = "No Recent Playback Yet",
-                                message = "Videos and IPTV channels you watch will appear here with automatic resume progress.",
-                                actionLabel = "Browse Local Videos",
-                                onAction = { selectedCategoryName = VideoHubCategory.ALL_VIDEOS.name },
-                            )
-                        }
-                    } else {
-                        items(playbackHistory, key = { it.mediaKey }) { entry ->
-                            HistoryRowCard(
-                                item = entry,
-                                onPlay = {
-                                    viewModel.sessionHolder.openSingleEntry(
-                                        PlayableVideoEntry(
-                                            mediaKey = entry.mediaKey,
-                                            title = entry.title,
-                                            uri = entry.uri,
-                                            subtitle = entry.subtitle,
-                                            logoUrl = entry.logoOrThumbUrl,
-                                            isLiveIptv = entry.isLive,
-                                            channelId = entry.channelId,
-                                            durationMs = entry.durationMs,
-                                            resumePositionMs = entry.positionMs,
-                                        ),
-                                    )
-                                    navController.navigate("video_player")
-                                },
-                            )
-                        }
-                    }
-                }
-
-                VideoHubCategory.FAVORITES -> {
-                    val favVideos = allLocalVideos.filter { it.uri in localFavorites }
-                    val favChannels = allIptvChannels.filter { it.isFavorite }
-
-                    if (favVideos.isEmpty() && favChannels.isEmpty()) {
-                        item(key = "empty_favs") {
-                            EmptyStateGlassCard(
-                                title = "No Favorite Videos or Channels",
-                                message = "Tap the heart icon on any local video or IPTV channel to keep it pinned here.",
-                                actionLabel = "Explore IPTV",
-                                onAction = { selectedCategoryName = VideoHubCategory.IPTV_CHANNELS.name },
-                            )
-                        }
-                    } else {
-                        if (favChannels.isNotEmpty()) {
-                            item(key = "fav_ch_hdr") {
-                                Text(
-                                    text = "Favorite IPTV Channels (${favChannels.size})",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                            itemsIndexed(favChannels, key = { _, c -> "fav_${c.id}" }) { idx, ch ->
-                                IptvChannelRowCard(
-                                    channel = ch,
-                                    onPlay = {
-                                        viewModel.openIptvChannelQueue(favChannels, idx)
-                                        navController.navigate("video_player")
-                                    },
-                                    onToggleFavorite = { viewModel.toggleChannelFavorite(ch) },
-                                    onInspect = { inspectedChannel = ch },
-                                )
-                            }
-                        }
-                        if (favVideos.isNotEmpty()) {
-                            item(key = "fav_vid_hdr") {
-                                Text(
-                                    text = "Favorite Local Videos (${favVideos.size})",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                            itemsIndexed(favVideos, key = { _, v -> "fav_${v.uri}" }) { idx, video ->
-                                LocalVideoCard(
-                                    video = video,
-                                    isFavorite = true,
-                                    resumePositionMs = historyByKey[video.uri]?.positionMs ?: 0L,
-                                    onPlay = {
-                                        viewModel.openLocalVideoQueue(favVideos, idx)
-                                        navController.navigate("video_player")
-                                    },
-                                    onToggleFavorite = { viewModel.toggleLocalVideoFavorite(video) },
-                                    onAddToPlaylist = { videoToAddToPlaylist = video },
-                                    onHideFolder = { viewModel.excludeFolder(video.folderPath) },
-                                )
-                            }
-                        }
-                    }
-                }
-
-                VideoHubCategory.IPTV_CHANNELS -> {
-                    // Playlist Filter + Group Filter + Sort + Health Check Controls
-                    item(key = "iptv_controls") {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = "IPTV Channels (${iptvChannels.size})",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    TextButton(
-                                        onClick = { viewModel.probeVisibleChannelsBatch() },
-                                        enabled = iptvChannels.isNotEmpty(),
-                                    ) {
-                                        if (isProbingHealth) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(14.dp),
-                                                strokeWidth = 2.dp,
-                                            )
-                                            Spacer(Modifier.width(6.dp))
-                                            Text("Stop Check")
-                                        } else {
-                                            Icon(Icons.Rounded.NetworkCheck, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text("Check Health")
-                                        }
-                                    }
-                                    Box {
-                                        TextButton(onClick = { showChannelSortDropdown = true }) {
-                                            Icon(Icons.Rounded.Sort, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(channelSortMode.label)
-                                        }
-                                        DropdownMenu(
-                                            expanded = showChannelSortDropdown,
-                                            onDismissRequest = { showChannelSortDropdown = false },
-                                        ) {
-                                            ChannelSortMode.entries.forEach { mode ->
-                                                DropdownMenuItem(
-                                                    text = { Text(mode.label) },
-                                                    onClick = {
-                                                        viewModel.setChannelSortMode(mode)
-                                                        showChannelSortDropdown = false
-                                                    },
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Availability chips
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                item {
-                                    FilterChip(
-                                        selected = availabilityFilter == "ALL",
-                                        onClick = { viewModel.setAvailabilityFilter("ALL") },
-                                        label = { Text("All") },
-                                    )
-                                }
-                                item {
-                                    FilterChip(
-                                        selected = availabilityFilter == "ONLINE",
-                                        onClick = { viewModel.setAvailabilityFilter("ONLINE") },
-                                        label = { Text("Online Verified") },
-                                    )
-                                }
-                                item {
-                                    FilterChip(
-                                        selected = availabilityFilter == "FAVORITES",
-                                        onClick = { viewModel.setAvailabilityFilter("FAVORITES") },
-                                        label = { Text("Favorites") },
-                                    )
-                                }
-                                // Playlist filter chips
-                                if (iptvPlaylists.size > 1) {
-                                    items(iptvPlaylists, key = { "plf_${it.id}" }) { pl ->
-                                        FilterChip(
-                                            selected = selectedPlaylistId == pl.id,
-                                            onClick = {
-                                                viewModel.setSelectedPlaylistId(
-                                                    if (selectedPlaylistId == pl.id) null else pl.id,
-                                                )
-                                            },
-                                            label = { Text(pl.name, maxLines = 1) },
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Category / Group filter chips
-                            if (channelGroups.size > 1) {
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    item {
-                                        FilterChip(
-                                            selected = selectedGroup == null,
-                                            onClick = { viewModel.setSelectedGroup(null) },
-                                            label = { Text("All Groups") },
-                                        )
-                                    }
-                                    items(channelGroups.take(40)) { grp ->
-                                        FilterChip(
-                                            selected = selectedGroup.equals(grp, ignoreCase = true),
-                                            onClick = {
-                                                viewModel.setSelectedGroup(
-                                                    if (selectedGroup.equals(grp, ignoreCase = true)) null else grp,
-                                                )
-                                            },
-                                            label = { Text(grp, maxLines = 1) },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if (iptvChannels.isEmpty()) {
-                        item(key = "empty_iptv") {
-                            EmptyStateGlassCard(
-                                title = if (allIptvChannels.isEmpty()) "No IPTV Playlists Imported Yet" else "No Matching Channels",
-                                message = if (allIptvChannels.isEmpty()) {
-                                    "Import an M3U, M3U8, GitHub/GitLab raw playlist, or local playlist file. Playlists are saved permanently and can auto-sync."
-                                } else {
-                                    "Try clearing search or group/online filters."
-                                },
-                                actionLabel = if (allIptvChannels.isEmpty()) "Add IPTV Playlist" else "Clear Filters",
-                                onAction = {
-                                    if (allIptvChannels.isEmpty()) {
-                                        navController.navigate("video/add_playlist")
-                                    } else {
-                                        viewModel.setSearchQuery("")
-                                        viewModel.setSelectedGroup(null)
-                                        viewModel.setSelectedPlaylistId(null)
-                                        viewModel.setAvailabilityFilter("ALL")
-                                    }
-                                },
-                            )
-                        }
-                    } else {
-                        itemsIndexed(iptvChannels, key = { _, ch -> ch.id }) { idx, ch ->
-                            IptvChannelRowCard(
-                                channel = ch,
-                                onPlay = {
-                                    viewModel.openIptvChannelQueue(iptvChannels, idx)
-                                    navController.navigate("video_player")
-                                },
-                                onToggleFavorite = { viewModel.toggleChannelFavorite(ch) },
-                                onInspect = { inspectedChannel = ch },
-                            )
-                        }
-                    }
-                }
-
-                VideoHubCategory.PLAYLISTS -> {
-                    item(key = "iptv_pl_hdr") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = "IPTV Playlists (${iptvPlaylists.size})",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            TextButton(onClick = { navController.navigate("video/playlists") }) {
-                                Text("Manage All")
-                            }
-                        }
-                    }
-                    if (iptvPlaylists.isEmpty()) {
-                        item(key = "empty_iptv_pl") {
-                            EmptyStateGlassCard(
-                                title = "No Saved IPTV Playlists",
-                                message = "Add M3U/M3U8 URLs, GitHub playlist repos, or local files to build your permanent IPTV hub.",
-                                actionLabel = "Import Playlist",
-                                onAction = { navController.navigate("video/add_playlist") },
-                            )
-                        }
-                    } else {
-                        items(iptvPlaylists, key = { "iptv_pl_${it.id}" }) { pl ->
-                            IptvPlaylistSummaryCard(
-                                playlist = pl,
-                                onOpenChannels = {
-                                    viewModel.setSelectedPlaylistId(pl.id)
-                                    selectedCategoryName = VideoHubCategory.IPTV_CHANNELS.name
-                                },
-                                onSync = { viewModel.syncPlaylist(pl.id) },
-                            )
-                        }
-                    }
-
-                    item(key = "local_pl_hdr") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = "Custom Local Video Playlists (${localPlaylists.size})",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            TextButton(onClick = { showCreateLocalPlaylistDialog = true }) {
-                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("New")
-                            }
-                        }
-                    }
-
-                    if (localPlaylists.isEmpty()) {
-                        item(key = "empty_local_pl") {
-                            Text(
-                                text = "Create custom local video playlists and add videos from any card's overflow menu.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    } else {
-                        items(localPlaylists, key = { "lpl_${it.id}" }) { lpl ->
-                            LocalVideoPlaylistCard(
-                                playlist = lpl,
-                                viewModel = viewModel,
-                                allLocalVideos = allLocalVideos,
-                                onPlayQueue = { vids ->
-                                    if (vids.isNotEmpty()) {
-                                        viewModel.openLocalVideoQueue(vids, 0)
-                                        navController.navigate("video_player")
-                                    }
-                                },
-                                onDelete = { viewModel.deleteLocalVideoPlaylist(lpl.id) },
-                            )
-                        }
+                } else {
+                    itemsIndexed(displayVideos, key = { _, v -> v.uri }) { idx, video ->
+                        GlassMediaCard(
+                            video = video,
+                            isFavorite = video.uri in localFavorites,
+                            resumePositionMs = historyByKey[video.uri]?.positionMs ?: 0L,
+                            isGridMode = isGridLayout,
+                            onPlay = {
+                                viewModel.openLocalVideoQueue(displayVideos, idx)
+                                navController.navigate("video_player")
+                            },
+                            onToggleFavorite = { viewModel.toggleLocalVideoFavorite(video) },
+                            onShare = { viewModel.shareLocalVideo(context, video) },
+                            onMoreClick = { optionsVideo = video },
+                        )
                     }
                 }
             }
         }
-    }
 
-    // Channel Details Sheet
-    inspectedChannel?.let { ch ->
-        val freshChannel = allIptvChannels.firstOrNull { it.id == ch.id } ?: ch
-        IptvChannelDetailsSheet(
-            channel = freshChannel,
-            playlistName = playlistNameById[freshChannel.playlistId] ?: "IPTV Playlist",
-            onPlay = {
-                val list = iptvChannels.ifEmpty { listOf(freshChannel) }
-                val startIdx = list.indexOfFirst { it.id == freshChannel.id }.coerceAtLeast(0)
-                viewModel.openIptvChannelQueue(list, startIdx)
-                navController.navigate("video_player")
+        // Persistent Floating Glass Video Top Bar — NEVER scrolls away, NEVER collapses!
+        GlassTopBar(
+            title = "Video",
+            leadingIcon = Icons.Rounded.PlayArrow,
+            isGridLayout = isGridLayout,
+            isSearchActive = showSearchBar,
+            onSearchClick = {
+                showSearchBar = !showSearchBar
+                if (!showSearchBar) viewModel.setSearchQuery("")
             },
-            onToggleFavorite = { viewModel.toggleChannelFavorite(freshChannel) },
-            onProbeHealth = { viewModel.probeSingleChannel(freshChannel) },
-            onDeleteChannel = {
-                viewModel.deleteChannel(freshChannel)
-                inspectedChannel = null
-            },
-            onDismiss = { inspectedChannel = null },
+            onToggleLayoutClick = { isGridLayout = !isGridLayout },
+            onAddClick = { showAddSheet = true },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
         )
     }
 
-    // Duplicate Videos Dialog
+    // ===== Quick Add / Import Glass Sheet =====
+    if (showAddSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showAddSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = tokens.bgMid,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "Video & IPTV Actions",
+                    color = tokens.textPrimary,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                SheetActionRow(
+                    icon = Icons.Rounded.FolderOpen,
+                    title = "Open Local Video File",
+                    subtitle = "Pick any video file via Android storage picker",
+                    accent = tokens.cyanAccent,
+                    onClick = {
+                        showAddSheet = false
+                        openSafVideoLauncher.launch(arrayOf("video/*"))
+                    },
+                )
+                SheetActionRow(
+                    icon = Icons.Rounded.SatelliteAlt,
+                    title = "Open IPTV Dashboard",
+                    subtitle = "${visibleIptvChannels.size} channels • Live Now, Categories & Favorites",
+                    accent = tokens.indigoAccent,
+                    onClick = {
+                        showAddSheet = false
+                        navController.navigate("iptv")
+                    },
+                )
+                SheetActionRow(
+                    icon = Icons.Rounded.Add,
+                    title = "Import IPTV Playlist (M3U / URL / Git)",
+                    subtitle = "Add remote M3U/M3U8, GitHub repo, or local file",
+                    accent = tokens.mintAccent,
+                    onClick = {
+                        showAddSheet = false
+                        navController.navigate("video/add_playlist")
+                    },
+                )
+                SheetActionRow(
+                    icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                    title = "Manage IPTV Playlists",
+                    subtitle = "Refresh, edit, auto-sync, or delete saved playlists",
+                    accent = tokens.aquaAccent,
+                    onClick = {
+                        showAddSheet = false
+                        navController.navigate("video/playlists")
+                    },
+                )
+                SheetActionRow(
+                    icon = Icons.Rounded.Refresh,
+                    title = if (isScanningLocal) "Scanning Device Videos..." else "Rescan Local Videos",
+                    subtitle = "Refresh local library and folders from MediaStore",
+                    accent = tokens.cyanAccent,
+                    onClick = {
+                        showAddSheet = false
+                        if (hasVideoPermission) viewModel.scanLocalVideos()
+                        else permissionLauncher.launch(videoPermission)
+                    },
+                )
+                SheetActionRow(
+                    icon = Icons.Rounded.Settings,
+                    title = "Video & IPTV Settings",
+                    subtitle = "Resume playback, gestures, auto-sync & hidden folders",
+                    accent = tokens.textSecondary,
+                    onClick = {
+                        showAddSheet = false
+                        navController.navigate("video/settings")
+                    },
+                )
+                Spacer(Modifier.height(18.dp))
+            }
+        }
+    }
+
+    // ===== Glass Filter & Sort Sheet =====
+    if (showFilterSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showFilterSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = tokens.bgMid,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Filter & Sort Library",
+                        color = tokens.textPrimary,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    TextButton(
+                        onClick = {
+                            viewModel.setVideoFilter(VideoLibraryFilter.ALL)
+                            viewModel.setSelectedVideoFolder(null)
+                            viewModel.setLocalSortMode(LocalVideoSortMode.DATE)
+                        },
+                    ) {
+                        Text("Reset")
+                    }
+                }
+
+                Text(
+                    text = "Filter By",
+                    color = tokens.textSecondary,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    VideoLibraryFilter.entries.forEach { f ->
+                        FilterChip(
+                            selected = videoFilter == f,
+                            onClick = {
+                                viewModel.setVideoFilter(f)
+                                browsingFolders = false
+                            },
+                            label = { Text(f.label) },
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = tokens.rimCyan.copy(alpha = 0.25f))
+
+                Text(
+                    text = "Sort By",
+                    color = tokens.textSecondary,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    LocalVideoSortMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = localSortMode == mode,
+                            onClick = { viewModel.setLocalSortMode(mode) },
+                            label = { Text(mode.label) },
+                        )
+                    }
+                }
+
+                if (folders.isNotEmpty()) {
+                    HorizontalDivider(color = tokens.rimCyan.copy(alpha = 0.25f))
+                    Text(
+                        text = "Folder",
+                        color = tokens.textSecondary,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item(key = "folder_all") {
+                            FilterChip(
+                                selected = selectedFolderFilter == null,
+                                onClick = { viewModel.setSelectedVideoFolder(null) },
+                                label = { Text("All Folders") },
+                            )
+                        }
+                        items(folders, key = { it.path }) { folder ->
+                            FilterChip(
+                                selected = selectedFolderFilter == folder.path,
+                                onClick = { viewModel.setSelectedVideoFolder(folder.path) },
+                                label = { Text("${folder.name} (${folder.videoCount})") },
+                            )
+                        }
+                    }
+                }
+
+                if (localPlaylists.isNotEmpty()) {
+                    HorizontalDivider(color = tokens.rimCyan.copy(alpha = 0.25f))
+                    Text(
+                        text = "Saved Video Playlists (${localPlaylists.size})",
+                        color = tokens.textSecondary,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    localPlaylists.forEach { pl ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(pl.name, color = tokens.textPrimary, style = MaterialTheme.typography.bodyMedium)
+                            IconButton(onClick = { viewModel.deleteLocalVideoPlaylist(pl.id) }) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete playlist", tint = Color(0xFFF87171))
+                            }
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = { showFilterSheet = false },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Apply (${localVideos.size} videos)")
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+
+    // ===== Continue Watching Full List Sheet =====
+    if (showContinueWatchingSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showContinueWatchingSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = tokens.bgMid,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Continue Watching (${continueWatching.size})",
+                        color = tokens.textPrimary,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (continueWatching.isNotEmpty()) {
+                        TextButton(onClick = { viewModel.clearPlaybackHistory() }) {
+                            Text("Clear All", color = Color(0xFFF87171))
+                        }
+                    }
+                }
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.height(380.dp),
+                ) {
+                    items(continueWatching, key = { it.mediaKey }) { entry ->
+                        CrystalGlassSurface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    showContinueWatchingSheet = false
+                                    resumeHistoryEntry(entry)
+                                },
+                            shape = RoundedCornerShape(16.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                CachedVideoThumbnail(
+                                    uri = entry.uri,
+                                    modifier = Modifier
+                                        .width(92.dp)
+                                        .height(54.dp)
+                                        .clip(RoundedCornerShape(10.dp)),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = entry.title,
+                                        color = tokens.textPrimary,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "Resume at ${formatVideoDuration(entry.positionMs)} / ${formatVideoDuration(entry.durationMs)}",
+                                        color = tokens.textSecondary,
+                                        fontSize = 11.sp,
+                                    )
+                                }
+                                IconButton(onClick = { viewModel.removeHistoryItem(entry.mediaKey) }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Remove", tint = tokens.textSecondary)
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+            }
+        }
+    }
+
+    // ===== Video More Options Glass Bottom Sheet =====
+    optionsVideo?.let { video ->
+        val isFav = video.uri in localFavorites
+        ModalBottomSheet(
+            onDismissRequest = { optionsVideo = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = tokens.bgMid,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = video.title,
+                    color = tokens.textPrimary,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = listOfNotNull(
+                        video.resolutionLabel.takeIf { it.isNotBlank() },
+                        formatVideoDuration(video.durationMs),
+                        formatFileSize(video.sizeBytes),
+                        video.folderName,
+                    ).joinToString(" • "),
+                    color = tokens.textSecondary,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                Spacer(Modifier.height(6.dp))
+                SheetActionRow(
+                    icon = Icons.Rounded.PlayArrow,
+                    title = "Play Video",
+                    subtitle = "Open in Matrix Video Player",
+                    accent = tokens.cyanAccent,
+                    onClick = {
+                        val idx = displayVideos.indexOfFirst { it.uri == video.uri }.coerceAtLeast(0)
+                        optionsVideo = null
+                        viewModel.openLocalVideoQueue(displayVideos.ifEmpty { listOf(video) }, idx)
+                        navController.navigate("video_player")
+                    },
+                )
+                SheetActionRow(
+                    icon = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    title = if (isFav) "Remove from Favorites" else "Add to Favorites",
+                    subtitle = "Pin to your Favorite Videos filter",
+                    accent = tokens.pinkAccent,
+                    onClick = {
+                        viewModel.toggleLocalVideoFavorite(video)
+                        optionsVideo = null
+                    },
+                )
+                SheetActionRow(
+                    icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                    title = "Add to Video Playlist",
+                    subtitle = "Save into a local video playlist",
+                    accent = tokens.indigoAccent,
+                    onClick = {
+                        optionsVideo = null
+                        videoToAddToPlaylist = video
+                    },
+                )
+                SheetActionRow(
+                    icon = Icons.Rounded.Share,
+                    title = "Share Video",
+                    subtitle = "Send via Android share sheet",
+                    accent = tokens.aquaAccent,
+                    onClick = {
+                        optionsVideo = null
+                        viewModel.shareLocalVideo(context, video)
+                    },
+                )
+                SheetActionRow(
+                    icon = Icons.Rounded.Info,
+                    title = "File Information",
+                    subtitle = "View full path, resolution, size & codec MIME type",
+                    accent = tokens.mintAccent,
+                    onClick = {
+                        optionsVideo = null
+                        infoVideo = video
+                    },
+                )
+                SheetActionRow(
+                    icon = Icons.Rounded.VisibilityOff,
+                    title = "Hide Folder (${video.folderName})",
+                    subtitle = "Exclude this folder from Video Library",
+                    accent = Color(0xFFF87171),
+                    onClick = {
+                        viewModel.excludeFolder(video.folderPath)
+                        optionsVideo = null
+                    },
+                )
+                Spacer(Modifier.height(18.dp))
+            }
+        }
+    }
+
+    // ===== Video File Information Dialog =====
+    infoVideo?.let { video ->
+        AlertDialog(
+            onDismissRequest = { infoVideo = null },
+            title = { Text("File Information") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    InfoLine("Title", video.title)
+                    InfoLine("File", video.displayName)
+                    InfoLine("Folder", video.folderPath)
+                    InfoLine("Resolution", if (video.width > 0 && video.height > 0) "${video.width}×${video.height} (${video.resolutionLabel})" else "Unknown")
+                    InfoLine("Duration", formatVideoDuration(video.durationMs))
+                    InfoLine("Size", formatFileSize(video.sizeBytes))
+                    InfoLine("Type", video.mimeType.ifBlank { "video/*" })
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { infoVideo = null }) { Text("Close") }
+            },
+        )
+    }
+
+    // ===== Add Video to Local Playlist Dialog =====
+    videoToAddToPlaylist?.let { targetVideo ->
+        AlertDialog(
+            onDismissRequest = { videoToAddToPlaylist = null },
+            title = { Text("Add to Video Playlist") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (localPlaylists.isEmpty()) {
+                        Text("No local video playlists yet. Create one below.")
+                    } else {
+                        localPlaylists.forEach { pl ->
+                            OutlinedButton(
+                                onClick = {
+                                    viewModel.addVideoToPlaylist(pl.id, targetVideo)
+                                    videoToAddToPlaylist = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(pl.name)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showCreatePlaylistDialog = true
+                    },
+                ) { Text("New Playlist") }
+            },
+            dismissButton = {
+                TextButton(onClick = { videoToAddToPlaylist = null }) { Text("Cancel") }
+            },
+        )
+    }
+
+    if (showCreatePlaylistDialog) {
+        AlertDialog(
+            onDismissRequest = { showCreatePlaylistDialog = false },
+            title = { Text("New Video Playlist") },
+            text = {
+                OutlinedTextField(
+                    value = newPlaylistName,
+                    onValueChange = { newPlaylistName = it },
+                    label = { Text("Playlist name") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (newPlaylistName.isNotBlank()) {
+                            viewModel.createLocalVideoPlaylist(newPlaylistName, videoToAddToPlaylist)
+                            newPlaylistName = ""
+                            videoToAddToPlaylist = null
+                            showCreatePlaylistDialog = false
+                        }
+                    },
+                ) { Text("Create") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreatePlaylistDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    // ===== Duplicate Videos Dialog =====
     if (showDuplicatesDialog) {
         AlertDialog(
             onDismissRequest = { showDuplicatesDialog = false },
-            title = { Text("Potential Duplicate Videos (${duplicates.size} groups)") },
+            title = { Text("Likely Duplicate Videos (${duplicates.size})") },
             text = {
-                LazyColumn(
-                    modifier = Modifier.height(300.dp),
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(duplicates) { group ->
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    duplicates.forEach { group ->
+                        val first = group.videos.first()
+                        Text(
+                            text = "${first.title} • ${formatFileSize(first.sizeBytes)} (${group.videos.size} copies)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        group.videos.forEach { v ->
                             Text(
-                                text = "${group.videos.first().title} (${formatFileSize(group.videos.first().sizeBytes)})",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
+                                text = "• ${v.folderPath}/${v.displayName}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            group.videos.forEach { v ->
-                                Text(
-                                    text = "• ${v.folderPath}/${v.displayName}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
                         }
                     }
                 }
@@ -1067,633 +1160,20 @@ fun VideoHomeScreen(
             },
         )
     }
-
-    // Add Video to Custom Local Playlist Dialog
-    videoToAddToPlaylist?.let { video ->
-        AlertDialog(
-            onDismissRequest = { videoToAddToPlaylist = null },
-            title = { Text("Add to Video Playlist") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = video.title,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (localPlaylists.isEmpty()) {
-                        Text("No playlists yet. Create one below.", style = MaterialTheme.typography.bodySmall)
-                    } else {
-                        localPlaylists.forEach { pl ->
-                            TextButton(
-                                onClick = {
-                                    viewModel.addVideoToPlaylist(pl.id, video)
-                                    videoToAddToPlaylist = null
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(pl.name, modifier = Modifier.fillMaxWidth())
-                            }
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            val pending = video
-                            videoToAddToPlaylist = null
-                            newLocalPlaylistName = ""
-                            showCreateLocalPlaylistDialog = true
-                            // Save pending via quick create
-                            if (localPlaylists.isEmpty()) {
-                                viewModel.createLocalVideoPlaylist("Favorites Collection", pending)
-                                showCreateLocalPlaylistDialog = false
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Create New Playlist")
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { videoToAddToPlaylist = null }) { Text("Cancel") }
-            },
-        )
-    }
-
-    // Create Custom Local Video Playlist Dialog
-    if (showCreateLocalPlaylistDialog) {
-        AlertDialog(
-            onDismissRequest = { showCreateLocalPlaylistDialog = false },
-            title = { Text("New Local Video Playlist") },
-            text = {
-                OutlinedTextField(
-                    value = newLocalPlaylistName,
-                    onValueChange = { newLocalPlaylistName = it },
-                    label = { Text("Playlist Name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (newLocalPlaylistName.isNotBlank()) {
-                            viewModel.createLocalVideoPlaylist(newLocalPlaylistName.trim())
-                            newLocalPlaylistName = ""
-                            showCreateLocalPlaylistDialog = false
-                        }
-                    },
-                ) { Text("Create") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCreateLocalPlaylistDialog = false }) { Text("Cancel") }
-            },
-        )
-    }
 }
 
 @Composable
-private fun QuickGlassActionPill(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit,
-) {
-    val palette = LocalMatrixPalette.current
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(999.dp),
-        color = palette.surfaceCard.copy(alpha = 0.78f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(17.dp), tint = palette.secondaryAccent)
-            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
-        }
-    }
-}
-
-@Composable
-private fun ContinueWatchingCard(
-    item: VideoPlaybackHistoryEntity,
-    onClick: () -> Unit,
-) {
-    val palette = LocalMatrixPalette.current
-    MatrixGlassCard(
-        modifier = Modifier
-            .width(210.dp)
-            .clickable(onClick = onClick),
-    ) {
-        Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(106.dp)
-                    .background(Color(0xFF0A0F1A)),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (item.mediaType == VideoMediaTypes.LOCAL_VIDEO) {
-                    VideoThumbnailImage(uri = item.uri, modifier = Modifier.fillMaxSize())
-                } else if (!item.logoOrThumbUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = item.logoOrThumbUrl,
-                        contentDescription = item.title,
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(RoundedCornerShape(12.dp)),
-                        contentScale = ContentScale.Fit,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.LiveTv,
-                        contentDescription = null,
-                        tint = palette.secondaryAccent,
-                        modifier = Modifier.size(34.dp),
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.55f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = "Resume", tint = Color.White)
-                }
-
-                if (item.isLive) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = Color(0xFFDC2626),
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(8.dp),
-                    ) {
-                        Text(
-                            text = "● LIVE",
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
-                } else if (item.durationMs > 0L) {
-                    val progress = (item.positionMs.toFloat() / item.durationMs.toFloat()).coerceIn(0f, 1f)
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(3.dp),
-                        color = palette.secondaryAccent,
-                        trackColor = Color.White.copy(alpha = 0.22f),
-                    )
-                }
-            }
-            Column(modifier = Modifier.padding(10.dp)) {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = if (item.isLive) {
-                        item.subtitle ?: "Live IPTV"
-                    } else {
-                        "${formatVideoDuration(item.positionMs)} / ${formatVideoDuration(item.durationMs)}"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun LocalVideoCard(
-    video: LocalVideoItem,
-    isFavorite: Boolean,
-    resumePositionMs: Long,
-    onPlay: () -> Unit,
-    onToggleFavorite: () -> Unit,
-    onAddToPlaylist: () -> Unit,
-    onHideFolder: () -> Unit,
-) {
-    val palette = LocalMatrixPalette.current
-    var showMenu by remember { mutableStateOf(false) }
-
-    MatrixGlassCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onPlay),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(124.dp)
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF0A0F1A)),
-            ) {
-                VideoThumbnailImage(uri = video.uri, modifier = Modifier.fillMaxSize())
-
-                // Duration badge
-                if (video.durationMs > 0L) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = Color.Black.copy(alpha = 0.72f),
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(5.dp),
-                    ) {
-                        Text(
-                            text = formatVideoDuration(video.durationMs),
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                        )
-                    }
-                }
-                // Resolution badge
-                if (video.resolutionLabel.isNotBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = palette.primaryAccent.copy(alpha = 0.82f),
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(5.dp),
-                    ) {
-                        Text(
-                            text = video.resolutionLabel,
-                            color = Color.White,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                        )
-                    }
-                }
-                // Resume progress bar
-                if (resumePositionMs > 1_000L && video.durationMs > 0L) {
-                    val progress = (resumePositionMs.toFloat() / video.durationMs.toFloat()).coerceIn(0f, 1f)
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(3.dp),
-                        color = palette.secondaryAccent,
-                        trackColor = Color.White.copy(alpha = 0.25f),
-                    )
-                }
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = video.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = listOfNotNull(
-                        video.folderName.takeIf { it.isNotBlank() },
-                        formatFileSize(video.sizeBytes),
-                    ).joinToString(" • "),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(34.dp)) {
-                    Icon(
-                        imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = "Favorite",
-                        tint = if (isFavorite) Color(0xFFF43F5E) else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-                Box {
-                    IconButton(onClick = { showMenu = true }, modifier = Modifier.size(34.dp)) {
-                        Icon(
-                            imageVector = Icons.Rounded.MoreVert,
-                            contentDescription = "More options",
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
-                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Play") },
-                            leadingIcon = { Icon(Icons.Rounded.PlayArrow, null) },
-                            onClick = {
-                                showMenu = false
-                                onPlay()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Add to Video Playlist") },
-                            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null) },
-                            onClick = {
-                                showMenu = false
-                                onAddToPlaylist()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Hide Folder (${video.folderName})") },
-                            leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) },
-                            onClick = {
-                                showMenu = false
-                                onHideFolder()
-                            },
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LocalVideoFolderCard(
+private fun VideoFolderGlassCard(
     folder: LocalVideoFolder,
-    onOpen: () -> Unit,
+    onClick: () -> Unit,
     onHide: () -> Unit,
 ) {
-    val palette = LocalMatrixPalette.current
-    MatrixGlassCard(
+    val tokens = rememberGlassThemeTokens()
+    CrystalGlassSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onOpen),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(palette.primaryAccent.copy(alpha = 0.18f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.Folder, contentDescription = null, tint = palette.secondaryAccent)
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = folder.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${folder.videoCount} videos • ${formatFileSize(folder.totalSizeBytes)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = folder.path,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            IconButton(onClick = onHide) {
-                Icon(Icons.Rounded.VisibilityOff, contentDescription = "Hide Folder")
-            }
-        }
-    }
-}
-
-@Composable
-private fun IptvChannelRowCard(
-    channel: IptvChannelEntity,
-    onPlay: () -> Unit,
-    onToggleFavorite: () -> Unit,
-    onInspect: () -> Unit,
-) {
-    val palette = LocalMatrixPalette.current
-    MatrixGlassCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onPlay),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF0A0F1A)),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (!channel.logoUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = channel.logoUrl,
-                        contentDescription = channel.name,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(8.dp)),
-                        contentScale = ContentScale.Fit,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.LiveTv,
-                        contentDescription = null,
-                        tint = palette.secondaryAccent,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text(
-                    text = channel.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = listOfNotNull(
-                            channel.groupTitle,
-                            channel.resolution,
-                        ).joinToString(" • "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    ChannelHealthPill(
-                        status = channel.healthStatus,
-                        connectTimeMs = channel.connectTimeMs,
-                    )
-                }
-            }
-
-            IconButton(onClick = onToggleFavorite, modifier = Modifier.size(34.dp)) {
-                Icon(
-                    imageVector = if (channel.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = "Favorite Channel",
-                    tint = if (channel.isFavorite) Color(0xFFF43F5E) else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(19.dp),
-                )
-            }
-            IconButton(onClick = onInspect, modifier = Modifier.size(34.dp)) {
-                Icon(
-                    imageVector = Icons.Rounded.Info,
-                    contentDescription = "Channel Details",
-                    modifier = Modifier.size(19.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun IptvPlaylistSummaryCard(
-    playlist: IptvPlaylistEntity,
-    onOpenChannels: () -> Unit,
-    onSync: () -> Unit,
-) {
-    MatrixGlassCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpenChannels),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    text = playlist.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${playlist.channelCount} channels • ${playlist.sourceType.replace('_', ' ')}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = "Sync: ${playlist.lastSyncStatus}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (playlist.lastSyncError != null) Color(0xFFF87171) else Color(0xFF34D399),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            IconButton(onClick = onSync) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "Sync Playlist")
-            }
-        }
-    }
-}
-
-@Composable
-private fun LocalVideoPlaylistCard(
-    playlist: LocalVideoPlaylistEntity,
-    viewModel: VideoHubViewModel,
-    allLocalVideos: List<LocalVideoItem>,
-    onPlayQueue: (List<LocalVideoItem>) -> Unit,
-    onDelete: () -> Unit,
-) {
-    val itemsFlow = remember(playlist.id) { viewModel.repository.observeLocalPlaylistItems(playlist.id) }
-    val items by itemsFlow.collectAsState(initial = emptyList())
-    val videosByUri = remember(allLocalVideos) { allLocalVideos.associateBy { it.uri } }
-
-    MatrixGlassCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable {
-                val resolved = items.mapNotNull { videosByUri[it.videoUri] }
-                onPlayQueue(resolved)
-            },
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = playlist.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = "${items.size} videos",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete Playlist", tint = Color(0xFFF87171))
-            }
-        }
-    }
-}
-
-@Composable
-private fun HistoryRowCard(
-    item: VideoPlaybackHistoryEntity,
-    onPlay: () -> Unit,
-) {
-    val palette = LocalMatrixPalette.current
-    MatrixGlassCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onPlay),
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
     ) {
         Row(
             modifier = Modifier
@@ -1703,60 +1183,79 @@ private fun HistoryRowCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(
-                modifier = Modifier
-                    .width(84.dp)
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF0A0F1A)),
                 contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(tokens.mintAccent.copy(alpha = 0.20f)),
             ) {
-                if (item.mediaType == VideoMediaTypes.LOCAL_VIDEO) {
-                    VideoThumbnailImage(uri = item.uri, modifier = Modifier.fillMaxSize())
-                } else {
-                    Icon(Icons.Rounded.LiveTv, contentDescription = null, tint = palette.secondaryAccent)
-                }
+                Icon(
+                    imageVector = Icons.Rounded.Folder,
+                    contentDescription = null,
+                    tint = tokens.mintAccent,
+                    modifier = Modifier.size(24.dp),
+                )
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = item.title,
+                    text = folder.name,
+                    color = tokens.textPrimary,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = if (item.isLive) {
-                        "Live IPTV • ${item.subtitle ?: "Channel"}"
-                    } else {
-                        "Resume at ${formatVideoDuration(item.positionMs)} / ${formatVideoDuration(item.durationMs)}"
-                    },
+                    text = "${folder.videoCount} videos • ${formatFileSize(folder.totalSizeBytes)}",
+                    color = tokens.textSecondary,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                 )
             }
-            Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", tint = palette.secondaryAccent)
+            IconButton(onClick = onHide, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    Icons.Rounded.VisibilityOff,
+                    contentDescription = "Hide folder",
+                    tint = tokens.textSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun EmptyStateGlassCard(
+private fun VideoEmptyGlassCard(
     title: String,
     message: String,
     actionLabel: String,
     onAction: () -> Unit,
 ) {
-    MatrixGlassCard(modifier = Modifier.fillMaxWidth()) {
+    val tokens = rememberGlassThemeTokens()
+    CrystalGlassSurface(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Icon(
+                imageVector = Icons.Rounded.VideoLibrary,
+                contentDescription = null,
+                tint = tokens.cyanAccent,
+                modifier = Modifier.size(36.dp),
+            )
+            Text(
+                text = title,
+                color = tokens.textPrimary,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
             Text(
                 text = message,
+                color = tokens.textSecondary,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Button(onClick = onAction) {
                 Text(actionLabel)
@@ -1766,60 +1265,60 @@ private fun EmptyStateGlassCard(
 }
 
 @Composable
-private fun VideoThumbnailImage(
-    uri: String,
-    modifier: Modifier = Modifier,
+private fun SheetActionRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    accent: Color,
+    onClick: () -> Unit,
 ) {
-    val context = LocalContext.current
-    var bitmap by remember(uri) { mutableStateOf<Bitmap?>(LocalVideoThumbnailLoader.getCached(uri)) }
-
-    LaunchedEffect(uri) {
-        if (bitmap == null) {
-            bitmap = LocalVideoThumbnailLoader.load(context, uri)
-        }
-    }
-
-    val currentBmp = bitmap
-    if (currentBmp != null) {
-        Image(
-            bitmap = currentBmp.asImageBitmap(),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = modifier,
-        )
-    } else {
-        Box(
-            modifier = modifier.background(Color(0xFF0F172A)),
-            contentAlignment = Alignment.Center,
+    val tokens = rememberGlassThemeTokens()
+    CrystalGlassSurface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(
-                imageVector = Icons.Rounded.VideoLibrary,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.28f),
-                modifier = Modifier.size(28.dp),
-            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = 0.18f)),
+            ) {
+                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, color = tokens.textPrimary, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, color = tokens.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
 
-internal fun formatVideoDuration(ms: Long): String {
-    val totalSec = (ms / 1000L).coerceAtLeast(0L)
-    val h = totalSec / 3600L
-    val m = (totalSec % 3600L) / 60L
-    val s = totalSec % 60L
-    return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s)
-    else String.format(Locale.US, "%02d:%02d", m, s)
-}
-
-internal fun formatFileSize(bytes: Long): String {
-    if (bytes <= 0L) return "0 B"
-    val kb = bytes / 1024.0
-    val mb = kb / 1024.0
-    val gb = mb / 1024.0
-    return when {
-        gb >= 1.0 -> String.format(Locale.US, "%.2f GB", gb)
-        mb >= 1.0 -> String.format(Locale.US, "%.1f MB", mb)
-        kb >= 1.0 -> String.format(Locale.US, "%.0f KB", kb)
-        else -> "$bytes B"
+@Composable
+private fun InfoLine(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = "$label:",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.width(86.dp),
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.weight(1f),
+        )
     }
 }

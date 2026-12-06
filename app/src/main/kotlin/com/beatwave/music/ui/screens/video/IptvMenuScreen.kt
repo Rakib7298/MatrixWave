@@ -1,0 +1,1403 @@
+/**
+ * Matrix Wave — Redesigned Crystal Liquid Glass IPTV Dashboard & Menu (C) 2026
+ * Licensed under GPL-3.0
+ */
+
+package com.beatwave.music.ui.screens.video
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.NetworkCheck
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SatelliteAlt
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.navigation.NavController
+import coil3.compose.AsyncImage
+import com.beatwave.music.LocalPlayerAwareWindowInsets
+import com.beatwave.music.constants.IptvGridLayoutKey
+import com.beatwave.music.ui.component.CrystalGlassSurface
+import com.beatwave.music.ui.component.GlassCategoryCard
+import com.beatwave.music.ui.component.GlassChannelCard
+import com.beatwave.music.ui.component.GlassFloatingControlPanel
+import com.beatwave.music.ui.component.GlassLiveChannelCard
+import com.beatwave.music.ui.component.GlassSearchField
+import com.beatwave.music.ui.component.GlassSectionHeader
+import com.beatwave.music.ui.component.GlassStatCard
+import com.beatwave.music.ui.component.GlassTopBar
+import com.beatwave.music.ui.component.rememberGlassThemeTokens
+import com.beatwave.music.utils.rememberPreference
+import com.beatwave.music.video.PlayableVideoEntry
+import com.beatwave.music.video.data.ChannelHealthStates
+import com.beatwave.music.video.data.IptvChannelEntity
+import com.beatwave.music.video.health.ChannelSortMode
+
+private enum class IptvViewMode {
+    DASHBOARD,
+    CHANNELS_LIST,
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun IptvMenuScreen(
+    navController: NavController,
+    viewModel: VideoHubViewModel = hiltViewModel(),
+) {
+    val tokens = rememberGlassThemeTokens()
+
+    val playlists by viewModel.playlists.collectAsState()
+    val visibleChannels by viewModel.visibleChannels.collectAsState()
+    val filteredChannels by viewModel.filteredSortedChannels.collectAsState()
+    val categories by viewModel.iptvCategories.collectAsState()
+    val liveNowChannels by viewModel.liveNowChannels.collectAsState()
+    val recommendedChannels by viewModel.recommendedChannels.collectAsState()
+    val favoriteChannels by viewModel.favoriteChannels.collectAsState()
+    val iptvHistory by viewModel.iptvHistory.collectAsState()
+    val parentalState by viewModel.parentalControl.collectAsState()
+    val allChannelGroups by viewModel.channelGroups.collectAsState()
+
+    val searchQuery by viewModel.iptvSearchQuery.collectAsState()
+    val selectedGroup by viewModel.selectedGroup.collectAsState()
+    val selectedPlaylistId by viewModel.selectedPlaylistId.collectAsState()
+    val availabilityFilter by viewModel.availabilityFilter.collectAsState()
+    val channelSortMode by viewModel.channelSortMode.collectAsState()
+    val isProbingHealth by viewModel.isProbingHealth.collectAsState()
+    val isSyncing by viewModel.isSyncing.collectAsState()
+    val statusBanner by viewModel.statusBanner.collectAsState()
+
+    var isGridLayout by rememberPreference(IptvGridLayoutKey, defaultValue = true)
+    var showSearchBar by rememberSaveable { mutableStateOf(false) }
+    var viewModeName by rememberSaveable { mutableStateOf(IptvViewMode.DASHBOARD.name) }
+    val viewMode = remember(viewModeName) {
+        IptvViewMode.entries.firstOrNull { it.name == viewModeName } ?: IptvViewMode.DASHBOARD
+    }
+
+    // Active modals & sheets
+    var inspectedChannel by remember { mutableStateOf<IptvChannelEntity?>(null) }
+    var showFilterSheet by remember { mutableStateOf(false) }
+    var showManageFavoritesSheet by remember { mutableStateOf(false) }
+    var showAddFavoriteSheet by remember { mutableStateOf(false) }
+    var showHistorySheet by remember { mutableStateOf(false) }
+    var showParentalSheet by remember { mutableStateOf(false) }
+
+    val playlistNameById = remember(playlists) { playlists.associate { it.id to it.name } }
+    val verifiedOnlineCount = remember(visibleChannels) {
+        visibleChannels.count { it.healthStatus == ChannelHealthStates.ONLINE }
+    }
+
+    // When search or category/availability filter is active, switch smoothly to channel listing
+    val showChannelListing = viewMode == IptvViewMode.CHANNELS_LIST ||
+        searchQuery.isNotBlank() ||
+        selectedGroup != null ||
+        selectedPlaylistId != null ||
+        availabilityFilter != "ALL"
+
+    val statusTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val playerAwareBottom = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
+    val topBarClearance = statusTopPadding + 80.dp
+    // Reserve space for both the Floating IPTV Action Capsule (56dp) and the global bottom nav bar
+    val floatingActionBottomOffset = maxOf(playerAwareBottom, 88.dp) + 8.dp
+    val bottomClearance = floatingActionBottomOffset + 76.dp
+
+    fun openChannelList(
+        group: String? = null,
+        availability: String = "ALL",
+        playlistId: String? = null,
+    ) {
+        viewModel.setSelectedGroup(group)
+        viewModel.setAvailabilityFilter(availability)
+        viewModel.setSelectedPlaylistId(playlistId)
+        viewModeName = IptvViewMode.CHANNELS_LIST.name
+    }
+
+    fun returnToDashboard() {
+        viewModel.setSelectedGroup(null)
+        viewModel.setAvailabilityFilter("ALL")
+        viewModel.setSelectedPlaylistId(null)
+        viewModel.setIptvSearchQuery("")
+        viewModeName = IptvViewMode.DASHBOARD.name
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(tokens.bgTop, tokens.bgMid, tokens.bgBottom),
+                ),
+            ),
+    ) {
+        LazyVerticalGrid(
+            columns = if (showChannelListing && !isGridLayout) {
+                GridCells.Fixed(1)
+            } else if (showChannelListing) {
+                GridCells.Adaptive(minSize = 170.dp)
+            } else {
+                GridCells.Fixed(2)
+            },
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 14.dp,
+                end = 14.dp,
+                top = topBarClearance,
+                bottom = bottomClearance,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // 1. Collapsible Glass Search Bar
+            item(key = "iptv_search", span = { GridItemSpan(maxLineSpan) }) {
+                AnimatedVisibility(
+                    visible = showSearchBar,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically(),
+                ) {
+                    GlassSearchField(
+                        query = searchQuery,
+                        onQueryChange = { viewModel.setIptvSearchQuery(it) },
+                        placeholder = "Search channels, categories, country, language...",
+                    )
+                }
+            }
+
+            // 2. Status Banner & Health Probe Progress
+            statusBanner?.let { banner ->
+                item(key = "iptv_status_banner", span = { GridItemSpan(maxLineSpan) }) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = tokens.cyanAccent.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, tokens.cyanAccent.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = banner,
+                                color = tokens.textPrimary,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(
+                                onClick = { viewModel.clearStatusBanner() },
+                                modifier = Modifier.size(24.dp),
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = tokens.textPrimary, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (isProbingHealth || isSyncing) {
+                item(key = "iptv_busy_bar", span = { GridItemSpan(maxLineSpan) }) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        LinearProgressIndicator(
+                            color = tokens.cyanAccent,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(999.dp)),
+                        )
+                        Text(
+                            text = if (isSyncing) "Syncing IPTV playlists..." else "Checking live stream availability...",
+                            color = tokens.textSecondary,
+                            fontSize = 11.sp,
+                        )
+                    }
+                }
+            }
+
+            // 3. Three Equal-Width IPTV Statistics Cards (Channels · Live Now · Categories) — Reference Image B
+            item(key = "iptv_stats_row", span = { GridItemSpan(maxLineSpan) }) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    GlassStatCard(
+                        icon = Icons.Rounded.SatelliteAlt,
+                        count = visibleChannels.size,
+                        label = "Channels",
+                        accentColor = tokens.cyanAccent,
+                        selected = showChannelListing && availabilityFilter == "ALL" && selectedGroup == null,
+                        subtitle = if (playlists.isNotEmpty()) "${playlists.size} playlists" else null,
+                        onClick = {
+                            if (visibleChannels.isNotEmpty()) openChannelList(availability = "ALL")
+                            else navController.navigate("video/add_playlist")
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    GlassStatCard(
+                        icon = Icons.Rounded.Schedule,
+                        count = if (verifiedOnlineCount > 0) verifiedOnlineCount else liveNowChannels.size,
+                        label = "Live Now",
+                        accentColor = tokens.indigoAccent,
+                        selected = availabilityFilter == "ONLINE",
+                        subtitle = if (verifiedOnlineCount > 0) "verified" else null,
+                        onClick = {
+                            if (verifiedOnlineCount > 0) {
+                                openChannelList(availability = "ONLINE")
+                            } else if (visibleChannels.isNotEmpty()) {
+                                openChannelList(availability = "ALL")
+                            } else {
+                                navController.navigate("video/add_playlist")
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    GlassStatCard(
+                        icon = Icons.AutoMirrored.Rounded.FormatListBulleted,
+                        count = categories.size,
+                        label = "Categories",
+                        accentColor = tokens.mintAccent,
+                        selected = !showChannelListing,
+                        onClick = { returnToDashboard() },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            // Empty State when no IPTV playlists/channels have been imported yet
+            if (visibleChannels.isEmpty() && !parentalState.enabled) {
+                item(key = "iptv_empty_onboarding", span = { GridItemSpan(maxLineSpan) }) {
+                    CrystalGlassSurface(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SatelliteAlt,
+                                contentDescription = null,
+                                tint = tokens.cyanAccent,
+                                modifier = Modifier.size(44.dp),
+                            )
+                            Text(
+                                text = "Import Your First IPTV Playlist",
+                                color = tokens.textPrimary,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                            )
+                            Text(
+                                text = "Add M3U / M3U8 URLs, local playlist files, or GitHub IPTV repositories. Matrix Wave indexes channels, categories, favorites, and stream health automatically.",
+                                color = tokens.textSecondary,
+                                style = MaterialTheme.typography.bodySmall,
+                                textAlign = TextAlign.Center,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(onClick = { navController.navigate("video/add_playlist") }) {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Add M3U Playlist")
+                                }
+                                if (playlists.isNotEmpty()) {
+                                    OutlinedButton(onClick = { navController.navigate("video/playlists") }) {
+                                        Text("Manage (${playlists.size})")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (showChannelListing) {
+                // ===== Filtered / Category / Search Channel List View =====
+                item(key = "channel_list_header", span = { GridItemSpan(maxLineSpan) }) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                IconButton(
+                                    onClick = { returnToDashboard() },
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Rounded.ArrowBack,
+                                        contentDescription = "Back to IPTV Dashboard",
+                                        tint = tokens.textPrimary,
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = when {
+                                            selectedGroup != null -> selectedGroup!!
+                                            availabilityFilter == "FAVORITES" -> "Favorite Channels"
+                                            availabilityFilter == "ONLINE" -> "Verified Live Channels"
+                                            else -> "All IPTV Channels"
+                                        },
+                                        color = tokens.textPrimary,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "${filteredChannels.size} channels • ${channelSortMode.label}",
+                                        color = tokens.textSecondary,
+                                        fontSize = 11.sp,
+                                    )
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Surface(
+                                    onClick = { viewModel.probeVisibleChannelsBatch() },
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = tokens.pillSurface,
+                                    border = BorderStroke(1.dp, tokens.rimCyan),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.NetworkCheck,
+                                            contentDescription = "Check stream health",
+                                            tint = tokens.cyanAccent,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                        Text(
+                                            text = if (isProbingHealth) "Stop" else "Check",
+                                            color = tokens.textPrimary,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    onClick = { showFilterSheet = true },
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = tokens.pillSurface,
+                                    border = BorderStroke(1.dp, tokens.rimLight),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.Tune, contentDescription = null, tint = tokens.cyanAccent, modifier = Modifier.size(15.dp))
+                                        Text("Filter", color = tokens.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                    }
+                                }
+                            }
+                        }
+
+                        // Quick category strip inside listing view
+                        if (categories.size > 1) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                item(key = "cat_all_chip") {
+                                    FilterChip(
+                                        selected = selectedGroup == null,
+                                        onClick = { viewModel.setSelectedGroup(null) },
+                                        label = { Text("All") },
+                                    )
+                                }
+                                items(categories.take(20), key = { "chip_${it.name}" }) { cat ->
+                                    FilterChip(
+                                        selected = selectedGroup.equals(cat.name, ignoreCase = true),
+                                        onClick = { viewModel.setSelectedGroup(cat.name) },
+                                        label = { Text("${cat.name} (${cat.channelCount})") },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (filteredChannels.isEmpty()) {
+                    item(key = "filtered_empty", span = { GridItemSpan(maxLineSpan) }) {
+                        CrystalGlassSurface(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text("No Channels Match", color = tokens.textPrimary, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "Adjust your search, category, or availability filter.",
+                                    color = tokens.textSecondary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                OutlinedButton(onClick = { returnToDashboard() }) {
+                                    Text("Back to IPTV Dashboard")
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    itemsIndexed(filteredChannels, key = { _, ch -> ch.id }) { idx, ch ->
+                        GlassChannelCard(
+                            channel = ch,
+                            onPlay = {
+                                viewModel.openIptvChannelQueue(filteredChannels, idx)
+                                navController.navigate("video_player")
+                            },
+                            onToggleFavorite = { viewModel.toggleChannelFavorite(ch) },
+                            onInspect = { inspectedChannel = ch },
+                        )
+                    }
+                }
+            } else {
+                // ===== Reference Image B — Full Live-TV Dashboard =====
+
+                // 4. Live Now Section (Wide Landscape Channel Carousel)
+                if (liveNowChannels.isNotEmpty()) {
+                    item(key = "iptv_live_now_section", span = { GridItemSpan(maxLineSpan) }) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            GlassSectionHeader(
+                                icon = Icons.Rounded.AutoAwesome,
+                                title = "Live Now",
+                                actionLabel = "See all",
+                                showChevron = true,
+                                onActionClick = { openChannelList(availability = "ALL") },
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                itemsIndexed(liveNowChannels, key = { _, c -> "live_${c.id}" }) { idx, ch ->
+                                    GlassLiveChannelCard(
+                                        channel = ch,
+                                        onPlay = {
+                                            viewModel.openIptvChannelQueue(liveNowChannels, idx)
+                                            navController.navigate("video_player")
+                                        },
+                                        onToggleFavorite = { viewModel.toggleChannelFavorite(ch) },
+                                        onInspect = { inspectedChannel = ch },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 5. Categories Section (Dynamic 2-Column Glass Category Grid)
+                if (categories.isNotEmpty()) {
+                    item(key = "iptv_categories_header", span = { GridItemSpan(maxLineSpan) }) {
+                        GlassSectionHeader(
+                            icon = Icons.Rounded.Layers,
+                            title = "Categories",
+                            actionLabel = "Filter",
+                            actionIcon = Icons.Rounded.Tune,
+                            onActionClick = { showFilterSheet = true },
+                        )
+                    }
+                    items(categories.take(12), key = { "cat_${it.name}" }) { cat ->
+                        GlassCategoryCard(
+                            name = cat.name,
+                            channelCount = cat.channelCount,
+                            onlineCount = cat.onlineCount,
+                            previewLogos = cat.previewLogos,
+                            onClick = { openChannelList(group = cat.name) },
+                        )
+                    }
+                    if (categories.size > 12) {
+                        item(key = "iptv_more_categories", span = { GridItemSpan(maxLineSpan) }) {
+                            OutlinedButton(
+                                onClick = { openChannelList(availability = "ALL") },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Browse All ${categories.size} Categories (${visibleChannels.size} Channels)")
+                            }
+                        }
+                    }
+                }
+
+                // 6. Recommended Channels Section (Real local play/favorite/health ranking)
+                if (recommendedChannels.isNotEmpty()) {
+                    item(key = "iptv_recommended_section", span = { GridItemSpan(maxLineSpan) }) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            GlassSectionHeader(
+                                icon = Icons.Rounded.LiveTv,
+                                title = "Recommended Channels",
+                                actionLabel = "Filter",
+                                actionIcon = Icons.Rounded.Tune,
+                                onActionClick = { showFilterSheet = true },
+                            )
+                            CrystalGlassSurface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(22.dp),
+                            ) {
+                                LazyRow(
+                                    contentPadding = PaddingValues(12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    itemsIndexed(recommendedChannels, key = { _, c -> "rec_${c.id}" }) { idx, ch ->
+                                        GlassChannelCard(
+                                            channel = ch,
+                                            onPlay = {
+                                                viewModel.openIptvChannelQueue(recommendedChannels, idx)
+                                                navController.navigate("video_player")
+                                            },
+                                            onToggleFavorite = { viewModel.toggleChannelFavorite(ch) },
+                                            onInspect = { inspectedChannel = ch },
+                                            modifier = Modifier.width(236.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 7. Favorites Section (Circular Channel Logos + Manage Action) — Reference Image B
+                item(key = "iptv_favorites_panel", span = { GridItemSpan(maxLineSpan) }) {
+                    CrystalGlassSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Bookmark,
+                                        contentDescription = null,
+                                        tint = tokens.cyanAccent,
+                                        modifier = Modifier.size(19.dp),
+                                    )
+                                    Text(
+                                        text = "Favorites",
+                                        color = tokens.textPrimary,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                                Text(
+                                    text = "Manage",
+                                    color = tokens.cyanAccent,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { showManageFavoritesSheet = true }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+
+                            if (favoriteChannels.isEmpty()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = "Tap ♥ on any channel to pin quick favorites here.",
+                                        color = tokens.textSecondary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(onClick = { showAddFavoriteSheet = true }) {
+                                        Text("+ Add")
+                                    }
+                                }
+                            } else {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    itemsIndexed(favoriteChannels, key = { _, ch -> "fav_dock_${ch.id}" }) { idx, ch ->
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                                            modifier = Modifier
+                                                .width(66.dp)
+                                                .clickable {
+                                                    viewModel.openIptvChannelQueue(favoriteChannels, idx)
+                                                    navController.navigate("video_player")
+                                                },
+                                        ) {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .size(56.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color.White.copy(alpha = 0.92f))
+                                                    .border(1.4.dp, tokens.cyanAccent.copy(alpha = 0.65f), CircleShape),
+                                            ) {
+                                                if (!ch.logoUrl.isNullOrBlank()) {
+                                                    AsyncImage(
+                                                        model = ch.logoUrl,
+                                                        contentDescription = ch.name,
+                                                        contentScale = ContentScale.Fit,
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .padding(7.dp),
+                                                    )
+                                                } else {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.LiveTv,
+                                                        contentDescription = null,
+                                                        tint = Color(0xFF0B172A),
+                                                        modifier = Modifier.size(24.dp),
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = ch.name,
+                                                color = tokens.textPrimary,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                textAlign = TextAlign.Center,
+                                            )
+                                        }
+                                    }
+                                    item(key = "fav_dock_add") {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                                            modifier = Modifier
+                                                .width(62.dp)
+                                                .clickable { showAddFavoriteSheet = true },
+                                        ) {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .size(56.dp)
+                                                    .clip(CircleShape)
+                                                    .background(tokens.pillSurface)
+                                                    .border(1.dp, tokens.rimLight, CircleShape),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Add,
+                                                    contentDescription = "Add favorite",
+                                                    tint = tokens.cyanAccent,
+                                                    modifier = Modifier.size(24.dp),
+                                                )
+                                            }
+                                            Text(
+                                                text = "Add",
+                                                color = tokens.textSecondary,
+                                                fontSize = 11.sp,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 8. Playlist Management Quick Bar
+                if (playlists.isNotEmpty()) {
+                    item(key = "iptv_playlists_summary", span = { GridItemSpan(maxLineSpan) }) {
+                        CrystalGlassSurface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { navController.navigate("video/playlists") },
+                            shape = RoundedCornerShape(18.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                                    contentDescription = null,
+                                    tint = tokens.cyanAccent,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Manage IPTV Playlists (${playlists.size})",
+                                        color = tokens.textPrimary,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = "Refresh, edit, auto-sync, or remove M3U / Git sources",
+                                        color = tokens.textSecondary,
+                                        fontSize = 11.sp,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { viewModel.syncAllPlaylists() },
+                                    enabled = !isSyncing,
+                                ) {
+                                    Icon(Icons.Rounded.Sync, contentDescription = "Sync all", tint = tokens.cyanAccent)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Persistent Floating Glass IPTV Top Bar — NEVER scrolls away, NEVER collapses!
+        GlassTopBar(
+            title = "IPTV",
+            leadingIcon = Icons.Rounded.PlayArrow,
+            isGridLayout = isGridLayout,
+            isSearchActive = showSearchBar,
+            onBackClick = {
+                if (showChannelListing) returnToDashboard()
+                else navController.navigateUp()
+            },
+            onSearchClick = {
+                showSearchBar = !showSearchBar
+                if (!showSearchBar) viewModel.setIptvSearchQuery("")
+            },
+            onToggleLayoutClick = {
+                isGridLayout = !isGridLayout
+                if (!showChannelListing && visibleChannels.isNotEmpty()) {
+                    openChannelList(availability = "ALL")
+                }
+            },
+            onAddClick = { navController.navigate("video/add_playlist") },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        )
+
+        // Persistent Floating Glass IPTV Bottom Action Panel (Add M3U · Favorites · History · Parental)
+        GlassFloatingControlPanel(
+            onAddM3uClick = { navController.navigate("video/add_playlist") },
+            onFavoritesClick = { openChannelList(availability = "FAVORITES") },
+            onHistoryClick = { showHistorySheet = true },
+            onParentalClick = { showParentalSheet = true },
+            parentalEnabled = parentalState.enabled,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(start = 14.dp, end = 14.dp, bottom = floatingActionBottomOffset),
+        )
+    }
+
+    // ===== Channel Details Sheet (Reusing existing IptvChannelDetailsSheet) =====
+    inspectedChannel?.let { channel ->
+        IptvChannelDetailsSheet(
+            channel = channel,
+            playlistName = playlistNameById[channel.playlistId] ?: "IPTV Playlist",
+            onPlay = {
+                inspectedChannel = null
+                val list = filteredChannels.ifEmpty { visibleChannels }
+                val idx = list.indexOfFirst { it.id == channel.id }.coerceAtLeast(0)
+                viewModel.openIptvChannelQueue(list, idx)
+                navController.navigate("video_player")
+            },
+            onToggleFavorite = { viewModel.toggleChannelFavorite(channel) },
+            onProbeHealth = { viewModel.probeSingleChannel(channel) },
+            onDeleteChannel = {
+                viewModel.deleteChannel(channel)
+                inspectedChannel = null
+            },
+            onDismiss = { inspectedChannel = null },
+        )
+    }
+
+    // ===== IPTV Filter, Sort, Playlist & Health Sheet =====
+    if (showFilterSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showFilterSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = tokens.bgMid,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Filter & Sort IPTV Channels",
+                        color = tokens.textPrimary,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    TextButton(
+                        onClick = {
+                            viewModel.setSelectedGroup(null)
+                            viewModel.setSelectedPlaylistId(null)
+                            viewModel.setAvailabilityFilter("ALL")
+                            viewModel.setChannelSortMode(ChannelSortMode.BEST_CONNECTION)
+                        },
+                    ) { Text("Reset") }
+                }
+
+                Text("Availability", color = tokens.textSecondary, style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("ALL" to "All Channels", "ONLINE" to "Verified Online", "FAVORITES" to "Favorites").forEach { (key, label) ->
+                        FilterChip(
+                            selected = availabilityFilter == key,
+                            onClick = { viewModel.setAvailabilityFilter(key) },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = tokens.rimCyan.copy(alpha = 0.25f))
+                Text("Sort Order", color = tokens.textSecondary, style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChannelSortMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = channelSortMode == mode,
+                            onClick = { viewModel.setChannelSortMode(mode) },
+                            label = { Text(mode.label) },
+                        )
+                    }
+                }
+
+                if (playlists.isNotEmpty()) {
+                    HorizontalDivider(color = tokens.rimCyan.copy(alpha = 0.25f))
+                    Text("Playlist Source", color = tokens.textSecondary, style = MaterialTheme.typography.labelMedium)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item(key = "pl_all") {
+                            FilterChip(
+                                selected = selectedPlaylistId == null,
+                                onClick = { viewModel.setSelectedPlaylistId(null) },
+                                label = { Text("All Playlists") },
+                            )
+                        }
+                        items(playlists, key = { it.id }) { pl ->
+                            FilterChip(
+                                selected = selectedPlaylistId == pl.id,
+                                onClick = { viewModel.setSelectedPlaylistId(pl.id) },
+                                label = { Text("${pl.name} (${pl.channelCount})") },
+                            )
+                        }
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = {
+                            showFilterSheet = false
+                            viewModel.probeVisibleChannelsBatch()
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Rounded.NetworkCheck, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Probe Live")
+                    }
+                    Button(
+                        onClick = {
+                            showFilterSheet = false
+                            viewModeName = IptvViewMode.CHANNELS_LIST.name
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Show (${filteredChannels.size})")
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+
+    // ===== Manage Favorites Sheet (Reorder & Remove — Persisted!) =====
+    if (showManageFavoritesSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showManageFavoritesSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = tokens.bgMid,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Manage Favorites (${favoriteChannels.size})",
+                        color = tokens.textPrimary,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    TextButton(
+                        onClick = {
+                            showManageFavoritesSheet = false
+                            showAddFavoriteSheet = true
+                        },
+                    ) { Text("+ Add") }
+                }
+                if (favoriteChannels.isEmpty()) {
+                    Text(
+                        text = "No favorite channels yet. Tap + Add to pin channels here.",
+                        color = tokens.textSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.height(340.dp),
+                    ) {
+                        itemsIndexed(favoriteChannels, key = { _, ch -> "mgr_fav_${ch.id}" }) { idx, ch ->
+                            CrystalGlassSurface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(ch.name, color = tokens.textPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(ch.groupTitle, color = tokens.textSecondary, fontSize = 11.sp, maxLines = 1)
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            if (idx > 0) {
+                                                val ids = favoriteChannels.map { it.id }.toMutableList()
+                                                val moved = ids.removeAt(idx)
+                                                ids.add(idx - 1, moved)
+                                                viewModel.reorderFavoriteChannels(ids)
+                                            }
+                                        },
+                                        enabled = idx > 0,
+                                        modifier = Modifier.size(32.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move up", modifier = Modifier.size(18.dp))
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            if (idx < favoriteChannels.lastIndex) {
+                                                val ids = favoriteChannels.map { it.id }.toMutableList()
+                                                val moved = ids.removeAt(idx)
+                                                ids.add(idx + 1, moved)
+                                                viewModel.reorderFavoriteChannels(ids)
+                                            }
+                                        },
+                                        enabled = idx < favoriteChannels.lastIndex,
+                                        modifier = Modifier.size(32.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move down", modifier = Modifier.size(18.dp))
+                                    }
+                                    IconButton(
+                                        onClick = { viewModel.toggleChannelFavorite(ch) },
+                                        modifier = Modifier.size(32.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove favorite", tint = Color(0xFFF87171), modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+            }
+        }
+    }
+
+    // ===== Quick Add to Favorites Picker Sheet =====
+    if (showAddFavoriteSheet) {
+        var pickerQuery by remember { mutableStateOf("") }
+        val candidates = remember(visibleChannels, pickerQuery) {
+            visibleChannels.filter {
+                pickerQuery.isBlank() ||
+                    it.name.contains(pickerQuery, ignoreCase = true) ||
+                    it.groupTitle.contains(pickerQuery, ignoreCase = true)
+            }.take(60)
+        }
+        ModalBottomSheet(
+            onDismissRequest = { showAddFavoriteSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = tokens.bgMid,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("Add Channels to Favorites", color = tokens.textPrimary, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                GlassSearchField(
+                    query = pickerQuery,
+                    onQueryChange = { pickerQuery = it },
+                    placeholder = "Search imported channels...",
+                )
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.height(320.dp),
+                ) {
+                    items(candidates, key = { "pick_${it.id}" }) { ch ->
+                        CrystalGlassSurface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { viewModel.toggleChannelFavorite(ch) },
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(ch.name, color = tokens.textPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(ch.groupTitle, color = tokens.textSecondary, fontSize = 11.sp, maxLines = 1)
+                                }
+                                Icon(
+                                    imageVector = if (ch.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                    contentDescription = "Toggle favorite",
+                                    tint = if (ch.isFavorite) tokens.pinkAccent else tokens.textSecondary,
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+            }
+        }
+    }
+
+    // ===== IPTV Playback History Sheet =====
+    if (showHistorySheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showHistorySheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = tokens.bgMid,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.History, contentDescription = null, tint = tokens.indigoAccent)
+                        Text("IPTV Watch History (${iptvHistory.size})", color = tokens.textPrimary, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                    if (iptvHistory.isNotEmpty()) {
+                        TextButton(onClick = { viewModel.clearPlaybackHistory() }) {
+                            Text("Clear", color = Color(0xFFF87171))
+                        }
+                    }
+                }
+                if (iptvHistory.isEmpty()) {
+                    Text(
+                        text = "Channels you watch will appear here for one-tap replay.",
+                        color = tokens.textSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.height(340.dp),
+                    ) {
+                        items(iptvHistory, key = { it.mediaKey }) { entry ->
+                            CrystalGlassSurface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        showHistorySheet = false
+                                        viewModel.sessionHolder.openSingleEntry(
+                                            PlayableVideoEntry(
+                                                mediaKey = entry.mediaKey,
+                                                title = entry.title,
+                                                uri = entry.uri,
+                                                subtitle = entry.subtitle,
+                                                logoUrl = entry.logoOrThumbUrl,
+                                                isLiveIptv = entry.isLive,
+                                                channelId = entry.channelId,
+                                            ),
+                                        )
+                                        navController.navigate("video_player")
+                                    },
+                                shape = RoundedCornerShape(14.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(Icons.Rounded.LiveTv, contentDescription = null, tint = tokens.cyanAccent)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(entry.title, color = tokens.textPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        entry.subtitle?.takeIf { it.isNotBlank() }?.let {
+                                            Text(it, color = tokens.textSecondary, fontSize = 11.sp, maxLines = 1)
+                                        }
+                                    }
+                                    IconButton(onClick = { viewModel.removeHistoryItem(entry.mediaKey) }) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Remove", tint = tokens.textSecondary, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+            }
+        }
+    }
+
+    // ===== IPTV Parental Control Sheet (Persisted SHA-256 PIN + Category Locks) =====
+    if (showParentalSheet) {
+        var pinInput by remember { mutableStateOf("") }
+        var pinError by remember { mutableStateOf<String?>(null) }
+        var unlocked by remember { mutableStateOf(!parentalState.hasPin) }
+
+        ModalBottomSheet(
+            onDismissRequest = { showParentalSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = tokens.bgMid,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = tokens.mintAccent)
+                    Text("IPTV Parental Control", color = tokens.textPrimary, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+
+                if (!unlocked) {
+                    Text(
+                        text = "Enter your 4-digit Parental PIN to modify lock settings.",
+                        color = tokens.textSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = pinInput,
+                        onValueChange = {
+                            if (it.length <= 6 && it.all(Char::isDigit)) {
+                                pinInput = it
+                                pinError = null
+                            }
+                        },
+                        label = { Text("Enter PIN") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        isError = pinError != null,
+                        supportingText = pinError?.let { msg -> { Text(msg) } },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(
+                        onClick = {
+                            if (viewModel.verifyParentalPin(pinInput)) {
+                                unlocked = true
+                                pinInput = ""
+                                pinError = null
+                            } else {
+                                pinError = "Incorrect PIN. Try again."
+                            }
+                        },
+                        enabled = pinInput.length >= 4,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Unlock Parental Settings") }
+                } else if (!parentalState.hasPin) {
+                    Text(
+                        text = "Set a 4-digit PIN to hide restricted IPTV categories (such as Adult / 18+ or any custom category).",
+                        color = tokens.textSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = pinInput,
+                        onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pinInput = it },
+                        label = { Text("Create 4–6 digit PIN") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(
+                        onClick = {
+                            viewModel.setParentalPinAndEnable(pinInput)
+                            pinInput = ""
+                        },
+                        enabled = pinInput.length >= 4,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Set PIN & Enable Parental Lock") }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Enable Parental Lock", color = tokens.textPrimary, fontWeight = FontWeight.SemiBold)
+                            Text("Hide channels belonging to blocked categories", color = tokens.textSecondary, fontSize = 11.sp)
+                        }
+                        Switch(
+                            checked = parentalState.enabled,
+                            onCheckedChange = { viewModel.setParentalControlEnabled(it) },
+                        )
+                    }
+
+                    HorizontalDivider(color = tokens.rimCyan.copy(alpha = 0.25f))
+                    Text("Blocked Categories", color = tokens.textSecondary, style = MaterialTheme.typography.labelMedium)
+
+                    val selectableCategories = remember(allChannelGroups, parentalState.blockedCategories) {
+                        (ParentalControlState.DEFAULT_BLOCKED_CATEGORIES + parentalState.blockedCategories + allChannelGroups)
+                            .map { it.trim() }
+                            .filter { it.isNotBlank() }
+                            .distinctBy { it.lowercase() }
+                            .sorted()
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        selectableCategories.forEach { cat ->
+                            val isBlocked = parentalState.blockedCategories.any { it.equals(cat, ignoreCase = true) }
+                            FilterChip(
+                                selected = isBlocked,
+                                onClick = { viewModel.toggleBlockedCategory(cat) },
+                                label = { Text(cat) },
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = tokens.rimCyan.copy(alpha = 0.25f))
+                    Text("Change PIN", color = tokens.textSecondary, style = MaterialTheme.typography.labelMedium)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = pinInput,
+                            onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pinInput = it },
+                            label = { Text("New 4–6 digit PIN") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Button(
+                            onClick = {
+                                viewModel.setParentalPinAndEnable(pinInput)
+                                pinInput = ""
+                            },
+                            enabled = pinInput.length >= 4,
+                        ) { Text("Save") }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+}

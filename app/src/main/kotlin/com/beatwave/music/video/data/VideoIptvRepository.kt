@@ -195,6 +195,12 @@ class VideoIptvRepository @Inject constructor(
         dao.setChannelFavorite(channelId, favorite)
     }
 
+    suspend fun reorderFavoriteChannels(orderedChannelIds: List<String>) {
+        orderedChannelIds.forEachIndexed { index, id ->
+            dao.setChannelOrder(id, index)
+        }
+    }
+
     suspend fun probeSingleChannel(channel: IptvChannelEntity): ChannelProbeResult {
         val result = healthMonitor.probeChannel(channel)
         dao.updateChannelHealth(
@@ -248,6 +254,8 @@ class VideoIptvRepository @Inject constructor(
     suspend fun savePlaybackProgress(entry: VideoPlaybackHistoryEntity) {
         dao.upsertHistory(entry)
     }
+
+    suspend fun removeHistoryItem(mediaKey: String) = dao.deleteHistoryItem(mediaKey)
 
     suspend fun clearPlaybackHistory() = dao.clearHistory()
 

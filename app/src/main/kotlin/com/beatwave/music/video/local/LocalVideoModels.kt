@@ -10,6 +10,7 @@ import androidx.compose.runtime.Immutable
 enum class LocalVideoSortMode(val label: String) {
     DATE("Recently Added"),
     NAME("Name"),
+    RECENTLY_PLAYED("Recently Played"),
     DURATION("Duration"),
     SIZE("File Size"),
     RESOLUTION("Resolution"),

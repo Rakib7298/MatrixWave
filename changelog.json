@@ -1,7 +1,24 @@
 {
-  "description": "Matrix Wave 1.0.5 — Much faster Google Sign-In (single-step GetSignInWithGoogleOption + timeout & instant cancel/fallback), non-blocking session finalize, post-login crash fix, and persistent release signing.",
+  "description": "Matrix Wave 1.0.6 — Complete Crystal Liquid Glass Video Menu & IPTV Dashboard UI redesign with persistent floating glass top bars, real-time statistics, Continue Watching carousel, responsive Video grid, Live Now IPTV dashboard, dynamic Categories, Favorites manager, and PIN-protected Parental Control.",
   "image": "",
   "changelog": [
+    {
+      "title": "Crystal Liquid Glass Video Menu Redesign (v1.0.6)",
+      "items": [
+        "Added persistent floating GlassTopBar capsule that stays permanently visible while scrolling (Search, Grid/List toggle, Quick Add/Import).",
+        "Added 3 animated glass statistic cards (Local Videos, IPTV Channels, Folders) driven by live MediaStore & Room data.",
+        "Added horizontal Continue Watching carousel with resume timestamps, progress bars, and See All manager.",
+        "Rebuilt Video Library as a responsive 2-column grid (switchable to list) with real cached thumbnails, resolution & duration badges, Favorite, Share, File Info, and full Filter & Sort bottom sheet."
+      ]
+    },
+    {
+      "title": "Crystal Liquid Glass IPTV Dashboard & Menu (v1.0.6)",
+      "items": [
+        "Dedicated IPTV dashboard screen with persistent floating GlassTopBar, 3 live statistics cards (Channels, Live Now, Categories), and floating bottom action panel (Add M3U, Favorites, History, Parental Control).",
+        "Added Live Now horizontal preview cards, dynamic 2-column Categories grid with real channel counts & logo chips, Recommended Channels powered by local play/favorite/health signals, and Favorites circular dock with persistent reorder/remove management.",
+        "Added PIN-protected IPTV Parental Control (SHA-256 hashed PIN + blocked category filtering) persisted in DataStore."
+      ]
+    },
     {
       "title": "Fast Google Sign-In & Non-Blocking Session Finalize (v1.0.5)",
       "items": [

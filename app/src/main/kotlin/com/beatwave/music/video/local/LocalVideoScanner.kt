@@ -178,10 +178,15 @@ object LocalVideoScanner {
             }
             .sortedBy { it.name.lowercase() }
 
-    fun sortVideos(videos: List<LocalVideoItem>, mode: LocalVideoSortMode): List<LocalVideoItem> =
+    fun sortVideos(
+        videos: List<LocalVideoItem>,
+        mode: LocalVideoSortMode,
+        playedAtByUri: Map<String, Long> = emptyMap(),
+    ): List<LocalVideoItem> =
         when (mode) {
             LocalVideoSortMode.DATE -> videos.sortedByDescending { it.dateAddedSec }
             LocalVideoSortMode.NAME -> videos.sortedBy { it.title.lowercase() }
+            LocalVideoSortMode.RECENTLY_PLAYED -> videos.sortedByDescending { playedAtByUri[it.uri] ?: 0L }
             LocalVideoSortMode.DURATION -> videos.sortedByDescending { it.durationMs }
             LocalVideoSortMode.SIZE -> videos.sortedByDescending { it.sizeBytes }
             LocalVideoSortMode.RESOLUTION -> videos.sortedByDescending { it.pixelCount }

@@ -56,7 +56,7 @@ interface VideoIptvDao {
     @Query("SELECT * FROM iptv_channels WHERE id = :channelId LIMIT 1")
     suspend fun getChannelById(channelId: String): IptvChannelEntity?
 
-    @Query("SELECT * FROM iptv_channels WHERE isFavorite = 1 ORDER BY name COLLATE NOCASE ASC")
+    @Query("SELECT * FROM iptv_channels WHERE isFavorite = 1 ORDER BY customOrder ASC, name COLLATE NOCASE ASC")
     fun observeFavoriteChannels(): Flow<List<IptvChannelEntity>>
 
     @Query("SELECT DISTINCT groupTitle FROM iptv_channels ORDER BY groupTitle COLLATE NOCASE ASC")

@@ -6,10 +6,17 @@
 package com.beatwave.music.ui.screens.video
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.compose.runtime.Immutable
+import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.beatwave.music.constants.IptvBlockedCategoriesKey
+import com.beatwave.music.constants.IptvParentalEnabledKey
+import com.beatwave.music.constants.IptvParentalPinHashKey
+import com.beatwave.music.utils.dataStore
 import com.beatwave.music.video.PlayableVideoEntry
 import com.beatwave.music.video.VideoSessionHolder
 import com.beatwave.music.video.data.ChannelHealthStates
@@ -18,6 +25,7 @@ import com.beatwave.music.video.data.IptvPlaylistEntity
 import com.beatwave.music.video.data.IptvSourceTypes
 import com.beatwave.music.video.data.SyncExecutionReport
 import com.beatwave.music.video.data.VideoIptvRepository
+import com.beatwave.music.video.data.VideoMediaTypes
 import com.beatwave.music.video.data.VideoPlaybackHistoryEntity
 import com.beatwave.music.video.health.ChannelRanking
 import com.beatwave.music.video.health.ChannelSortMode
@@ -40,10 +48,54 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.security.MessageDigest
 import javax.inject.Inject
+
+enum class VideoLibraryFilter(val label: String) {
+    ALL("All Videos"),
+    RECENTLY_ADDED("Recently Added"),
+    RECENTLY_PLAYED("Recently Played"),
+    FAVORITES("Favorites"),
+    DOWNLOADS("Downloads"),
+    HD_4K("HD / 4K"),
+    SHORT("Under 5 min"),
+    LONG("10+ min"),
+    MP4("MP4"),
+    OTHER_FORMATS("MKV / WebM"),
+}
+
+@Immutable
+data class IptvCategorySummary(
+    val name: String,
+    val channelCount: Int,
+    val onlineCount: Int,
+    val previewLogos: List<String>,
+)
+
+@Immutable
+data class ParentalControlState(
+    val enabled: Boolean = false,
+    val hasPin: Boolean = false,
+    val blockedCategories: Set<String> = DEFAULT_BLOCKED_CATEGORIES,
+) {
+    fun isCategoryBlocked(groupTitle: String): Boolean {
+        if (!enabled) return false
+        val normalized = groupTitle.trim().lowercase()
+        if (normalized.isBlank()) return false
+        return blockedCategories.any { keyword ->
+            val k = keyword.trim().lowercase()
+            k.isNotBlank() && (normalized == k || normalized.contains(k))
+        }
+    }
+
+    companion object {
+        val DEFAULT_BLOCKED_CATEGORIES = setOf("Adult", "XXX", "18+")
+    }
+}
 
 data class ImportPreviewUiState(
     val isLoading: Boolean = false,
@@ -70,8 +122,17 @@ class VideoHubViewModel @Inject constructor(
     private val _localSortMode = MutableStateFlow(LocalVideoSortMode.DATE)
     val localSortMode: StateFlow<LocalVideoSortMode> = _localSortMode.asStateFlow()
 
+    private val _videoFilter = MutableStateFlow(VideoLibraryFilter.ALL)
+    val videoFilter: StateFlow<VideoLibraryFilter> = _videoFilter.asStateFlow()
+
+    private val _selectedVideoFolder = MutableStateFlow<String?>(null)
+    val selectedVideoFolder: StateFlow<String?> = _selectedVideoFolder.asStateFlow()
+
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _iptvSearchQuery = MutableStateFlow("")
+    val iptvSearchQuery: StateFlow<String> = _iptvSearchQuery.asStateFlow()
 
     private val _channelSortMode = MutableStateFlow(ChannelSortMode.BEST_CONNECTION)
     val channelSortMode: StateFlow<ChannelSortMode> = _channelSortMode.asStateFlow()
@@ -120,17 +181,95 @@ class VideoHubViewModel @Inject constructor(
     val localVideoPlaylists = repository.localVideoPlaylists
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val parentalControl: StateFlow<ParentalControlState> = appContext.dataStore.data
+        .map { prefs ->
+            val rawBlocked = prefs[IptvBlockedCategoriesKey]
+            val parsedBlocked = rawBlocked
+                ?.split(",")
+                ?.map { it.trim() }
+                ?.filter { it.isNotBlank() }
+                ?.toSet()
+                ?: ParentalControlState.DEFAULT_BLOCKED_CATEGORIES
+            ParentalControlState(
+                enabled = prefs[IptvParentalEnabledKey] ?: false,
+                hasPin = !prefs[IptvParentalPinHashKey].isNullOrBlank(),
+                blockedCategories = parsedBlocked,
+            )
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ParentalControlState())
+
+    private val storedPinHash: StateFlow<String> = appContext.dataStore.data
+        .map { it[IptvParentalPinHashKey].orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
+    /** Local video items in progress (auto-hides videos watched >= 95%). */
+    val continueWatchingItems: StateFlow<List<VideoPlaybackHistoryEntity>> = playbackHistory
+        .map { history ->
+            history.filter { entry ->
+                !entry.isLive &&
+                    entry.mediaType == VideoMediaTypes.LOCAL_VIDEO &&
+                    (entry.durationMs <= 0L || entry.positionMs < (entry.durationMs * 0.95).toLong())
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Previously played IPTV channels ordered most-recent first. */
+    val iptvHistory: StateFlow<List<VideoPlaybackHistoryEntity>> = playbackHistory
+        .map { history ->
+            history.filter { it.isLive || it.mediaType == VideoMediaTypes.IPTV_CHANNEL }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val sortedFilteredLocalVideos: StateFlow<List<LocalVideoItem>> = combine(
         _localVideos,
-        _localSortMode,
+        combine(_localSortMode, _videoFilter, _selectedVideoFolder) { s, f, folder -> Triple(s, f, folder) },
         _searchQuery,
-    ) { videos, sortMode, q ->
-        val filtered = if (q.isBlank()) videos else videos.filter {
-            it.title.contains(q, ignoreCase = true) ||
-                it.folderName.contains(q, ignoreCase = true) ||
-                it.displayName.contains(q, ignoreCase = true)
+        localFavoriteUris,
+        playbackHistory,
+    ) { videos, (sortMode, filter, folderFilter), q, favUris, history ->
+        val playedAtMap = history.associate { it.mediaKey to it.playedAt }
+        var filtered = videos
+        if (folderFilter != null) {
+            filtered = filtered.filter { it.folderPath == folderFilter }
         }
-        LocalVideoScanner.sortVideos(filtered, sortMode)
+        filtered = when (filter) {
+            VideoLibraryFilter.ALL -> filtered
+            VideoLibraryFilter.RECENTLY_ADDED -> filtered.sortedByDescending { it.dateAddedSec }
+            VideoLibraryFilter.RECENTLY_PLAYED -> filtered
+                .filter { it.uri in playedAtMap }
+                .sortedByDescending { playedAtMap[it.uri] ?: 0L }
+            VideoLibraryFilter.FAVORITES -> filtered.filter { it.uri in favUris }
+            VideoLibraryFilter.DOWNLOADS -> filtered.filter {
+                it.folderName.contains("download", ignoreCase = true) ||
+                    it.folderPath.contains("download", ignoreCase = true)
+            }
+            VideoLibraryFilter.HD_4K -> filtered.filter { maxOf(it.width, it.height) >= 1280 }
+            VideoLibraryFilter.SHORT -> filtered.filter { it.durationMs in 1L until 300_000L }
+            VideoLibraryFilter.LONG -> filtered.filter { it.durationMs >= 600_000L }
+            VideoLibraryFilter.MP4 -> filtered.filter {
+                it.mimeType.contains("mp4", ignoreCase = true) ||
+                    it.displayName.endsWith(".mp4", ignoreCase = true)
+            }
+            VideoLibraryFilter.OTHER_FORMATS -> filtered.filter {
+                !it.mimeType.contains("mp4", ignoreCase = true) &&
+                    !it.displayName.endsWith(".mp4", ignoreCase = true)
+            }
+        }
+        if (q.isNotBlank()) {
+            filtered = filtered.filter {
+                it.title.contains(q, ignoreCase = true) ||
+                    it.folderName.contains(q, ignoreCase = true) ||
+                    it.displayName.contains(q, ignoreCase = true) ||
+                    it.resolutionLabel.contains(q, ignoreCase = true) ||
+                    it.mimeType.contains(q, ignoreCase = true)
+            }
+        }
+        val effectiveSort = when (filter) {
+            VideoLibraryFilter.RECENTLY_ADDED -> LocalVideoSortMode.DATE
+            VideoLibraryFilter.RECENTLY_PLAYED -> LocalVideoSortMode.RECENTLY_PLAYED
+            else -> sortMode
+        }
+        LocalVideoScanner.sortVideos(filtered, effectiveSort, playedAtMap)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val localFolders: StateFlow<List<LocalVideoFolder>> = _localVideos
@@ -141,9 +280,76 @@ class VideoHubViewModel @Inject constructor(
         .combine(MutableStateFlow(Unit)) { list, _ -> LocalVideoScanner.detectDuplicates(list) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val filteredSortedChannels: StateFlow<List<IptvChannelEntity>> = combine(
+    /** Channels visible after enforcing active Parental Control category locks. */
+    val visibleChannels: StateFlow<List<IptvChannelEntity>> = combine(
         allChannels,
-        _searchQuery,
+        parentalControl,
+    ) { channels, parental ->
+        if (!parental.enabled) channels
+        else channels.filterNot { parental.isCategoryBlocked(it.groupTitle) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Persisted favorite channels in user's custom order (parental-filtered). */
+    val favoriteChannels: StateFlow<List<IptvChannelEntity>> = combine(
+        repository.favoriteChannels,
+        parentalControl,
+    ) { favs, parental ->
+        if (!parental.enabled) favs
+        else favs.filterNot { parental.isCategoryBlocked(it.groupTitle) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Dynamically aggregated IPTV categories from actual imported channels. */
+    val iptvCategories: StateFlow<List<IptvCategorySummary>> = visibleChannels
+        .map { channels ->
+            channels.groupBy { it.groupTitle.trim().ifBlank { "Other" } }
+                .map { (name, items) ->
+                    IptvCategorySummary(
+                        name = name,
+                        channelCount = items.size,
+                        onlineCount = items.count { it.healthStatus == ChannelHealthStates.ONLINE },
+                        previewLogos = items.mapNotNull { it.logoUrl?.takeIf(String::isNotBlank) }.distinct().take(3),
+                    )
+                }
+                .sortedByDescending { it.channelCount }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Real Live Now channels (verified ONLINE first, then live streams excluding known dead ones). */
+    val liveNowChannels: StateFlow<List<IptvChannelEntity>> = visibleChannels
+        .map { channels ->
+            val live = channels.filter {
+                it.isLiveStream &&
+                    it.healthStatus != ChannelHealthStates.UNREACHABLE &&
+                    it.healthStatus != ChannelHealthStates.ERROR
+            }
+            live.sortedWith(
+                compareByDescending<IptvChannelEntity> { it.healthStatus == ChannelHealthStates.ONLINE }
+                    .thenByDescending { it.isFavorite }
+                    .thenByDescending { it.lastPlayedAt ?: 0L }
+                    .thenByDescending { it.successCount }
+                    .thenBy { it.customOrder },
+            ).take(16)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /**
+     * Local recommendation ranking derived strictly from real imported channel signals:
+     * play frequency, favorites, verified ONLINE health, and recency.
+     */
+    val recommendedChannels: StateFlow<List<IptvChannelEntity>> = visibleChannels
+        .map { channels ->
+            channels.sortedWith(
+                compareByDescending<IptvChannelEntity> { it.successCount * 3 + if (it.isFavorite) 5 else 0 }
+                    .thenByDescending { it.lastPlayedAt ?: 0L }
+                    .thenByDescending { it.healthStatus == ChannelHealthStates.ONLINE }
+                    .thenByDescending { it.addedAt },
+            ).take(12)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val filteredSortedChannels: StateFlow<List<IptvChannelEntity>> = combine(
+        visibleChannels,
+        _iptvSearchQuery,
         _selectedGroup,
         _selectedPlaylistId,
         combine(_availabilityFilter, _channelSortMode) { a, s -> a to s },
@@ -200,8 +406,20 @@ class VideoHubViewModel @Inject constructor(
         _localSortMode.value = mode
     }
 
+    fun setVideoFilter(filter: VideoLibraryFilter) {
+        _videoFilter.value = filter
+    }
+
+    fun setSelectedVideoFolder(folderPath: String?) {
+        _selectedVideoFolder.value = folderPath
+    }
+
     fun setSearchQuery(q: String) {
         _searchQuery.value = q
+    }
+
+    fun setIptvSearchQuery(q: String) {
+        _iptvSearchQuery.value = q
     }
 
     fun setChannelSortMode(mode: ChannelSortMode) {
@@ -531,5 +749,87 @@ class VideoHubViewModel @Inject constructor(
             repository.clearPlaybackHistory()
             _statusBanner.value = "Cleared video playback history"
         }
+    }
+
+    fun removeHistoryItem(mediaKey: String) {
+        viewModelScope.launch {
+            repository.removeHistoryItem(mediaKey)
+        }
+    }
+
+    fun shareLocalVideo(context: Context, video: LocalVideoItem) {
+        runCatching {
+            val uri = Uri.parse(video.uri)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = video.mimeType.ifBlank { "video/*" }
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_TITLE, video.title)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(intent, "Share ${video.title}")
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(chooser)
+        }.onFailure {
+            _statusBanner.value = "Could not share this video"
+        }
+    }
+
+    fun reorderFavoriteChannels(orderedChannelIds: List<String>) {
+        viewModelScope.launch {
+            repository.reorderFavoriteChannels(orderedChannelIds)
+        }
+    }
+
+    // ===== IPTV Parental Control (Persisted SHA-256 PIN + Blocked Categories) =====
+
+    fun verifyParentalPin(pin: String): Boolean {
+        val currentHash = storedPinHash.value
+        if (currentHash.isBlank()) return true
+        return hashPin(pin) == currentHash
+    }
+
+    fun setParentalPinAndEnable(pin: String) {
+        val clean = pin.trim()
+        if (clean.length < 4) return
+        viewModelScope.launch {
+            appContext.dataStore.edit { prefs ->
+                prefs[IptvParentalPinHashKey] = hashPin(clean)
+                prefs[IptvParentalEnabledKey] = true
+                if (prefs[IptvBlockedCategoriesKey].isNullOrBlank()) {
+                    prefs[IptvBlockedCategoriesKey] =
+                        ParentalControlState.DEFAULT_BLOCKED_CATEGORIES.joinToString(",")
+                }
+            }
+            _statusBanner.value = "Parental Control enabled"
+        }
+    }
+
+    fun setParentalControlEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            appContext.dataStore.edit { prefs ->
+                prefs[IptvParentalEnabledKey] = enabled
+            }
+            _statusBanner.value = if (enabled) "Parental Control enabled" else "Parental Control disabled"
+        }
+    }
+
+    fun toggleBlockedCategory(category: String) {
+        viewModelScope.launch {
+            val current = parentalControl.value.blockedCategories.toMutableSet()
+            if (current.any { it.equals(category, ignoreCase = true) }) {
+                current.removeAll { it.equals(category, ignoreCase = true) }
+            } else {
+                current.add(category)
+            }
+            appContext.dataStore.edit { prefs ->
+                prefs[IptvBlockedCategoriesKey] = current.joinToString(",")
+            }
+        }
+    }
+
+    private fun hashPin(pin: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("matrixwave_parental_v1:$pin".toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
     }
 }

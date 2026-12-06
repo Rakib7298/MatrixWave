@@ -4,6 +4,23 @@ All notable Matrix Player customizations layered onto upstream **BeatWave** (`vo
 
 ---
 
+## [Matrix Wave 1.0.6] — 2026-12-06
+
+### Added / Redesigned
+- **Reusable Crystal Liquid Glass Component Library (`VideoIptvGlassComponents.kt`):**
+  - Added theme-aware (Dark Midnight Navy + Light Translucent Glass) `GlassTopBar`, `GlassActionButton`, `GlassStatCard`, `GlassSectionHeader`, `GlassSearchField`, `GlassContinueWatchingCard`, `GlassMediaCard`, `GlassLiveChannelCard`, `GlassChannelCard`, `GlassCategoryCard`, and `GlassFloatingControlPanel`.
+- **Video Menu Complete Redesign (`VideoHomeScreen.kt`):**
+  - Persistent floating `GlassTopBar` overlay (never scrolls away or hides) with Search, Grid/List toggle (`VideoGridLayoutKey`), and Quick Add/Import sheet.
+  - Three live animated `GlassStatCard`s (**Local**, **IPTV** → navigates to dedicated IPTV Menu, **Folders** → inline Folder browser).
+  - Dedicated **Continue Watching** horizontal carousel with real thumbnails, resume timestamps, progress bars, and **See all** modal sheet (auto-hides >=95% completed videos).
+  - Responsive 2-column `LazyVerticalGrid` (switchable to List mode) with real LRU-cached thumbnails, resolution & duration pills, Favorite, Share, File Info dialog, Hide Folder, and comprehensive **Filter & Sort** glass bottom sheet.
+- **IPTV Menu Complete Redesign (`IptvMenuScreen.kt`, route `"iptv"`):**
+  - Dedicated Live-TV dashboard preserving Matrix Wave's global floating bottom navigation.
+  - Persistent floating `GlassTopBar`, 3 real-data statistics cards (**Channels**, **Live Now**, **Categories**), horizontal **Live Now** preview carousel, dynamic 2-column **Categories** grid with channel counts & preview logos, **Recommended Channels** (local play/favorite/health ranking), **Favorites** circular dock with persistent **Manage** (reorder/remove), and floating **Bottom Action Panel** (`Add M3U`, `Favorites`, `History`, `Parental Control` with SHA-256 PIN lock).
+- **Unit Tests:** Added `VideoIptvMenuLogicTest` to the strict GitHub Actions CI gate.
+
+---
+
 ## [Matrix Wave 1.0.5] — 2026-12-06
 
 ### Improved

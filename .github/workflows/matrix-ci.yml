@@ -71,6 +71,7 @@ jobs:
           --tests "com.beatwave.music.video.sync.PlaylistSyncDiffTest"
           --tests "com.beatwave.music.auth.GoogleIdTokenParserTest"
           --tests "com.beatwave.music.auth.AccountTabLoadClassifierTest"
+          --tests "com.beatwave.music.video.VideoIptvMenuLogicTest"
           --no-configuration-cache --console=plain --warning-mode summary
 
       - name: Run Full Upstream + Matrix Unit Test Suite (Report)
