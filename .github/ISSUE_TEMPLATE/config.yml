@@ -1,11 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: 💬 Join the Community (Telegram)
-    url: https://t.me/+Nen-QpiY0tk1OTE9
-    about: Ask questions, chat with developers, or share your setups.
-  - name: ❓ GitHub Discussions
-    url: https://github.com/beatlabs790/BeatWave/discussions
-    about: Use this for Q&A and general ideas that are not yet feature requests.
+  - name: 📦 Download Latest Release
+    url: https://github.com/Rakib7298/MatrixWave/releases
+    about: Get the latest signed Matrix Wave APK and release notes.
   - name: 🔒 Security Vulnerability
-    url: https://github.com/beatlabs790/BeatWave/security/policy
-    about: Please strictly report security issues here.
+    url: https://github.com/Rakib7298/MatrixWave/security/policy
+    about: Privately report security vulnerabilities here.

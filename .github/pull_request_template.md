@@ -1,15 +1,19 @@
-## 🚀 What does this PR do?
-- [ ] 🐛 Fixes a bug (Issue #___)
-- [ ] ✨ Adds a new feature
-- [ ] 🎨 UI/Design update
-- [ ] ⚡ Performance improvement
-- [ ] 🧹 Code refactoring
+## 🚀 Matrix Wave Pull Request
 
-## 📸 Screenshots / Recordings
-## 🛠️ Checklist
-- [ ] My code follows the project's style guidelines.
-- [ ] I have tested my changes on an Android device/emulator.
-- [ ] I have verified that no new warnings/errors are introduced.
-- [ ] I have updated the documentation (if necessary).
+### Summary
+- [ ] 🐛 Bug fix (Issue #___)
+- [ ] ✨ New feature
+- [ ] 🎨 UI / Liquid Glass design update
+- [ ] ⚡ Performance / stability improvement
+- [ ] 📝 Documentation / CI update
 
-## 📝 Additional Notes
+### 📸 Screenshots / Recordings
+*(Required for UI-visible changes)*
+
+### 🛠️ Checklist
+- [ ] Matrix Wave strict unit tests pass (`:app:testUniversalFossDebugUnitTest`).
+- [ ] No secrets, keystores, or hardcoded credentials committed.
+- [ ] Verified in both Dark and Light themes (for UI changes).
+- [ ] Documentation / changelog updated if needed.
+
+### 📝 Additional Notes

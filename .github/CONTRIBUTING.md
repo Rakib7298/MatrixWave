@@ -1,38 +1,36 @@
-# 🤝 Contributing to BeatWave
+# 🤝 Contributing to Matrix Wave
 
-Thanks for considering a contribution to **BeatWave**. This document is the real, current process — if something here goes stale, please send a PR fixing it rather than adding a second guide.
+Thank you for your interest in contributing to **Matrix Wave**!
 
 ## 🛠️ Project Layout
 
-BeatWave is a single Android Studio project (Gradle multi-module). The pieces you'll actually touch:
+Matrix Wave is a Gradle multi-module Android project built with **Kotlin**, **Jetpack Compose**, **Material 3**, and **Media3**:
 
-* **`app/`** — the app itself. Compose UI lives under `app/src/main/kotlin/com/beatwave/music/ui/`, screens under `ui/screens/`, `viewmodels/` per screen, navigation wired in `ui/screens/NavigationBuilder.kt`.
-* **`ui/component/GlassEffect.kt`** + **`ui/component/backdrop/`** — the Liquid Glass system (a vendored, source-included copy of [Kyant0/backdrop](https://github.com/Kyant0/backdrop)). `Modifier.liquidGlass(...)` is the entry point most UI code needs; see the doc comment on `GlassCircleButton` for a worked example of a glass surface sampling a local backdrop.
-* **`innertube/`** — the unofficial YouTube Music (InnerTube) API client, kept independent of the app module.
-* Other top-level modules (`kugou`, `lrclib`, `kizzy`, `lastfm`, `betterlyrics`, `simpmusic`, `youlyplus`, `shazamkit`, `spotify`, ...) are individually-scoped integrations — a lyrics/Discord-RPC/Last.fm provider, etc. Keep changes to one of these scoped to that module.
+- **`app/`** — Main application module (`applicationId = com.matrixwave.music`, `namespace = com.beatwave.music`).
+  - `ui/component/VideoIptvGlassComponents.kt` & `MatrixGlassComponents.kt` — Crystal Liquid Glass design system components.
+  - `ui/screens/video/` — Redesigned Video Menu, IPTV Dashboard, Playlist Manager, and Cinema Player.
+  - `video/` — MediaStore video scanner, LRU thumbnail cache, M3U/M3U8/PLS parser, GitHub/GitLab sync engine, and Room database (`video_iptv.db`).
+  - `auth/` — Keystore AES-GCM `SecureCredentialVault`, `AuthSessionManager`, `GoogleOneTapAuthHelper`, and `AccountLibraryCache`.
+  - `playback/audio/` — Real-time PCM 10-style FFT Visualizer & 85 Hz DSP Bass Boost processors.
+- **`innertube/`** — Standalone YouTube Music InnerTube API client.
+- **Provider modules** (`betterlyrics`, `lrclib`, `simpmusic`, `youlyplus`, `kugou`, `musixmatchlyrics`, `paxsenixlyrics`, `spotify`, `lastfm`, `kizzy`, `shazamkit`, `canvas`, `applecanvas`).
 
-## 🖥️ Building locally
+## 🖥️ Building & Testing
 
-* **JDK 21**, latest stable **Android Studio**.
-* `compileSdk 37`, `minSdk 26` — install those platforms via the SDK Manager if Android Studio prompts you to.
-* Clone and open the project in Android Studio, let Gradle sync, then run/debug the `app` module as normal (`./gradlew :app:assembleUniversalFossDebug` from the CLI works too). No manual native toolchain, submodules, or codegen scripts are required — Gradle handles everything, including the protobuf codegen used by a couple of modules.
+- **JDK 21** and **Android SDK 37** (`minSdk = 26`).
+- Run Matrix Wave's strict unit test suite before submitting changes:
+  ```bash
+  ./gradlew :app:testUniversalFossDebugUnitTest --no-configuration-cache
+  ```
+- See [docs/BUILD_AND_INSTALL.md](../docs/BUILD_AND_INSTALL.md) for full build and CI instructions.
 
-## 🌿 Branches & Commits
+## 🌿 Pull Requests & Guidelines
 
-* Branch names: `feature/short-description`, `fix/short-description`.
-* Commit messages: a short type prefix (`feat:`, `fix:`, `refactor:`, `docs:`) followed by an imperative summary — see `git log` for the house style. Explain *why* in the body when it isn't obvious from the diff.
-
-## 🚀 Pull Requests
-
-1. Fork the repo and branch off `main`.
-2. Keep the diff scoped to the PR's stated purpose — avoid drive-by reformatting or unrelated refactors, they make review harder.
-3. Actually run the change on a device/emulator before opening the PR; this is a UI-heavy app and most regressions here are visual, not compile-time.
-4. Describe *what* changed and *why* in the PR description; screenshots/recordings are expected for anything UI-visible.
+1. Keep PRs focused and scoped to a single feature or fix.
+2. Never commit keystores, passwords, `.env`, or `local.properties`.
+3. Never introduce fake/mock telemetry or placeholder buttons; connect UI controls to real Room/MediaStore/ViewModel state.
+4. Include screenshots or recordings for UI changes, and test both Dark and Light themes where applicable.
 
 ## 🐞 Reporting Bugs
 
-Open an [issue](https://github.com/beatlabs790/BeatWave/issues) with repro steps, your Android version/device, and `adb logcat` output if it's a crash. For anything real-time (playback glitches, Listen Together sync), a screen recording helps a lot.
-
-## 💬 Questions
-
-Ask in the [Discord](https://discord.gg/spbuDTePSR) before starting anything large — happy to point you at the right file instead of you reverse-engineering it.
+Open an [issue](https://github.com/Rakib7298/MatrixWave/issues) with reproduction steps, Matrix Wave version, Android version, and logs/screenshots.
