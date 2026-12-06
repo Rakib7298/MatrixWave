@@ -27,4 +27,9 @@ To additionally enable native Android One-Tap Google account selection via Crede
 2. Create an **Android OAuth 2.0 Client ID** matching package `com.matrixwave.music` and your signing keystore's SHA-1 fingerprint.
 3. Create a **Web application OAuth 2.0 Client ID** in the same project and copy its Client ID (never embed any Client Secret).
 4. Set `GOOGLE_WEB_CLIENT_ID=<your-web-client-id>.apps.googleusercontent.com` in `local.properties` or your GitHub Actions repository secret/env before building the `gms` release APK.
-5. If you later connect a custom cloud backend, verify the received Google OIDC ID Token server-side against Google's JWKS keys before issuing backend sessions.
+5. For reproducible CI signing (required so the APK's SHA-1 stays constant across builds for both Google One-Tap and in-place updates), add these GitHub Actions repository secrets:
+   - `KEYSTORE_BASE64`: single-line base64 of your `release.keystore`
+   - `STORE_PASSWORD`: keystore password
+   - `KEY_ALIAS`: key alias inside the keystore
+   - `KEY_PASSWORD`: key password
+6. If you later connect a custom cloud backend, verify the received Google OIDC ID Token server-side against Google's JWKS keys before issuing backend sessions.

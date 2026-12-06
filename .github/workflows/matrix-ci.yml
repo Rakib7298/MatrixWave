@@ -80,12 +80,35 @@ jobs:
       - name: Build Universal FOSS Debug APK
         run: ./gradlew :app:assembleUniversalFossDebug --no-configuration-cache --console=plain --warning-mode summary -x lint
 
+      - name: Decode release keystore (if configured)
+        if: github.event_name == 'push' || inputs.build_release != false
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            if [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+              echo "::error::KEYSTORE_BASE64 is set, but STORE_PASSWORD, KEY_ALIAS, or KEY_PASSWORD secret is missing."
+              exit 1
+            fi
+            mkdir -p app/keystore
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > app/keystore/release.keystore
+            keytool -list -v -keystore app/keystore/release.keystore -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" | grep -E "Alias name|SHA1:|SHA256:"
+          else
+            echo "::warning::KEYSTORE_BASE64 secret not set — release APK will fall back to ephemeral debug signing (SHA-1 changes every build)."
+          fi
+
       - name: Build Arm64 GMS Release APK
         if: github.event_name == 'push' || inputs.build_release != false
         env:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew :app:assembleArm64GmsRelease --no-configuration-cache --console=plain --warning-mode summary -x lint
 
       - name: Upload Test Reports
