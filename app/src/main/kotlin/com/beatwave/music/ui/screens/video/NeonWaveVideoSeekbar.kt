@@ -249,7 +249,7 @@ fun NeonWaveVideoSeekbar(
                 .fillMaxWidth()
                 .height(if (isDragging) 104.dp else 0.dp),
         ) {
-            AnimatedVisibility(
+            androidx.compose.animation.AnimatedVisibility(
                 visible = isDragging && durationMs > 0L,
                 enter = fadeIn(tween(110)) + scaleIn(initialScale = 0.90f, animationSpec = tween(120)),
                 exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.92f, animationSpec = tween(120)),
