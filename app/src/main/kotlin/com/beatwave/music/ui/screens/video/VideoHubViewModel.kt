@@ -14,8 +14,17 @@ import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.beatwave.music.constants.IptvBlockedCategoriesKey
+import com.beatwave.music.constants.IptvDailyCheckedCountKey
+import com.beatwave.music.constants.IptvDailyDeadAlertPendingKey
+import com.beatwave.music.constants.IptvDailyDeadCountKey
+import com.beatwave.music.constants.IptvDailyHealthCheckEnabledKey
+import com.beatwave.music.constants.IptvDailyOnlineCountKey
+import com.beatwave.music.constants.IptvDailyTimeoutCountKey
+import com.beatwave.music.constants.IptvLastDailyHealthCheckAtKey
 import com.beatwave.music.constants.IptvParentalEnabledKey
 import com.beatwave.music.constants.IptvParentalPinHashKey
+import com.beatwave.music.constants.PrivateVaultAutoLockKey
+import com.beatwave.music.constants.PrivateVaultPinHashKey
 import com.beatwave.music.utils.dataStore
 import com.beatwave.music.video.PlayableVideoEntry
 import com.beatwave.music.video.VideoSessionHolder
@@ -23,13 +32,18 @@ import com.beatwave.music.video.data.ChannelHealthStates
 import com.beatwave.music.video.data.IptvChannelEntity
 import com.beatwave.music.video.data.IptvPlaylistEntity
 import com.beatwave.music.video.data.IptvSourceTypes
+import com.beatwave.music.video.data.PrivateVaultCategoryEntity
+import com.beatwave.music.video.data.PrivateVaultItemEntity
 import com.beatwave.music.video.data.SyncExecutionReport
+import com.beatwave.music.video.data.VaultMediaTypes
 import com.beatwave.music.video.data.VideoIptvRepository
 import com.beatwave.music.video.data.VideoMediaTypes
 import com.beatwave.music.video.data.VideoPlaybackHistoryEntity
 import com.beatwave.music.video.health.ChannelRanking
 import com.beatwave.music.video.health.ChannelSortMode
 import com.beatwave.music.video.health.HlsManifestInspector
+import com.beatwave.music.video.health.IptvDailyHealthNotifier
+import com.beatwave.music.video.health.IptvDailyHealthScheduler
 import com.beatwave.music.video.iptv.IptvPlaylistParser
 import com.beatwave.music.video.local.DuplicateVideoGroup
 import com.beatwave.music.video.local.LocalVideoFolder
@@ -101,6 +115,17 @@ data class ChannelCheckProgress(
     val fraction: Float
         get() = if (total > 0) (checked.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
 }
+
+@Immutable
+data class DailyHealthCheckSummary(
+    val enabled: Boolean = true,
+    val lastCheckedAt: Long = 0L,
+    val checkedCount: Int = 0,
+    val onlineCount: Int = 0,
+    val deadCount: Int = 0,
+    val timeoutCount: Int = 0,
+    val hasPendingDeadAlert: Boolean = false,
+)
 
 @Immutable
 data class ParentalControlState(
@@ -213,6 +238,69 @@ class VideoHubViewModel @Inject constructor(
     val localVideoPlaylists = repository.localVideoPlaylists
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    // ===== Private Channel & Video Vault State =====
+
+    val vaultItems: StateFlow<List<PrivateVaultItemEntity>> = repository.vaultItems
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val vaultCategories: StateFlow<List<PrivateVaultCategoryEntity>> = repository.vaultCategories
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val vaultLockedVideoUris: StateFlow<Set<String>> = vaultItems
+        .map { items ->
+            items.asSequence()
+                .filter { it.mediaType == VaultMediaTypes.VIDEO }
+                .map { it.uri }
+                .toSet()
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    val vaultLockedChannelIds: StateFlow<Set<String>> = vaultItems
+        .map { items ->
+            items.asSequence()
+                .filter { it.mediaType == VaultMediaTypes.IPTV_CHANNEL }
+                .mapNotNull { it.channelId }
+                .toSet()
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    val vaultLockedStreamUrls: StateFlow<Set<String>> = vaultItems
+        .map { items ->
+            items.asSequence()
+                .filter { it.mediaType == VaultMediaTypes.IPTV_CHANNEL }
+                .map { it.uri }
+                .toSet()
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    private val storedVaultPinHash: StateFlow<String> = appContext.dataStore.data
+        .map { it[PrivateVaultPinHashKey].orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
+    val vaultHasPin: StateFlow<Boolean> = storedVaultPinHash
+        .map { it.isNotBlank() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val vaultAutoLock: StateFlow<Boolean> = appContext.dataStore.data
+        .map { it[PrivateVaultAutoLockKey] ?: true }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
+    // ===== Daily Automatic IPTV Channel Health Check State =====
+
+    val dailyHealthSummary: StateFlow<DailyHealthCheckSummary> = appContext.dataStore.data
+        .map { prefs ->
+            DailyHealthCheckSummary(
+                enabled = prefs[IptvDailyHealthCheckEnabledKey] ?: true,
+                lastCheckedAt = prefs[IptvLastDailyHealthCheckAtKey] ?: 0L,
+                checkedCount = prefs[IptvDailyCheckedCountKey] ?: 0,
+                onlineCount = prefs[IptvDailyOnlineCountKey] ?: 0,
+                deadCount = prefs[IptvDailyDeadCountKey] ?: 0,
+                timeoutCount = prefs[IptvDailyTimeoutCountKey] ?: 0,
+                hasPendingDeadAlert = prefs[IptvDailyDeadAlertPendingKey] ?: false,
+            )
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DailyHealthCheckSummary())
+
     val parentalControl: StateFlow<ParentalControlState> = appContext.dataStore.data
         .map { prefs ->
             val rawBlocked = prefs[IptvBlockedCategoriesKey]
@@ -234,26 +322,42 @@ class VideoHubViewModel @Inject constructor(
         .map { it[IptvParentalPinHashKey].orEmpty() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
-    /** Local video items in progress (auto-hides videos watched >= 95%). */
-    val continueWatchingItems: StateFlow<List<VideoPlaybackHistoryEntity>> = playbackHistory
-        .map { history ->
-            history.filter { entry ->
-                !entry.isLive &&
-                    entry.mediaType == VideoMediaTypes.LOCAL_VIDEO &&
-                    (entry.durationMs <= 0L || entry.positionMs < (entry.durationMs * 0.95).toLong())
-            }
+    /** Local video items in progress (auto-hides videos watched >= 95% and hides vaulted videos). */
+    val continueWatchingItems: StateFlow<List<VideoPlaybackHistoryEntity>> = combine(
+        playbackHistory,
+        vaultLockedVideoUris,
+    ) { history, lockedUris ->
+        history.filter { entry ->
+            !entry.isLive &&
+                entry.mediaType == VideoMediaTypes.LOCAL_VIDEO &&
+                entry.uri !in lockedUris &&
+                (entry.durationMs <= 0L || entry.positionMs < (entry.durationMs * 0.95).toLong())
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    /** Previously played IPTV channels ordered most-recent first. */
-    val iptvHistory: StateFlow<List<VideoPlaybackHistoryEntity>> = playbackHistory
-        .map { history ->
-            history.filter { it.isLive || it.mediaType == VideoMediaTypes.IPTV_CHANNEL }
+    /** Previously played IPTV channels ordered most-recent first (hides vaulted channels). */
+    val iptvHistory: StateFlow<List<VideoPlaybackHistoryEntity>> = combine(
+        playbackHistory,
+        vaultLockedChannelIds,
+        vaultLockedStreamUrls,
+    ) { history, lockedIds, lockedUrls ->
+        history.filter { entry ->
+            (entry.isLive || entry.mediaType == VideoMediaTypes.IPTV_CHANNEL) &&
+                (entry.channelId == null || entry.channelId !in lockedIds) &&
+                entry.uri !in lockedUrls
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Public local videos excluding any video locked inside the Private Vault. */
+    val publicLocalVideos: StateFlow<List<LocalVideoItem>> = combine(
+        _localVideos,
+        vaultLockedVideoUris,
+    ) { videos, lockedUris ->
+        if (lockedUris.isEmpty()) videos else videos.filterNot { it.uri in lockedUris }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val sortedFilteredLocalVideos: StateFlow<List<LocalVideoItem>> = combine(
-        _localVideos,
+        publicLocalVideos,
         combine(_localSortMode, _videoFilter, _selectedVideoFolder) { s, f, folder -> Triple(s, f, folder) },
         _searchQuery,
         localFavoriteUris,
@@ -304,30 +408,50 @@ class VideoHubViewModel @Inject constructor(
         LocalVideoScanner.sortVideos(filtered, effectiveSort, playedAtMap)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val localFolders: StateFlow<List<LocalVideoFolder>> = _localVideos
+    val localFolders: StateFlow<List<LocalVideoFolder>> = publicLocalVideos
         .combine(MutableStateFlow(Unit)) { list, _ -> LocalVideoScanner.groupByFolders(list) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val duplicateGroups: StateFlow<List<DuplicateVideoGroup>> = _localVideos
+    val duplicateGroups: StateFlow<List<DuplicateVideoGroup>> = publicLocalVideos
         .combine(MutableStateFlow(Unit)) { list, _ -> LocalVideoScanner.detectDuplicates(list) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    /** Channels visible after enforcing active Parental Control category locks. */
+    /** Channels visible after enforcing active Parental Control category locks AND hiding vaulted channels. */
     val visibleChannels: StateFlow<List<IptvChannelEntity>> = combine(
         allChannels,
         parentalControl,
-    ) { channels, parental ->
-        if (!parental.enabled) channels
-        else channels.filterNot { parental.isCategoryBlocked(it.groupTitle) }
+        vaultLockedChannelIds,
+        vaultLockedStreamUrls,
+    ) { channels, parental, lockedIds, lockedUrls ->
+        channels.filterNot { ch ->
+            ch.id in lockedIds ||
+                ch.streamUrl in lockedUrls ||
+                (parental.enabled && parental.isCategoryBlocked(ch.groupTitle))
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    /** Persisted favorite channels in user's custom order (parental-filtered). */
+    /** Verified dead/unreachable IPTV channels for next-step review & cleanup. */
+    val deadChannels: StateFlow<List<IptvChannelEntity>> = visibleChannels
+        .map { channels ->
+            channels.filter {
+                it.healthStatus == ChannelHealthStates.UNREACHABLE ||
+                    it.healthStatus == ChannelHealthStates.ERROR
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Persisted favorite channels in user's custom order (parental & vault filtered). */
     val favoriteChannels: StateFlow<List<IptvChannelEntity>> = combine(
         repository.favoriteChannels,
         parentalControl,
-    ) { favs, parental ->
-        if (!parental.enabled) favs
-        else favs.filterNot { parental.isCategoryBlocked(it.groupTitle) }
+        vaultLockedChannelIds,
+        vaultLockedStreamUrls,
+    ) { favs, parental, lockedIds, lockedUrls ->
+        favs.filterNot { ch ->
+            ch.id in lockedIds ||
+                ch.streamUrl in lockedUrls ||
+                (parental.enabled && parental.isCategoryBlocked(ch.groupTitle))
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Dynamically aggregated IPTV categories from actual imported channels. */
@@ -869,6 +993,10 @@ class VideoHubViewModel @Inject constructor(
                 return@launch
             }
             val removed = repository.deleteChannelsBatch(offline)
+            appContext.dataStore.edit { prefs ->
+                prefs[IptvDailyDeadAlertPendingKey] = false
+                prefs[IptvDailyDeadCountKey] = 0
+            }
             _statusBanner.value = "Removed $removed verified offline channels"
         }
     }
@@ -972,5 +1100,313 @@ class VideoHubViewModel @Inject constructor(
         val digest = MessageDigest.getInstance("SHA-256")
             .digest("matrixwave_parental_v1:$pin".toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    // ===== Private Channel & Video Vault Actions =====
+
+    fun verifyVaultPin(pin: String): Boolean {
+        val currentHash = storedVaultPinHash.value
+        if (currentHash.isBlank()) return true
+        return hashVaultPin(pin) == currentHash
+    }
+
+    fun setVaultPin(pin: String) {
+        val clean = pin.trim()
+        if (clean.length < 4) return
+        viewModelScope.launch {
+            appContext.dataStore.edit { prefs ->
+                prefs[PrivateVaultPinHashKey] = hashVaultPin(clean)
+            }
+            _statusBanner.value = "Private Vault PIN saved"
+        }
+    }
+
+    fun setVaultAutoLock(enabled: Boolean) {
+        viewModelScope.launch {
+            appContext.dataStore.edit { prefs ->
+                prefs[PrivateVaultAutoLockKey] = enabled
+            }
+        }
+    }
+
+    fun lockLocalVideoToVault(video: LocalVideoItem, category: String = "Personal") {
+        lockLocalVideosToVault(listOf(video), category)
+    }
+
+    fun lockLocalVideosToVault(videos: List<LocalVideoItem>, category: String) {
+        if (videos.isEmpty()) return
+        val cleanCat = category.trim().ifBlank { "Personal" }
+        viewModelScope.launch {
+            val entities = videos.map { v ->
+                PrivateVaultItemEntity(
+                    mediaType = VaultMediaTypes.VIDEO,
+                    category = cleanCat,
+                    title = v.title,
+                    uri = v.uri,
+                    subtitle = listOfNotNull(
+                        v.folderName.takeIf { it.isNotBlank() },
+                        v.resolutionLabel.takeIf { it.isNotBlank() },
+                    ).joinToString(" • "),
+                    thumbnailUrl = null,
+                    channelId = null,
+                    durationMs = v.durationMs,
+                    sizeBytes = v.sizeBytes,
+                    isLive = false,
+                )
+            }
+            repository.lockItemsToVault(entities)
+            _statusBanner.value = if (entities.size == 1) {
+                "Moved '${entities.first().title}' to Private Vault ($cleanCat)"
+            } else {
+                "Moved ${entities.size} videos to Private Vault ($cleanCat)"
+            }
+        }
+    }
+
+    fun lockIptvChannelToVault(channel: IptvChannelEntity, category: String = "Private TV") {
+        lockIptvChannelsToVault(listOf(channel), category)
+    }
+
+    fun lockIptvChannelsToVault(channels: List<IptvChannelEntity>, category: String) {
+        if (channels.isEmpty()) return
+        val cleanCat = category.trim().ifBlank { "Private TV" }
+        viewModelScope.launch {
+            val entities = channels.map { ch ->
+                PrivateVaultItemEntity(
+                    mediaType = VaultMediaTypes.IPTV_CHANNEL,
+                    category = cleanCat,
+                    title = ch.name,
+                    uri = ch.streamUrl,
+                    subtitle = listOfNotNull(
+                        ch.groupTitle.takeIf { it.isNotBlank() },
+                        ch.resolution,
+                    ).joinToString(" • "),
+                    thumbnailUrl = ch.logoUrl,
+                    channelId = ch.id,
+                    durationMs = 0L,
+                    sizeBytes = 0L,
+                    isLive = ch.isLiveStream,
+                    isFavorite = ch.isFavorite,
+                )
+            }
+            repository.lockItemsToVault(entities)
+            _statusBanner.value = if (entities.size == 1) {
+                "Locked '${entities.first().title}' into Private Vault ($cleanCat)"
+            } else {
+                "Locked ${entities.size} channels into Private Vault ($cleanCat)"
+            }
+        }
+    }
+
+    fun importSafVideoToVault(context: Context, uri: Uri, category: String) {
+        val cleanCat = category.trim().ifBlank { "Personal" }
+        viewModelScope.launch {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+            var title = uri.lastPathSegment ?: "Private Video"
+            var sizeBytes = 0L
+            runCatching {
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (nameIdx >= 0) {
+                            cursor.getString(nameIdx)?.takeIf { it.isNotBlank() }?.let { title = it }
+                        }
+                        val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                        if (sizeIdx >= 0) {
+                            sizeBytes = cursor.getLong(sizeIdx).coerceAtLeast(0L)
+                        }
+                    }
+                }
+            }
+            repository.lockItemToVault(
+                PrivateVaultItemEntity(
+                    mediaType = VaultMediaTypes.VIDEO,
+                    category = cleanCat,
+                    title = title.substringBeforeLast('.').ifBlank { title },
+                    uri = uri.toString(),
+                    subtitle = "Imported • $cleanCat",
+                    sizeBytes = sizeBytes,
+                    isLive = false,
+                ),
+            )
+            _statusBanner.value = "Added to Private Vault ($cleanCat)"
+        }
+    }
+
+    fun unlockVaultItem(item: PrivateVaultItemEntity) {
+        viewModelScope.launch {
+            repository.unlockVaultItem(item.id)
+            _statusBanner.value = "Restored '${item.title}' from Private Vault"
+        }
+    }
+
+    fun updateVaultItemCategory(itemId: String, newCategory: String) {
+        viewModelScope.launch {
+            repository.updateVaultItemCategory(itemId, newCategory)
+            _statusBanner.value = "Moved item to $newCategory"
+        }
+    }
+
+    fun toggleVaultItemFavorite(item: PrivateVaultItemEntity) {
+        viewModelScope.launch {
+            repository.setVaultItemFavorite(item.id, !item.isFavorite)
+        }
+    }
+
+    fun createVaultCategory(name: String, mediaType: String) {
+        val clean = name.trim()
+        if (clean.isBlank()) return
+        viewModelScope.launch {
+            repository.createVaultCategory(clean, mediaType)
+            _statusBanner.value = "Created vault category '$clean'"
+        }
+    }
+
+    fun deleteVaultCategory(category: PrivateVaultCategoryEntity) {
+        viewModelScope.launch {
+            repository.deleteVaultCategory(category)
+            _statusBanner.value = "Deleted category '${category.name}'"
+        }
+    }
+
+    fun openVaultPlayback(items: List<PrivateVaultItemEntity>, startIndex: Int) {
+        if (items.isEmpty()) return
+        val safeIdx = startIndex.coerceIn(0, items.lastIndex)
+        val clicked = items[safeIdx]
+        viewModelScope.launch {
+            repository.touchVaultItemPlayed(clicked.id)
+        }
+        val entries = items.map { item ->
+            PlayableVideoEntry(
+                mediaKey = "vault:${item.id}",
+                title = item.title,
+                uri = item.uri,
+                subtitle = "Private Vault • ${item.category}",
+                logoUrl = item.thumbnailUrl,
+                isLiveIptv = item.mediaType == VaultMediaTypes.IPTV_CHANNEL && item.isLive,
+                channelId = item.channelId,
+                durationMs = item.durationMs,
+                resumePositionMs = 0L,
+                isPrivateVault = true,
+            )
+        }
+        sessionHolder.openEntries(entries, safeIdx)
+    }
+
+    private fun hashVaultPin(pin: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("matrixwave_private_vault_v1:$pin".toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    // ===== Daily Automatic IPTV Health Check & Dead Channels Actions =====
+
+    fun setDailyHealthCheckEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            appContext.dataStore.edit { prefs ->
+                prefs[IptvDailyHealthCheckEnabledKey] = enabled
+            }
+            IptvDailyHealthScheduler.scheduleDaily(appContext, enabled, replaceExisting = true)
+            _statusBanner.value = if (enabled) {
+                "Daily automatic IPTV channel health check enabled"
+            } else {
+                "Daily automatic IPTV channel health check paused"
+            }
+        }
+    }
+
+    fun dismissDailyDeadAlert() {
+        viewModelScope.launch {
+            appContext.dataStore.edit { prefs ->
+                prefs[IptvDailyDeadAlertPendingKey] = false
+            }
+        }
+    }
+
+    fun runDailyHealthCheckSweepNow() {
+        if (_isProbingHealth.value) {
+            stopChannelCheck()
+            return
+        }
+        val targets = allChannels.value
+        if (targets.isEmpty()) {
+            _statusBanner.value = "No integrated IPTV channels to check."
+            return
+        }
+        probeJob?.cancel()
+        probeJob = viewModelScope.launch {
+            _isProbingHealth.value = true
+            var online = 0
+            var timeout = 0
+            var offline = 0
+            var checked = 0
+            _channelCheckProgress.value = ChannelCheckProgress(
+                isRunning = true,
+                scopeLabel = "Daily Full Channel Health Check",
+                checked = 0,
+                total = targets.size,
+            )
+            try {
+                val results = repository.probeChannelsBatch(targets, maxBatch = targets.size) { res ->
+                    checked++
+                    when (res.status) {
+                        ChannelHealthStates.ONLINE -> online++
+                        ChannelHealthStates.TIMEOUT -> timeout++
+                        ChannelHealthStates.UNREACHABLE, ChannelHealthStates.ERROR -> offline++
+                    }
+                    val chName = targets.firstOrNull { it.id == res.channelId }?.name.orEmpty()
+                    _channelCheckProgress.value = ChannelCheckProgress(
+                        isRunning = true,
+                        scopeLabel = "Daily Full Channel Health Check",
+                        checked = checked,
+                        total = targets.size,
+                        online = online,
+                        timeout = timeout,
+                        offline = offline,
+                        lastChannelName = chName,
+                    )
+                }
+                val deadTotal = results.count {
+                    it.status == ChannelHealthStates.UNREACHABLE || it.status == ChannelHealthStates.ERROR
+                }
+                val onlineTotal = results.count { it.status == ChannelHealthStates.ONLINE }
+                val timeoutTotal = results.count { it.status == ChannelHealthStates.TIMEOUT }
+                appContext.dataStore.edit { prefs ->
+                    prefs[IptvLastDailyHealthCheckAtKey] = System.currentTimeMillis()
+                    prefs[IptvDailyCheckedCountKey] = results.size
+                    prefs[IptvDailyOnlineCountKey] = onlineTotal
+                    prefs[IptvDailyDeadCountKey] = deadTotal
+                    prefs[IptvDailyTimeoutCountKey] = timeoutTotal
+                    prefs[IptvDailyDeadAlertPendingKey] = deadTotal > 0
+                }
+                if (deadTotal > 0) {
+                    IptvDailyHealthNotifier.postDeadChannelsNotification(
+                        context = appContext,
+                        deadCount = deadTotal,
+                        onlineCount = onlineTotal,
+                        totalChecked = results.size,
+                    )
+                    _statusBanner.value = "Daily check done: $deadTotal dead channels found ($onlineTotal online). Tap banner for next step."
+                } else {
+                    _statusBanner.value = "Daily check done: All $onlineTotal checked channels are healthy!"
+                }
+            } catch (_: CancellationException) {
+                _statusBanner.value = "Health check stopped ($checked/${targets.size} checked)"
+            } finally {
+                _isProbingHealth.value = false
+                _channelCheckProgress.value = _channelCheckProgress.value.copy(isRunning = false)
+            }
+        }
     }
 }

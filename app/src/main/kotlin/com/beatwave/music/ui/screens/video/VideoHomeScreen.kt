@@ -45,6 +45,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -63,8 +64,10 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SatelliteAlt
@@ -99,8 +102,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -163,9 +168,11 @@ fun VideoHomeScreen(
 ) {
     val context = LocalContext.current
     val tokens = rememberGlassThemeTokens()
+    val scope = rememberCoroutineScope()
+    val gridState = rememberLazyGridState()
 
     val localVideos by viewModel.sortedFilteredLocalVideos.collectAsState()
-    val allLocalVideos by viewModel.localVideos.collectAsState()
+    val allLocalVideos by viewModel.publicLocalVideos.collectAsState()
     val folders by viewModel.localFolders.collectAsState()
     val duplicates by viewModel.duplicateGroups.collectAsState()
     val isScanningLocal by viewModel.isScanningLocal.collectAsState()
@@ -356,6 +363,7 @@ fun VideoHomeScreen(
         )
         // Scrollable Video Content — strictly independent from the persistent floating GlassTopBar
         LazyVerticalGrid(
+            state = gridState,
             columns = if (isGridLayout) GridCells.Adaptive(minSize = 158.dp) else GridCells.Fixed(1),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -463,6 +471,67 @@ fun VideoHomeScreen(
                         },
                         modifier = Modifier.weight(1f),
                     )
+                }
+            }
+
+            // 3b. One-Tap Private Channel & Video Vault Entry Card
+            item(key = "video_private_vault_bar", span = { GridItemSpan(maxLineSpan) }) {
+                CrystalGlassSurface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { navController.navigate("video/vault") },
+                    shape = RoundedCornerShape(18.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    Brush.linearGradient(listOf(tokens.indigoAccent, tokens.cyanAccent)),
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Lock,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Private Channel & Video Vault",
+                                color = tokens.textPrimary,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "Hide & lock private videos and IPTV channels by category",
+                                color = tokens.textSecondary,
+                                fontSize = 11.sp,
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = tokens.indigoAccent.copy(alpha = 0.18f),
+                            border = BorderStroke(1.dp, tokens.indigoAccent.copy(alpha = 0.45f)),
+                        ) {
+                            Text(
+                                text = "PIN Locked",
+                                color = tokens.cyanAccent,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
                 }
             }
 
@@ -807,14 +876,13 @@ fun VideoHomeScreen(
                         },
                     ),
                     GlassNavItem(
-                        id = "search",
-                        label = "Search",
-                        icon = Icons.Rounded.Search,
-                        selected = showSearchBar,
+                        id = "scroll_up",
+                        label = "Top",
+                        icon = Icons.Rounded.KeyboardArrowUp,
+                        selected = false,
                         accentColor = tokens.aquaAccent,
                         onClick = {
-                            showSearchBar = !showSearchBar
-                            if (!showSearchBar) viewModel.setSearchQuery("")
+                            scope.launch { gridState.animateScrollToItem(0) }
                         },
                     ),
                 ),
@@ -891,6 +959,16 @@ fun VideoHomeScreen(
                         showAddSheet = false
                         if (hasVideoPermission) viewModel.scanLocalVideos()
                         else permissionLauncher.launch(videoPermission)
+                    },
+                )
+                SheetActionRow(
+                    icon = Icons.Rounded.Lock,
+                    title = "Private Channel & Video Vault",
+                    subtitle = "PIN-locked private videos & hidden IPTV channels by category",
+                    accent = tokens.pinkAccent,
+                    onClick = {
+                        showAddSheet = false
+                        navController.navigate("video/vault")
                     },
                 )
                 SheetActionRow(
@@ -1211,6 +1289,16 @@ fun VideoHomeScreen(
                     onClick = {
                         optionsVideo = null
                         infoVideo = video
+                    },
+                )
+                SheetActionRow(
+                    icon = Icons.Rounded.Lock,
+                    title = "Lock in Private Vault",
+                    subtitle = "Hide this video from public library & move to Private Vault",
+                    accent = tokens.indigoAccent,
+                    onClick = {
+                        viewModel.lockLocalVideoToVault(video, "Personal")
+                        optionsVideo = null
                     },
                 )
                 SheetActionRow(

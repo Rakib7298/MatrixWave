@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
@@ -80,6 +81,7 @@ fun IptvChannelDetailsSheet(
     onProbeHealth: () -> Unit,
     onDeleteChannel: () -> Unit,
     onDismiss: () -> Unit,
+    onMoveToVault: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val palette = LocalMatrixPalette.current
@@ -180,6 +182,16 @@ fun IptvChannelDetailsSheet(
                 }
                 OutlinedButton(onClick = onProbeHealth) {
                     Icon(Icons.Rounded.Refresh, contentDescription = "Check Health")
+                }
+                if (onMoveToVault != null) {
+                    OutlinedButton(
+                        onClick = {
+                            onMoveToVault()
+                            onDismiss()
+                        },
+                    ) {
+                        Icon(Icons.Rounded.Lock, contentDescription = "Move to Private Vault")
+                    }
                 }
             }
 

@@ -2,6 +2,7 @@ package com.beatwave.music.video
 
 import com.beatwave.music.ui.component.formatFileSize
 import com.beatwave.music.ui.component.formatVideoDuration
+import com.beatwave.music.ui.screens.video.DailyHealthCheckSummary
 import com.beatwave.music.ui.screens.video.ParentalControlState
 import com.beatwave.music.video.local.LocalVideoItem
 import com.beatwave.music.video.local.LocalVideoScanner
@@ -50,6 +51,38 @@ class VideoIptvMenuLogicTest {
         assertEquals("1:02:05", formatVideoDuration(3_725_000L))
         assertEquals("00:00", formatVideoDuration(0L))
         assertEquals("1.5 MB", formatFileSize((1.5 * 1024 * 1024).toLong()))
+    }
+
+    @Test
+    fun privateVaultSessionHolderOpensEntriesWithPrivateFlag() {
+        val holder = VideoSessionHolder()
+        val entries = listOf(
+            PlayableVideoEntry(
+                mediaKey = "vault:1",
+                title = "Secret Clip",
+                uri = "content://media/video/1",
+                isPrivateVault = true,
+            ),
+            PlayableVideoEntry(
+                mediaKey = "vault:2",
+                title = "Private TV",
+                uri = "https://example.com/live.m3u8",
+                isLiveIptv = true,
+                isPrivateVault = true,
+            ),
+        )
+        holder.openEntries(entries, startIndex = 1)
+        assertEquals(1, holder.session.value.currentIndex)
+        assertEquals("Private TV", holder.session.value.current?.title)
+        assertTrue(holder.session.value.current?.isPrivateVault == true)
+    }
+
+    @Test
+    fun dailyHealthCheckSummaryDefaultsToEnabled() {
+        val summary = DailyHealthCheckSummary()
+        assertTrue(summary.enabled)
+        assertFalse(summary.hasPendingDeadAlert)
+        assertEquals(0, summary.deadCount)
     }
 
     private fun sampleVideo(uri: String, title: String, dateAdded: Long) = LocalVideoItem(

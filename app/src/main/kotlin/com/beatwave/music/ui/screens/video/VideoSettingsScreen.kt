@@ -20,6 +20,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
@@ -51,6 +53,7 @@ import com.beatwave.music.constants.VideoAutoSyncEnabledKey
 import com.beatwave.music.constants.VideoAutoSyncIntervalHoursKey
 import com.beatwave.music.constants.VideoDefaultSortKey
 import com.beatwave.music.constants.VideoGesturesEnabledKey
+import com.beatwave.music.constants.VideoPlayerThemeIconColorKey
 import com.beatwave.music.constants.VideoResumePlaybackKey
 import com.beatwave.music.ui.component.MatrixGlassCard
 import com.beatwave.music.utils.rememberPreference
@@ -66,11 +69,14 @@ fun VideoSettingsScreen(
     var syncIntervalHours by rememberPreference(VideoAutoSyncIntervalHoursKey, defaultValue = 24)
     var resumePlayback by rememberPreference(VideoResumePlaybackKey, defaultValue = true)
     var gesturesEnabled by rememberPreference(VideoGesturesEnabledKey, defaultValue = true)
+    var videoPlayerThemeIcons by rememberPreference(VideoPlayerThemeIconColorKey, defaultValue = true)
     var defaultSortName by rememberPreference(VideoDefaultSortKey, defaultValue = LocalVideoSortMode.DATE.name)
 
     val excludedFolders by viewModel.excludedFolders.collectAsState()
     val playlists by viewModel.playlists.collectAsState()
     val isSyncing by viewModel.isSyncing.collectAsState()
+    val dailyHealthSummary by viewModel.dailyHealthSummary.collectAsState()
+    val isProbingHealth by viewModel.isProbingHealth.collectAsState()
     var confirmClearHistory by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -154,6 +160,66 @@ fun VideoSettingsScreen(
                         Spacer(Modifier.padding(horizontal = 4.dp))
                         Text(if (isSyncing) "Syncing Playlists..." else "Sync All Auto-Enabled Playlists (${playlists.size})")
                     }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Daily Automatic Channel Health Check",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = "Scans all integrated IPTV channels daily & notifies you if dead channels are found",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = dailyHealthSummary.enabled,
+                            onCheckedChange = { viewModel.setDailyHealthCheckEnabled(it) },
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = { viewModel.runDailyHealthCheckSweepNow() },
+                        enabled = !isProbingHealth,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Rounded.NetworkCheck, contentDescription = null)
+                        Spacer(Modifier.padding(horizontal = 4.dp))
+                        Text(if (isProbingHealth) "Checking Channels..." else "Run Daily Channel Health Check Now")
+                    }
+                }
+            }
+
+            // Private Vault Quick Shortcut
+            MatrixGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "Private Channel & Video Vault",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = "Hide & lock personal videos and private IPTV channels in PIN-protected categories.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(
+                        onClick = { navController.navigate("video/vault") },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Rounded.Lock, contentDescription = null)
+                        Spacer(Modifier.padding(horizontal = 4.dp))
+                        Text("Open Private Vault")
+                    }
                 }
             }
 
@@ -198,6 +264,22 @@ fun VideoSettingsScreen(
                             )
                         }
                         Switch(checked = gesturesEnabled, onCheckedChange = { gesturesEnabled = it })
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Theme-Shifting Player Icons", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "Tint all video player icons & neon wave seekbar to follow the active app theme",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = videoPlayerThemeIcons, onCheckedChange = { videoPlayerThemeIcons = it })
                     }
 
                     Text(

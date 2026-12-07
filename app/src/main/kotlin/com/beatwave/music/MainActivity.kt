@@ -1917,7 +1917,8 @@ class MainActivity : ComponentActivity() {
                             val navBarTotalHeight = bottomInset + NavigationBarHeight
 
                             val isVideoOrIptvSectionRoute = currentRoute == Screens.Video.route ||
-                                currentRoute == "iptv"
+                                currentRoute == "iptv" ||
+                                currentRoute == "iptv/dead_channels"
                             val isImmersiveVideoRoute = currentRoute == "matrix_video" ||
                                 currentRoute?.startsWith("video_player") == true ||
                                 currentRoute?.startsWith("video/") == true
@@ -2154,6 +2155,8 @@ class MainActivity : ComponentActivity() {
                                                 currentRoute in WebViewRoutes ||
                                                 currentRoute == Screens.Video.route ||
                                                 currentRoute == "iptv" ||
+                                                currentRoute == "iptv/dead_channels" ||
+                                                currentRoute == "video/vault" ||
                                                 !glassEffectConfig.anyComponentEnabled ||
                                                 !glassAllowed
                                             ) {
@@ -2719,6 +2722,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleDeepLinkIntent(intent: Intent, navController: NavHostController) {
+        if (intent.getBooleanExtra(com.beatwave.music.video.health.IptvDailyHealthNotifier.EXTRA_OPEN_IPTV_DEAD_CHANNELS, false)) {
+            intent.removeExtra(com.beatwave.music.video.health.IptvDailyHealthNotifier.EXTRA_OPEN_IPTV_DEAD_CHANNELS)
+            navController.navigate("iptv/dead_channels") { launchSingleTop = true }
+            return
+        }
         val uri = intent.data ?: intent.extras?.getString(Intent.EXTRA_TEXT)?.toUri() ?: return
         intent.data = null
         intent.removeExtra(Intent.EXTRA_TEXT)
@@ -2830,7 +2838,7 @@ class MainActivity : ComponentActivity() {
 
         LaunchedEffect(Unit) {
             emblemEntered = true
-            delay(850L)
+            delay(1150L)
             isVisible = false
             delay(450L)
             safeDismiss()
@@ -2866,7 +2874,7 @@ class MainActivity : ComponentActivity() {
         // Fills over the time the splash is on screen, so it reads as loading.
         val loadProgress by animateFloatAsState(
             targetValue = if (emblemEntered) 1f else 0f,
-            animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+            animationSpec = tween(durationMillis = 1150, easing = FastOutSlowInEasing),
             label = "splashProgress"
         )
 
@@ -2915,7 +2923,7 @@ class MainActivity : ComponentActivity() {
                     )
             )
 
-            // Minimalistic Matrix Wave glass emblem + wordmark
+            // Minimalistic Matrix Wave animated liquid-glass emblem + app name
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
@@ -2925,28 +2933,12 @@ class MainActivity : ComponentActivity() {
                     alpha = emblemAlpha
                 }
             ) {
-                val tileShape = RoundedCornerShape(28.dp)
-                Box(
-                    modifier = Modifier
-                        .size(104.dp)
-                        .shadow(
-                            elevation = 24.dp,
-                            shape = tileShape,
-                            ambientColor = matrixPalette.secondaryAccent,
-                            spotColor = matrixPalette.primaryAccent
-                        )
-                        .clip(tileShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        painter = painterResource(com.beatwave.music.R.drawable.beatwave_logo),
-                        contentDescription = "Matrix Wave Logo",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = androidx.compose.ui.layout.ContentScale.Fit
-                    )
-                }
+                com.beatwave.music.ui.component.MatrixWaveAnimatedIcon(
+                    modifier = Modifier.size(116.dp),
+                    animate = true,
+                )
 
-                Spacer(Modifier.height(26.dp))
+                Spacer(Modifier.height(28.dp))
 
                 Text(
                     text = "MATRIX WAVE",
@@ -2958,16 +2950,7 @@ class MainActivity : ComponentActivity() {
                     color = onBackground
                 )
 
-                Spacer(Modifier.height(8.dp))
-
-                Text(
-                    text = "LIQUID GLASS AUDIO",
-                    style = MaterialTheme.typography.labelSmall,
-                    letterSpacing = 3.sp,
-                    color = onBackground.copy(alpha = 0.58f),
-                )
-
-                Spacer(Modifier.height(34.dp))
+                Spacer(Modifier.height(30.dp))
 
                 Box(
                     modifier = Modifier
@@ -2983,7 +2966,7 @@ class MainActivity : ComponentActivity() {
                             .clip(CircleShape)
                             .background(
                                 androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                    listOf(matrixPalette.primaryAccent, matrixPalette.secondaryAccent)
+                                    listOf(Color(0xFF7C3AED), Color(0xFF38BDF8))
                                 )
                             )
                     )

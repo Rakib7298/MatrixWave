@@ -47,6 +47,9 @@ interface VideoIptvDao {
     @Query("SELECT * FROM iptv_channels ORDER BY customOrder ASC, name COLLATE NOCASE ASC")
     fun observeAllChannels(): Flow<List<IptvChannelEntity>>
 
+    @Query("SELECT * FROM iptv_channels ORDER BY customOrder ASC, name COLLATE NOCASE ASC")
+    suspend fun getAllChannelsSnapshot(): List<IptvChannelEntity>
+
     @Query("SELECT * FROM iptv_channels WHERE playlistId = :playlistId ORDER BY customOrder ASC, name COLLATE NOCASE ASC")
     fun observeChannelsForPlaylist(playlistId: String): Flow<List<IptvChannelEntity>>
 
@@ -202,4 +205,42 @@ interface VideoIptvDao {
 
     @Query("DELETE FROM local_video_playlists WHERE id = :playlistId")
     suspend fun deleteLocalVideoPlaylist(playlistId: String)
+
+    // ===== Private Channel & Video Vault =====
+
+    @Query("SELECT * FROM private_vault_items ORDER BY addedAt DESC")
+    fun observeVaultItems(): Flow<List<PrivateVaultItemEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertVaultItem(item: PrivateVaultItemEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertVaultItems(items: List<PrivateVaultItemEntity>)
+
+    @Query("DELETE FROM private_vault_items WHERE id = :itemId")
+    suspend fun deleteVaultItem(itemId: String)
+
+    @Query("DELETE FROM private_vault_items WHERE uri = :uri")
+    suspend fun deleteVaultItemByUri(uri: String)
+
+    @Query("UPDATE private_vault_items SET category = :category WHERE id = :itemId")
+    suspend fun updateVaultItemCategory(itemId: String, category: String)
+
+    @Query("UPDATE private_vault_items SET isFavorite = :favorite WHERE id = :itemId")
+    suspend fun setVaultItemFavorite(itemId: String, favorite: Boolean)
+
+    @Query("UPDATE private_vault_items SET lastPlayedAt = :playedAt WHERE id = :itemId")
+    suspend fun touchVaultItemPlayed(itemId: String, playedAt: Long)
+
+    @Query("UPDATE private_vault_items SET category = :fallbackCategory WHERE mediaType = :mediaType AND category = :oldCategory")
+    suspend fun reassignVaultItemsCategory(mediaType: String, oldCategory: String, fallbackCategory: String)
+
+    @Query("SELECT * FROM private_vault_categories ORDER BY createdAt ASC")
+    fun observeVaultCategories(): Flow<List<PrivateVaultCategoryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertVaultCategory(category: PrivateVaultCategoryEntity)
+
+    @Query("DELETE FROM private_vault_categories WHERE id = :categoryId")
+    suspend fun deleteVaultCategory(categoryId: String)
 }

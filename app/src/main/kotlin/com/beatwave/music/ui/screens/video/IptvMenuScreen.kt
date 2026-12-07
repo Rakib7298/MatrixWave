@@ -42,6 +42,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -63,17 +64,22 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SatelliteAlt
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -93,12 +99,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -156,8 +168,11 @@ private enum class IptvViewMode {
 fun IptvMenuScreen(
     navController: NavController,
     viewModel: VideoHubViewModel = hiltViewModel(),
+    openDeadChannelsAlert: Boolean = false,
 ) {
     val tokens = rememberGlassThemeTokens()
+    val scope = rememberCoroutineScope()
+    val gridState = rememberLazyGridState()
 
     val playlists by viewModel.playlists.collectAsState()
     val visibleChannels by viewModel.visibleChannels.collectAsState()
@@ -180,6 +195,8 @@ fun IptvMenuScreen(
     val hideOfflineChannels by viewModel.hideOfflineChannels.collectAsState()
     val isSyncing by viewModel.isSyncing.collectAsState()
     val statusBanner by viewModel.statusBanner.collectAsState()
+    val dailyHealthSummary by viewModel.dailyHealthSummary.collectAsState()
+    val deadChannels by viewModel.deadChannels.collectAsState()
 
     var isGridLayout by rememberPreference(IptvGridLayoutKey, defaultValue = true)
     var showSearchBar by rememberSaveable { mutableStateOf(false) }
@@ -197,6 +214,13 @@ fun IptvMenuScreen(
     var showAddFavoriteSheet by remember { mutableStateOf(false) }
     var showHistorySheet by remember { mutableStateOf(false) }
     var showParentalSheet by remember { mutableStateOf(false) }
+    var showDeadChannelsSheet by rememberSaveable { mutableStateOf(openDeadChannelsAlert) }
+
+    LaunchedEffect(openDeadChannelsAlert) {
+        if (openDeadChannelsAlert) {
+            showDeadChannelsSheet = true
+        }
+    }
 
     val playlistNameById = remember(playlists) { playlists.associate { it.id to it.name } }
     val verifiedOnlineCount = remember(visibleChannels) {
@@ -309,6 +333,7 @@ fun IptvMenuScreen(
                 ),
         ) {
         LazyVerticalGrid(
+            state = gridState,
             columns = if (showChannelListing && !isGridLayout) {
                 GridCells.Fixed(1)
             } else if (showChannelListing) {
@@ -341,7 +366,84 @@ fun IptvMenuScreen(
                 }
             }
 
-            // 2. Status Banner & Health Probe Progress
+            // 2. Status Banner & Daily Dead Channel Alert + Health Probe Progress
+            if ((dailyHealthSummary.hasPendingDeadAlert || (deadChannels.isNotEmpty() && dailyHealthSummary.lastCheckedAt > 0L)) && !channelCheckProgress.isRunning) {
+                item(key = "iptv_daily_dead_alert", span = { GridItemSpan(maxLineSpan) }) {
+                    val lastCheckedLabel = remember(dailyHealthSummary.lastCheckedAt) {
+                        if (dailyHealthSummary.lastCheckedAt > 0L) {
+                            SimpleDateFormat("MMM dd, HH:mm", Locale.getDefault())
+                                .format(Date(dailyHealthSummary.lastCheckedAt))
+                        } else {
+                            "Today"
+                        }
+                    }
+                    val reportedDead = maxOf(deadChannels.size, dailyHealthSummary.deadCount)
+                    CrystalGlassSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        highlighted = true,
+                        accentGlow = Color(0xFFF87171),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(Color(0xFFF87171).copy(alpha = 0.20f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.WarningAmber,
+                                        contentDescription = null,
+                                        tint = Color(0xFFF87171),
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Daily Health Check: $reportedDead Dead Channels",
+                                        color = tokens.textPrimary,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        text = "Last auto-check: $lastCheckedLabel • Tap to recheck, hide, or remove",
+                                        color = tokens.textSecondary,
+                                        fontSize = 11.sp,
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Button(
+                                    onClick = { showDeadChannelsSheet = true },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text("Review & Next Step", fontSize = 12.sp)
+                                }
+                                OutlinedButton(
+                                    onClick = { viewModel.dismissDailyDeadAlert() },
+                                ) {
+                                    Text("Dismiss", fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             statusBanner?.let { banner ->
                 item(key = "iptv_status_banner", span = { GridItemSpan(maxLineSpan) }) {
                     Surface(
@@ -1075,6 +1177,15 @@ fun IptvMenuScreen(
                                     )
                                 }
                                 IconButton(
+                                    onClick = { navController.navigate("video/vault") },
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Shield,
+                                        contentDescription = "Private Vault",
+                                        tint = tokens.indigoAccent,
+                                    )
+                                }
+                                IconButton(
                                     onClick = { showParentalSheet = true },
                                 ) {
                                     Icon(
@@ -1173,14 +1284,13 @@ fun IptvMenuScreen(
                         onClick = { navController.navigate("video/playlists") },
                     ),
                     GlassNavItem(
-                        id = "search",
-                        label = "Search",
-                        icon = Icons.Rounded.Search,
-                        selected = showSearchBar,
+                        id = "scroll_up",
+                        label = "Top",
+                        icon = Icons.Rounded.KeyboardArrowUp,
+                        selected = false,
                         accentColor = tokens.aquaAccent,
                         onClick = {
-                            showSearchBar = !showSearchBar
-                            if (!showSearchBar) viewModel.setIptvSearchQuery("")
+                            scope.launch { gridState.animateScrollToItem(0) }
                         },
                     ),
                 ),
@@ -1206,6 +1316,9 @@ fun IptvMenuScreen(
             onDeleteChannel = {
                 viewModel.deleteChannel(channel)
                 inspectedChannel = null
+            },
+            onMoveToVault = {
+                viewModel.lockIptvChannelToVault(channel, "Private TV")
             },
             onDismiss = { inspectedChannel = null },
         )
@@ -1898,6 +2011,46 @@ fun IptvMenuScreen(
 
                 HorizontalDivider(color = tokens.rimCyan.copy(alpha = 0.25f))
 
+                // Automatic Daily Channel Health Check Controls
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Automatic Daily Health Check",
+                            color = tokens.textPrimary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "Checks all integrated IPTV channels daily & notifies if dead streams appear",
+                            color = tokens.textSecondary,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    Switch(
+                        checked = dailyHealthSummary.enabled,
+                        onCheckedChange = { viewModel.setDailyHealthCheckEnabled(it) },
+                    )
+                }
+
+                Button(
+                    onClick = {
+                        showHealthCheckSheet = false
+                        viewModel.runDailyHealthCheckSweepNow()
+                    },
+                    enabled = visibleChannels.isNotEmpty() && !channelCheckProgress.isRunning,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Rounded.NetworkCheck, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Run Full Daily Check Now (${visibleChannels.size})")
+                }
+
+                HorizontalDivider(color = tokens.rimCyan.copy(alpha = 0.25f))
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1982,6 +2135,202 @@ fun IptvMenuScreen(
                 }
             },
         )
+    }
+
+    // ===== Daily Health Check Dead Channels Next-Step Modal Sheet =====
+    if (showDeadChannelsSheet) {
+        val lastCheckedFormatted = remember(dailyHealthSummary.lastCheckedAt) {
+            if (dailyHealthSummary.lastCheckedAt > 0L) {
+                SimpleDateFormat("MMM dd, HH:mm", Locale.getDefault()).format(Date(dailyHealthSummary.lastCheckedAt))
+            } else {
+                "Not run yet"
+            }
+        }
+        ModalBottomSheet(
+            onDismissRequest = { showDeadChannelsSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = tokens.bgMid,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFF87171).copy(alpha = 0.20f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WarningAmber,
+                            contentDescription = null,
+                            tint = Color(0xFFF87171),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Dead Channels Detected (${deadChannels.size})",
+                            color = tokens.textPrimary,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "Last daily check: $lastCheckedFormatted • Choose your next step",
+                            color = tokens.textSecondary,
+                            fontSize = 11.5.sp,
+                        )
+                    }
+                }
+
+                // Dead Channels List Preview
+                if (deadChannels.isEmpty()) {
+                    CrystalGlassSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Text(
+                            text = "All integrated channels are currently healthy or no dead channels remain.",
+                            color = tokens.textSecondary,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(14.dp),
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.height(220.dp),
+                    ) {
+                        items(deadChannels.take(120), key = { "dead_${it.id}" }) { ch ->
+                            CrystalGlassSurface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = ch.name,
+                                            color = tokens.textPrimary,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = "${ch.groupTitle} • ${ch.healthStatus}",
+                                            color = Color(0xFFF87171),
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { viewModel.probeSingleChannel(ch) },
+                                        modifier = Modifier.size(34.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Refresh,
+                                            contentDescription = "Recheck",
+                                            tint = tokens.cyanAccent,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { viewModel.deleteChannel(ch) },
+                                        modifier = Modifier.size(34.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.DeleteOutline,
+                                            contentDescription = "Delete",
+                                            tint = Color(0xFFF87171),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = tokens.rimCyan.copy(alpha = 0.25f))
+
+                // Next-Step User Actions
+                Button(
+                    onClick = {
+                        showDeadChannelsSheet = false
+                        viewModel.startChannelCheck(ChannelCheckScope.RECHECK_OFFLINE)
+                    },
+                    enabled = deadChannels.isNotEmpty() && !channelCheckProgress.isRunning,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Step 1: Re-check All Dead Channels")
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        viewModel.setHideOfflineChannels(true)
+                        viewModel.dismissDailyDeadAlert()
+                        showDeadChannelsSheet = false
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Rounded.VisibilityOff, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Step 2: Hide Dead Channels (Keep Saved)")
+                }
+
+                if (deadChannels.isNotEmpty()) {
+                    OutlinedButton(
+                        onClick = {
+                            showDeadChannelsSheet = false
+                            showRemoveOfflineConfirm = true
+                        },
+                        border = BorderStroke(1.dp, Color(0xFFF87171).copy(alpha = 0.65f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(
+                            Icons.Rounded.DeleteOutline,
+                            contentDescription = null,
+                            tint = Color(0xFFF87171),
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Step 3: Remove All ${deadChannels.size} Dead Channels",
+                            color = Color(0xFFF87171),
+                        )
+                    }
+                }
+
+                TextButton(
+                    onClick = {
+                        viewModel.dismissDailyDeadAlert()
+                        showDeadChannelsSheet = false
+                    },
+                    modifier = Modifier.align(Alignment.End),
+                ) {
+                    Text("Keep & Dismiss Alert")
+                }
+
+                Spacer(Modifier.height(10.dp))
+            }
+        }
     }
 }
 

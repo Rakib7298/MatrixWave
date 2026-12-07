@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Matrix Wave deep midnight liquid glass launcher tile background -->
-    <color name="ic_launcher_tile">#080E1C</color>
+    <!-- Matrix Wave deep violet liquid glass launcher tile background -->
+    <color name="ic_launcher_tile">#160634</color>
 </resources>

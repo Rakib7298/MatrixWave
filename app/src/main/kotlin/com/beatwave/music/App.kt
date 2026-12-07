@@ -162,6 +162,20 @@ class App : Application(), SingletonImageLoader.Factory {
             } catch (t: Throwable) {
                 Timber.e(t, "Settings observation failed")
             }
+
+            // Ensure daily automatic IPTV channel health check is scheduled
+            launch(Dispatchers.IO) {
+                runCatching {
+                    val dailyHealthEnabled = dataStore.data.map { it[IptvDailyHealthCheckEnabledKey] ?: true }.first()
+                    com.beatwave.music.video.health.IptvDailyHealthNotifier.ensureChannel(this@App)
+                    com.beatwave.music.video.health.IptvDailyHealthScheduler.scheduleDaily(
+                        context = this@App,
+                        enabled = dailyHealthEnabled,
+                    )
+                }.onFailure { t ->
+                    Timber.w(t, "Failed to schedule daily IPTV channel health check")
+                }
+            }
         }
     }
 

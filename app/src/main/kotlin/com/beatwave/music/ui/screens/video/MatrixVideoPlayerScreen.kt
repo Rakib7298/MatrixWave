@@ -22,6 +22,8 @@ import android.widget.FrameLayout
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
@@ -113,6 +115,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -147,6 +150,7 @@ import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import com.beatwave.music.LocalPlayerConnection
 import com.beatwave.music.constants.VideoGesturesEnabledKey
+import com.beatwave.music.constants.VideoPlayerThemeIconColorKey
 import com.beatwave.music.constants.VideoResumePlaybackKey
 import com.beatwave.music.ui.theme.LocalMatrixPalette
 import com.beatwave.music.utils.rememberPreference
@@ -222,6 +226,35 @@ fun MatrixVideoPlayerScreen(
 
     val resumeEnabled by rememberPreference(VideoResumePlaybackKey, defaultValue = true)
     val gesturesEnabled by rememberPreference(VideoGesturesEnabledKey, defaultValue = true)
+    val themeIconColorsEnabled by rememberPreference(VideoPlayerThemeIconColorKey, defaultValue = true)
+
+    // Dynamic theme-shifting player icon & neon wave palette (controlled in App Appearance)
+    val colorScheme = MaterialTheme.colorScheme
+    val rawPrimaryNeon = if (themeIconColorsEnabled) palette.primaryAccent else Color(0xFF38BDF8)
+    val rawSecondaryNeon = if (themeIconColorsEnabled) palette.secondaryAccent else Color.White
+    val rawIconTint = if (themeIconColorsEnabled) {
+        // Blend white with active theme accent so every icon shifts clearly with the theme
+        // while remaining ultra-crisp against both bright and dark video scenes.
+        lerp(Color.White, lerp(palette.secondaryAccent, colorScheme.primary, 0.45f), 0.48f)
+    } else {
+        Color.White
+    }
+    val rawCapsuleBg = if (themeIconColorsEnabled) {
+        lerp(FrostedCapsuleColor, palette.surfaceDeep.copy(alpha = 0.78f), 0.55f)
+    } else {
+        FrostedCapsuleColor
+    }
+    val rawCapsuleBorder = if (themeIconColorsEnabled) {
+        lerp(palette.primaryAccent, palette.secondaryAccent, 0.5f).copy(alpha = 0.42f)
+    } else {
+        FrostedCapsuleBorder
+    }
+
+    val playerIconColor by animateColorAsState(rawIconTint, tween(320), label = "videoIconColor")
+    val playerPrimaryNeon by animateColorAsState(rawPrimaryNeon, tween(320), label = "videoNeonPrimary")
+    val playerSecondaryNeon by animateColorAsState(rawSecondaryNeon, tween(320), label = "videoNeonSecondary")
+    val playerCapsuleBg by animateColorAsState(rawCapsuleBg, tween(320), label = "videoCapsuleBg")
+    val playerCapsuleBorder by animateColorAsState(rawCapsuleBorder, tween(320), label = "videoCapsuleBorder")
 
     // Dedicated ExoPlayer with OkHttp redirect-following HTTP datasource for reliable IPTV + local playback
     val videoPlayer = remember(context) {
@@ -252,6 +285,7 @@ fun MatrixVideoPlayerScreen(
     var isBuffering by remember { mutableStateOf(false) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
+    var bufferedPositionMs by remember { mutableLongStateOf(0L) }
     var isCurrentStreamLive by remember { mutableStateOf(false) }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
     var aspectMode by remember { mutableStateOf(AspectResizeMode.FIT) }
@@ -336,6 +370,7 @@ fun MatrixVideoPlayerScreen(
 
     fun persistCurrentProgress() {
         val entry = activeEntry ?: return
+        if (entry.isPrivateVault) return
         val pos = videoPlayer.currentPosition.coerceAtLeast(0L)
         val dur = videoPlayer.duration.coerceAtLeast(entry.durationMs)
         scope.launch {
@@ -547,6 +582,7 @@ fun MatrixVideoPlayerScreen(
             if (!isScrubbing) {
                 positionMs = videoPlayer.currentPosition.coerceAtLeast(0L)
             }
+            bufferedPositionMs = videoPlayer.bufferedPosition.coerceAtLeast(0L)
             val dur = videoPlayer.duration
             durationMs = if (dur != C.TIME_UNSET && dur > 0L) dur else (activeEntry?.durationMs ?: 0L)
             tick++
@@ -787,8 +823,8 @@ fun MatrixVideoPlayerScreen(
         gestureBannerText?.let { banner ->
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = FrostedCapsuleColor,
-                border = BorderStroke(1.dp, FrostedCapsuleBorder),
+                color = playerCapsuleBg,
+                border = BorderStroke(1.dp, playerCapsuleBorder),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
@@ -800,8 +836,8 @@ fun MatrixVideoPlayerScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     when (gestureBannerIcon) {
-                        "BRIGHTNESS" -> Icon(Icons.Rounded.Brightness6, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        "VOLUME" -> Icon(Icons.Rounded.VolumeUp, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        "BRIGHTNESS" -> Icon(Icons.Rounded.Brightness6, null, tint = playerIconColor, modifier = Modifier.size(18.dp))
+                        "VOLUME" -> Icon(Icons.Rounded.VolumeUp, null, tint = playerIconColor, modifier = Modifier.size(18.dp))
                     }
                     Text(banner, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 }
@@ -816,8 +852,8 @@ fun MatrixVideoPlayerScreen(
             ) {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = FrostedCapsuleColor,
-                    border = BorderStroke(1.dp, FrostedCapsuleBorder),
+                    color = playerCapsuleBg,
+                    border = BorderStroke(1.dp, playerCapsuleBorder),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
@@ -826,7 +862,7 @@ fun MatrixVideoPlayerScreen(
                     ) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(22.dp),
-                            color = Color.White,
+                            color = playerSecondaryNeon,
                             strokeWidth = 2.5.dp,
                         )
                         Text(
@@ -923,16 +959,16 @@ fun MatrixVideoPlayerScreen(
                     hudInteractionTick++
                 },
                 shape = CircleShape,
-                color = FrostedCapsuleColor,
-                border = BorderStroke(1.dp, FrostedCapsuleBorder),
+                color = playerCapsuleBg,
+                border = BorderStroke(1.dp, playerCapsuleBorder),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(Icons.Rounded.LockOpen, contentDescription = "Unlock", tint = Color.White, modifier = Modifier.size(18.dp))
-                    Text("Unlock", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                    Icon(Icons.Rounded.LockOpen, contentDescription = "Unlock", tint = playerIconColor, modifier = Modifier.size(18.dp))
+                    Text("Unlock", color = playerIconColor, style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
@@ -985,7 +1021,7 @@ fun MatrixVideoPlayerScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         IconButton(onClick = { navController.navigateUp() }) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = playerIconColor)
                         }
                         if (!activeEntry?.logoUrl.isNullOrBlank()) {
                             AsyncImage(
@@ -1026,8 +1062,8 @@ fun MatrixVideoPlayerScreen(
                     // Reference Top-Right Frosted Glass Capsule Pill
                     Surface(
                         shape = CircleShape,
-                        color = FrostedCapsuleColor,
-                        border = BorderStroke(1.dp, FrostedCapsuleBorder),
+                        color = playerCapsuleBg,
+                        border = BorderStroke(1.dp, playerCapsuleBorder),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
@@ -1040,7 +1076,7 @@ fun MatrixVideoPlayerScreen(
                                 },
                                 modifier = Modifier.size(40.dp),
                             ) {
-                                Icon(Icons.Rounded.Audiotrack, contentDescription = "Audio Tracks", tint = Color.White, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Rounded.Audiotrack, contentDescription = "Audio Tracks", tint = playerIconColor, modifier = Modifier.size(20.dp))
                             }
                             IconButton(
                                 onClick = {
@@ -1052,7 +1088,7 @@ fun MatrixVideoPlayerScreen(
                                 Icon(
                                     Icons.Rounded.ClosedCaption,
                                     contentDescription = "Subtitles",
-                                    tint = if (subtitlesVisible && externalCues.isNotEmpty()) palette.secondaryAccent else Color.White,
+                                    tint = if (subtitlesVisible && externalCues.isNotEmpty()) playerSecondaryNeon else playerIconColor,
                                     modifier = Modifier.size(21.dp),
                                 )
                             }
@@ -1064,7 +1100,7 @@ fun MatrixVideoPlayerScreen(
                                     },
                                     modifier = Modifier.size(40.dp),
                                 ) {
-                                    Icon(Icons.Rounded.MoreVert, contentDescription = "More", tint = Color.White, modifier = Modifier.size(20.dp))
+                                    Icon(Icons.Rounded.MoreVert, contentDescription = "More", tint = playerIconColor, modifier = Modifier.size(20.dp))
                                 }
                                 DropdownMenu(
                                     expanded = showMoreMenu,
@@ -1168,7 +1204,7 @@ fun MatrixVideoPlayerScreen(
                             Icon(
                                 imageVector = Icons.Rounded.SkipPrevious,
                                 contentDescription = "Previous",
-                                tint = Color.White,
+                                tint = playerIconColor,
                                 modifier = Modifier.size(38.dp),
                             )
                         }
@@ -1183,7 +1219,7 @@ fun MatrixVideoPlayerScreen(
                             Icon(
                                 imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                 contentDescription = if (isPlaying) "Pause" else "Play",
-                                tint = Color.White,
+                                tint = playerIconColor,
                                 modifier = Modifier.size(52.dp),
                             )
                         }
@@ -1203,7 +1239,7 @@ fun MatrixVideoPlayerScreen(
                             Icon(
                                 imageVector = Icons.Rounded.SkipNext,
                                 contentDescription = "Next",
-                                tint = Color.White,
+                                tint = playerIconColor,
                                 modifier = Modifier.size(38.dp),
                             )
                         }
@@ -1263,46 +1299,31 @@ fun MatrixVideoPlayerScreen(
                             )
                         }
                     } else {
-                        // Reference Clean White Seekbar Row: 01:15 ————●———— 05:00
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Text(
-                                text = formatVideoDuration(positionMs),
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            val safeDur = durationMs.coerceAtLeast(1L)
-                            Slider(
-                                value = (positionMs.toFloat() / safeDur.toFloat()).coerceIn(0f, 1f),
-                                onValueChange = { frac ->
-                                    isScrubbing = true
-                                    positionMs = (frac * safeDur).toLong()
-                                    hudInteractionTick++
-                                },
-                                onValueChangeFinished = {
-                                    videoPlayer.seekTo(positionMs)
-                                    isScrubbing = false
-                                },
-                                colors = SliderDefaults.colors(
-                                    thumbColor = Color.White,
-                                    activeTrackColor = Color.White,
-                                    inactiveTrackColor = Color.White.copy(alpha = 0.30f),
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(24.dp),
-                            )
-                            Text(
-                                text = formatVideoDuration(durationMs),
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
+                        // Slim Clean Neon Wave Seekbar with Live Frame & Timestamp Preview on Drag
+                        NeonWaveVideoSeekbar(
+                            videoUri = activeEntry?.uri.orEmpty(),
+                            positionMs = positionMs,
+                            durationMs = durationMs,
+                            bufferedPositionMs = bufferedPositionMs,
+                            isPlaying = isPlaying,
+                            neonPrimary = playerPrimaryNeon,
+                            neonSecondary = playerSecondaryNeon,
+                            timestampColor = playerIconColor,
+                            onScrubStart = {
+                                isScrubbing = true
+                                hudInteractionTick++
+                            },
+                            onScrubPositionChange = { targetMs ->
+                                positionMs = targetMs
+                                hudInteractionTick++
+                            },
+                            onScrubFinish = { targetMs ->
+                                positionMs = targetMs
+                                videoPlayer.seekTo(targetMs)
+                                isScrubbing = false
+                                hudInteractionTick++
+                            },
+                        )
                     }
 
                     // Dual Bottom Frosted Glass Capsules matching the reference image
@@ -1314,8 +1335,8 @@ fun MatrixVideoPlayerScreen(
                         // Bottom-Left Frosted Capsule: Aspect Ratio · Queue/Channels · Favorite
                         Surface(
                             shape = CircleShape,
-                            color = FrostedCapsuleColor,
-                            border = BorderStroke(1.dp, FrostedCapsuleBorder),
+                            color = playerCapsuleBg,
+                            border = BorderStroke(1.dp, playerCapsuleBorder),
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -1331,7 +1352,7 @@ fun MatrixVideoPlayerScreen(
                                     },
                                     modifier = Modifier.size(40.dp),
                                 ) {
-                                    Icon(Icons.Rounded.AspectRatio, contentDescription = "Aspect Ratio", tint = Color.White, modifier = Modifier.size(20.dp))
+                                    Icon(Icons.Rounded.AspectRatio, contentDescription = "Aspect Ratio", tint = playerIconColor, modifier = Modifier.size(20.dp))
                                 }
                                 IconButton(
                                     onClick = {
@@ -1343,7 +1364,7 @@ fun MatrixVideoPlayerScreen(
                                     Icon(
                                         imageVector = if (activeEntry?.channelId != null) Icons.Rounded.LiveTv else Icons.AutoMirrored.Rounded.QueueMusic,
                                         contentDescription = "Channels / Queue",
-                                        tint = Color.White,
+                                        tint = playerIconColor,
                                         modifier = Modifier.size(20.dp),
                                     )
                                 }
@@ -1369,7 +1390,7 @@ fun MatrixVideoPlayerScreen(
                                     Icon(
                                         imageVector = if (isCurrentFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                                         contentDescription = "Favorite",
-                                        tint = if (isCurrentFavorite) Color(0xFFF43F5E) else Color.White,
+                                        tint = if (isCurrentFavorite) Color(0xFFF43F5E) else playerIconColor,
                                         modifier = Modifier.size(20.dp),
                                     )
                                 }
@@ -1379,8 +1400,8 @@ fun MatrixVideoPlayerScreen(
                         // Bottom-Right Frosted Capsule: Rotate · PiP · Speed · Retry · Lock
                         Surface(
                             shape = CircleShape,
-                            color = FrostedCapsuleColor,
-                            border = BorderStroke(1.dp, FrostedCapsuleBorder),
+                            color = playerCapsuleBg,
+                            border = BorderStroke(1.dp, playerCapsuleBorder),
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -1399,7 +1420,7 @@ fun MatrixVideoPlayerScreen(
                                     },
                                     modifier = Modifier.size(40.dp),
                                 ) {
-                                    Icon(Icons.Rounded.ScreenRotation, contentDescription = "Rotate", tint = Color.White, modifier = Modifier.size(19.dp))
+                                    Icon(Icons.Rounded.ScreenRotation, contentDescription = "Rotate", tint = playerIconColor, modifier = Modifier.size(19.dp))
                                 }
 
                                 // Picture-in-Picture (API 26+)
@@ -1415,7 +1436,7 @@ fun MatrixVideoPlayerScreen(
                                         },
                                         modifier = Modifier.size(40.dp),
                                     ) {
-                                        Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = "PiP", tint = Color.White, modifier = Modifier.size(19.dp))
+                                        Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = "PiP", tint = playerIconColor, modifier = Modifier.size(19.dp))
                                     }
                                 }
 
@@ -1437,7 +1458,7 @@ fun MatrixVideoPlayerScreen(
                                     ) {
                                         Text(
                                             text = "${playbackSpeed}x",
-                                            color = Color.White,
+                                            color = if (playbackSpeed != 1.0f) playerSecondaryNeon else playerIconColor,
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.SemiBold,
                                         )
@@ -1452,7 +1473,7 @@ fun MatrixVideoPlayerScreen(
                                     },
                                     modifier = Modifier.size(40.dp),
                                 ) {
-                                    Icon(Icons.Rounded.Refresh, contentDescription = "Reconnect", tint = Color.White, modifier = Modifier.size(19.dp))
+                                    Icon(Icons.Rounded.Refresh, contentDescription = "Reconnect", tint = playerIconColor, modifier = Modifier.size(19.dp))
                                 }
 
                                 // Screen Lock
@@ -1463,7 +1484,7 @@ fun MatrixVideoPlayerScreen(
                                     },
                                     modifier = Modifier.size(40.dp),
                                 ) {
-                                    Icon(Icons.Rounded.Lock, contentDescription = "Lock Controls", tint = Color.White, modifier = Modifier.size(19.dp))
+                                    Icon(Icons.Rounded.Lock, contentDescription = "Lock Controls", tint = playerIconColor, modifier = Modifier.size(19.dp))
                                 }
                             }
                         }

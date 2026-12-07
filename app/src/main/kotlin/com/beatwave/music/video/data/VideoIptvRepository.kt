@@ -41,6 +41,10 @@ class VideoIptvRepository @Inject constructor(
     val localVideoFavorites: Flow<List<LocalVideoFavoriteEntity>> = dao.observeLocalVideoFavorites()
     val excludedVideoFolders: Flow<List<ExcludedVideoFolderEntity>> = dao.observeExcludedFolders()
     val localVideoPlaylists: Flow<List<LocalVideoPlaylistEntity>> = dao.observeLocalVideoPlaylists()
+    val vaultItems: Flow<List<PrivateVaultItemEntity>> = dao.observeVaultItems()
+    val vaultCategories: Flow<List<PrivateVaultCategoryEntity>> = dao.observeVaultCategories()
+
+    suspend fun getAllChannelsSnapshot(): List<IptvChannelEntity> = dao.getAllChannelsSnapshot()
 
     fun observeChannelsForPlaylist(playlistId: String): Flow<List<IptvChannelEntity>> =
         dao.observeChannelsForPlaylist(playlistId)
@@ -310,5 +314,54 @@ class VideoIptvRepository @Inject constructor(
 
     suspend fun deleteLocalVideoPlaylist(playlistId: String) {
         dao.deleteLocalVideoPlaylist(playlistId)
+    }
+
+    // ===== Private Channel & Video Vault =====
+
+    suspend fun lockItemToVault(item: PrivateVaultItemEntity) {
+        dao.upsertVaultItem(item)
+        // Scrub public playback history entry for this URI/channel so it stays completely private
+        dao.deleteHistoryItem(item.uri)
+        item.channelId?.let { cid -> dao.deleteHistoryItem("iptv:$cid") }
+    }
+
+    suspend fun lockItemsToVault(items: List<PrivateVaultItemEntity>) {
+        if (items.isEmpty()) return
+        items.chunked(200).forEach { batch -> dao.upsertVaultItems(batch) }
+        items.forEach { item ->
+            dao.deleteHistoryItem(item.uri)
+            item.channelId?.let { cid -> dao.deleteHistoryItem("iptv:$cid") }
+        }
+    }
+
+    suspend fun unlockVaultItem(itemId: String) {
+        dao.deleteVaultItem(itemId)
+    }
+
+    suspend fun updateVaultItemCategory(itemId: String, category: String) {
+        dao.updateVaultItemCategory(itemId, category.trim().ifBlank { "Personal" })
+    }
+
+    suspend fun setVaultItemFavorite(itemId: String, favorite: Boolean) {
+        dao.setVaultItemFavorite(itemId, favorite)
+    }
+
+    suspend fun touchVaultItemPlayed(itemId: String) {
+        dao.touchVaultItemPlayed(itemId, System.currentTimeMillis())
+    }
+
+    suspend fun createVaultCategory(name: String, mediaType: String): PrivateVaultCategoryEntity {
+        val entity = PrivateVaultCategoryEntity(
+            name = name.trim().ifBlank { if (mediaType == VaultMediaTypes.IPTV_CHANNEL) "Private TV" else "Personal" },
+            mediaType = mediaType,
+        )
+        dao.upsertVaultCategory(entity)
+        return entity
+    }
+
+    suspend fun deleteVaultCategory(category: PrivateVaultCategoryEntity) {
+        val fallback = if (category.mediaType == VaultMediaTypes.IPTV_CHANNEL) "Private TV" else "Personal"
+        dao.reassignVaultItemsCategory(category.mediaType, category.name, fallback)
+        dao.deleteVaultCategory(category.id)
     }
 }

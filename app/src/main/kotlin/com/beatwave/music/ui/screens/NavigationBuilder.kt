@@ -97,6 +97,7 @@ import com.beatwave.music.ui.screens.video.AddIptvPlaylistScreen
 import com.beatwave.music.ui.screens.video.IptvMenuScreen
 import com.beatwave.music.ui.screens.video.IptvPlaylistManagerScreen
 import com.beatwave.music.ui.screens.video.MatrixVideoPlayerScreen
+import com.beatwave.music.ui.screens.video.PrivateVaultScreen
 import com.beatwave.music.ui.screens.video.VideoHomeScreen
 import com.beatwave.music.ui.screens.video.VideoSettingsScreen
 import com.beatwave.music.ui.screens.wrapped.WrappedScreen
@@ -143,6 +144,10 @@ fun NavGraphBuilder.navigationBuilder(
         IptvMenuScreen(navController)
     }
 
+    sharedComposable("iptv/dead_channels") {
+        IptvMenuScreen(navController, openDeadChannelsAlert = true)
+    }
+
     sharedComposable("video/playlists") {
         IptvPlaylistManagerScreen(navController)
     }
@@ -153,6 +158,10 @@ fun NavGraphBuilder.navigationBuilder(
 
     sharedComposable("video/settings") {
         VideoSettingsScreen(navController)
+    }
+
+    sharedComposable("video/vault") {
+        PrivateVaultScreen(navController)
     }
 
     sharedComposable("video_player") {

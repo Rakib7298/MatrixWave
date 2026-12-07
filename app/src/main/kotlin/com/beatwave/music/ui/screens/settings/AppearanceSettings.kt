@@ -195,6 +195,7 @@ import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.constants.ShowCommentButtonKey
 import com.beatwave.music.constants.AppFont
 import com.beatwave.music.constants.SelectedFontKey
+import com.beatwave.music.constants.VideoPlayerThemeIconColorKey
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -228,6 +229,10 @@ fun AppearanceSettings(
 
     val (libraryIconsOnly, onLibraryIconsOnlyChange) = rememberPreference(
         LibraryIconsOnlyKey,
+        defaultValue = true
+    )
+    val (videoPlayerThemeIconColor, onVideoPlayerThemeIconColorChange) = rememberPreference(
+        VideoPlayerThemeIconColorKey,
         defaultValue = true
     )
 
@@ -734,6 +739,27 @@ fun AppearanceSettings(
                     title = { Text(stringResource(R.string.player_theme)) },
                     description = { Text(stringResource(R.string.player_theme_desc)) },
                     onClick = { navController.navigate("settings/appearance/playertheme") }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.palette),
+                    title = { Text("Video Player Theme Icon Colors") },
+                    description = { Text("Shift video player icons, capsules & neon wave seekbar to match the active app theme") },
+                    trailingContent = {
+                        Switch(
+                            checked = videoPlayerThemeIconColor,
+                            onCheckedChange = onVideoPlayerThemeIconColorChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (videoPlayerThemeIconColor) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onVideoPlayerThemeIconColorChange(!videoPlayerThemeIconColor) }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.hide_image),

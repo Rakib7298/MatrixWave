@@ -1937,8 +1937,10 @@ fun GlassSectionBottomNav(
         Modifier
     }
 
-    // Match Home's exact 4-tab pill + standalone circular Search tab geometry
-    val standaloneItem = remember(items) { items.lastOrNull { it.id == "search" } }
+    // Match Home's exact 4-tab pill + standalone circular action tab geometry (Scroll Up or Search)
+    val standaloneItem = remember(items) {
+        items.lastOrNull { it.id == "scroll_up" || it.id == "search" }
+    }
     val mainItems = remember(items, standaloneItem) {
         if (standaloneItem != null) items.filterNot { it.id == standaloneItem.id } else items
     }
@@ -2014,13 +2016,15 @@ fun GlassSectionBottomNav(
             }
 
             if (standaloneItem != null) {
-                val searchActive = standaloneItem.selected
+                val isSearchToggle = standaloneItem.id == "search"
+                val isActive = standaloneItem.selected
+                val standaloneTint = if (isActive || !isSearchToggle) selectedContentColor else unselectedContentColor
                 standaloneTab(
                     key = standaloneItem.id,
                     title = {
                         Text(
                             text = standaloneItem.label,
-                            color = if (searchActive) selectedContentColor else unselectedContentColor,
+                            color = standaloneTint,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             fontSize = 10.sp,
@@ -2028,9 +2032,9 @@ fun GlassSectionBottomNav(
                     },
                     icon = {
                         Icon(
-                            imageVector = if (searchActive) Icons.Rounded.Close else standaloneItem.icon,
+                            imageVector = if (isSearchToggle && isActive) Icons.Rounded.Close else standaloneItem.icon,
                             contentDescription = standaloneItem.label,
-                            tint = if (searchActive) selectedContentColor else unselectedContentColor,
+                            tint = standaloneTint,
                             modifier = Modifier.size(24.dp),
                         )
                     },

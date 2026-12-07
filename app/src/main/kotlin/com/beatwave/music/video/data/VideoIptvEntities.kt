@@ -167,3 +167,47 @@ data class LocalVideoPlaylistItemEntity(
     val title: String,
     val position: Int = 0,
 )
+
+object VaultMediaTypes {
+    const val VIDEO = "VIDEO"
+    const val IPTV_CHANNEL = "IPTV_CHANNEL"
+}
+
+@Immutable
+@Entity(
+    tableName = "private_vault_items",
+    indices = [
+        Index(value = ["mediaType"]),
+        Index(value = ["category"]),
+        Index(value = ["uri"], unique = true),
+        Index(value = ["channelId"]),
+    ],
+)
+data class PrivateVaultItemEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val mediaType: String,
+    val category: String,
+    val title: String,
+    val uri: String,
+    val subtitle: String? = null,
+    val thumbnailUrl: String? = null,
+    val channelId: String? = null,
+    val durationMs: Long = 0L,
+    val sizeBytes: Long = 0L,
+    val isLive: Boolean = false,
+    val isFavorite: Boolean = false,
+    val addedAt: Long = System.currentTimeMillis(),
+    val lastPlayedAt: Long? = null,
+)
+
+@Immutable
+@Entity(
+    tableName = "private_vault_categories",
+    indices = [Index(value = ["mediaType"])],
+)
+data class PrivateVaultCategoryEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val mediaType: String,
+    val createdAt: Long = System.currentTimeMillis(),
+)

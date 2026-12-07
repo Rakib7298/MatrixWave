@@ -9,6 +9,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
  * Dedicated permanent Room database for the Video & IPTV subsystem.
@@ -24,8 +26,10 @@ import androidx.room.RoomDatabase
         ExcludedVideoFolderEntity::class,
         LocalVideoPlaylistEntity::class,
         LocalVideoPlaylistItemEntity::class,
+        PrivateVaultItemEntity::class,
+        PrivateVaultCategoryEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class VideoIptvDatabase : RoomDatabase() {
@@ -34,8 +38,52 @@ abstract class VideoIptvDatabase : RoomDatabase() {
     companion object {
         const val DB_NAME = "video_iptv.db"
 
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `private_vault_items` (
+                        `id` TEXT NOT NULL,
+                        `mediaType` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `uri` TEXT NOT NULL,
+                        `subtitle` TEXT,
+                        `thumbnailUrl` TEXT,
+                        `channelId` TEXT,
+                        `durationMs` INTEGER NOT NULL,
+                        `sizeBytes` INTEGER NOT NULL,
+                        `isLive` INTEGER NOT NULL,
+                        `isFavorite` INTEGER NOT NULL,
+                        `addedAt` INTEGER NOT NULL,
+                        `lastPlayedAt` INTEGER,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_private_vault_items_mediaType` ON `private_vault_items` (`mediaType`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_private_vault_items_category` ON `private_vault_items` (`category`)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_private_vault_items_uri` ON `private_vault_items` (`uri`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_private_vault_items_channelId` ON `private_vault_items` (`channelId`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `private_vault_categories` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `mediaType` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_private_vault_categories_mediaType` ON `private_vault_categories` (`mediaType`)")
+            }
+        }
+
         fun create(context: Context): VideoIptvDatabase =
             Room.databaseBuilder(context.applicationContext, VideoIptvDatabase::class.java, DB_NAME)
+                .addMigrations(MIGRATION_1_2)
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                 .build()
     }

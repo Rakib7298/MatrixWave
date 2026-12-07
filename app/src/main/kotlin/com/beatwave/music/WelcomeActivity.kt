@@ -363,13 +363,9 @@ private fun WelcomeHeroStep() {
                         CircleShape,
                     ),
             )
-            Image(
-                painter = painterResource(R.drawable.beatwave_logo),
-                contentDescription = "Matrix Wave Icon",
-                modifier = Modifier
-                    .size(112.dp)
-                    .clip(RoundedCornerShape(28.dp)),
-                contentScale = ContentScale.Fit,
+            com.beatwave.music.ui.component.MatrixWaveAnimatedIcon(
+                modifier = Modifier.size(116.dp),
+                animate = true,
             )
         }
 

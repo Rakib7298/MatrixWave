@@ -26,6 +26,7 @@ data class PlayableVideoEntry(
     val channelId: String? = null,
     val durationMs: Long = 0L,
     val resumePositionMs: Long = 0L,
+    val isPrivateVault: Boolean = false,
 )
 
 data class ActiveVideoSession(
@@ -91,6 +92,14 @@ class VideoSessionHolder @Inject constructor() {
 
     fun openSingleEntry(entry: PlayableVideoEntry) {
         _session.value = ActiveVideoSession(queue = listOf(entry), currentIndex = 0)
+    }
+
+    fun openEntries(entries: List<PlayableVideoEntry>, startIndex: Int) {
+        if (entries.isEmpty()) return
+        _session.value = ActiveVideoSession(
+            queue = entries,
+            currentIndex = startIndex.coerceIn(0, entries.lastIndex),
+        )
     }
 
     fun selectIndex(index: Int) {
