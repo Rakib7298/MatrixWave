@@ -468,7 +468,12 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var listenTogetherManager: com.beatwave.music.listentogether.ListenTogetherManager
 
+    @Inject
+    lateinit var videoSessionHolder: com.beatwave.music.video.VideoSessionHolder
+
     private var pendingIntent: Intent? = null
+
+    private var pendingExternalAudio by mutableStateOf<Pair<androidx.media3.common.MediaItem, String>?>(null)
 
     private var playerConnection by mutableStateOf<PlayerConnection?>(null)
 
@@ -840,7 +845,16 @@ class MainActivity : ComponentActivity() {
                     )
             ) {
                 // App Startup Animated Splash Overlay & Opening Entrance Animation
-                var showAppSplash by remember { mutableStateOf(!hasShownStartupSplash) }
+                val launchedFromExternalMedia = remember {
+                    com.beatwave.music.utils.ExternalMediaIntentResolver.isExternalMediaIntent(
+                        this@MainActivity,
+                        pendingIntent ?: intent,
+                    )
+                }
+                var showAppSplash by remember {
+                    if (launchedFromExternalMedia) hasShownStartupSplash = true
+                    mutableStateOf(!hasShownStartupSplash)
+                }
                 val appEntranceScale by animateFloatAsState(
                     targetValue = if (showAppSplash) 0.95f else 1.0f,
                     animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing),
@@ -1473,6 +1487,19 @@ class MainActivity : ComponentActivity() {
 
                 val ringtoneViewModel: com.beatwave.music.ui.screens.settings.RingtoneViewModel = viewModel()
                 val ringtoneUiState by ringtoneViewModel.uiState.collectAsStateWithLifecycle()
+
+                LaunchedEffect(playerConnection, pendingExternalAudio) {
+                    val conn = playerConnection ?: return@LaunchedEffect
+                    val (mediaItem, title) = pendingExternalAudio ?: return@LaunchedEffect
+                    pendingExternalAudio = null
+                    conn.playQueue(
+                        com.beatwave.music.playback.queues.ListQueue(
+                            title = title,
+                            items = listOf(mediaItem),
+                        )
+                    )
+                    playerBottomSheetState.expandSoft()
+                }
 
                 LaunchedEffect(Unit) {
                     if (pendingIntent != null) {
@@ -2560,6 +2587,12 @@ class MainActivity : ComponentActivity() {
                         playerConnection = playerConnection,
                     )
 
+                    // Global Crystal Liquid Glass Downloading & Audio Export Meter HUD
+                    com.beatwave.music.ui.component.MatrixTransferMeterOverlay(
+                        downloadUtil = downloadUtil,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+
 
 
                     sharedSong?.let { song ->
@@ -2727,6 +2760,34 @@ class MainActivity : ComponentActivity() {
             navController.navigate("iptv/dead_channels") { launchSingleTop = true }
             return
         }
+
+        // Handle external audio/music/video files opened via "Open With" or "Share" from any device app
+        if (com.beatwave.music.utils.ExternalMediaIntentResolver.isExternalMediaIntent(this, intent)) {
+            val intentCopy = Intent(intent)
+            intent.data = null
+            intent.removeExtra(Intent.EXTRA_STREAM)
+            lifecycle.coroutineScope.launch {
+                when (val target = com.beatwave.music.utils.ExternalMediaIntentResolver.resolve(this@MainActivity, intentCopy)) {
+                    is com.beatwave.music.utils.ExternalMediaTarget.Video -> {
+                        withContext(Dispatchers.Main) {
+                            playerConnection?.player?.pause()
+                            videoSessionHolder.openSingleEntry(target.entry)
+                            navController.navigate("video_player") { launchSingleTop = true }
+                        }
+                    }
+
+                    is com.beatwave.music.utils.ExternalMediaTarget.Audio -> {
+                        withContext(Dispatchers.Main) {
+                            pendingExternalAudio = target.mediaItem to target.title
+                        }
+                    }
+
+                    com.beatwave.music.utils.ExternalMediaTarget.None -> Unit
+                }
+            }
+            return
+        }
+
         val uri = intent.data ?: intent.extras?.getString(Intent.EXTRA_TEXT)?.toUri() ?: return
         intent.data = null
         intent.removeExtra(Intent.EXTRA_TEXT)

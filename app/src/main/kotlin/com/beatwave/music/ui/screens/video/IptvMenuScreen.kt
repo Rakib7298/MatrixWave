@@ -53,6 +53,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
@@ -82,6 +83,7 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -118,6 +120,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -1132,73 +1135,159 @@ fun IptvMenuScreen(
                     }
                 }
 
-                // 8. Playlist Management Quick Bar
+                // 8. Playlist Management Quick Hub (Redesigned 2-Tier Crystal Liquid Glass Card)
                 if (playlists.isNotEmpty()) {
                     item(key = "iptv_playlists_summary", span = { GridItemSpan(maxLineSpan) }) {
                         CrystalGlassSurface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { navController.navigate("video/playlists") },
-                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(22.dp),
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
-                                    contentDescription = null,
-                                    tint = tokens.cyanAccent,
-                                    modifier = Modifier.size(24.dp),
+                                // Tier 1: Full-width Header (tapping opens Manage IPTV Playlists)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { navController.navigate("video/playlists") }
+                                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(
+                                                Brush.linearGradient(
+                                                    listOf(
+                                                        tokens.cyanAccent.copy(alpha = 0.24f),
+                                                        tokens.indigoAccent.copy(alpha = 0.22f),
+                                                    ),
+                                                ),
+                                            )
+                                            .border(
+                                                0.8.dp,
+                                                tokens.cyanAccent.copy(alpha = 0.42f),
+                                                RoundedCornerShape(14.dp),
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                                            contentDescription = null,
+                                            tint = tokens.cyanAccent,
+                                            modifier = Modifier.size(24.dp),
+                                        )
+                                    }
+
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Text(
+                                                text = "Manage IPTV Playlists",
+                                                color = tokens.textPrimary,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false),
+                                            )
+                                            Surface(
+                                                color = tokens.cyanAccent.copy(alpha = 0.18f),
+                                                shape = CircleShape,
+                                                border = BorderStroke(0.6.dp, tokens.cyanAccent.copy(alpha = 0.45f)),
+                                            ) {
+                                                Text(
+                                                    text = "${playlists.size}",
+                                                    color = tokens.cyanAccent,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = "Refresh, edit, auto-sync, or remove M3U / Git sources",
+                                            color = tokens.textSecondary,
+                                            fontSize = 11.5.sp,
+                                            lineHeight = 15.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.07f))
+                                            .border(0.6.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                            contentDescription = "Open playlist manager",
+                                            tint = tokens.textSecondary,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+
+                                HorizontalDivider(
+                                    thickness = 0.6.dp,
+                                    color = Color.White.copy(alpha = 0.09f),
                                 )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Manage IPTV Playlists (${playlists.size})",
-                                        color = tokens.textPrimary,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Text(
-                                        text = "Refresh, edit, auto-sync, or remove M3U / Git sources",
-                                        color = tokens.textSecondary,
-                                        fontSize = 11.sp,
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { showHealthCheckSheet = true },
+
+                                // Tier 2: Balanced 4-Column Quick Action Dock
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Icon(
-                                        Icons.Rounded.NetworkCheck,
-                                        contentDescription = "Channel Health Check",
-                                        tint = tokens.cyanAccent,
+                                    IptvQuickManageTile(
+                                        label = "Health",
+                                        icon = Icons.Rounded.NetworkCheck,
+                                        accent = tokens.cyanAccent,
+                                        textColor = tokens.textPrimary,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { showHealthCheckSheet = true },
                                     )
-                                }
-                                IconButton(
-                                    onClick = { navController.navigate("video/vault") },
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.Shield,
-                                        contentDescription = "Private Vault",
-                                        tint = tokens.indigoAccent,
+                                    IptvQuickManageTile(
+                                        label = "Vault",
+                                        icon = Icons.Rounded.Shield,
+                                        accent = tokens.indigoAccent,
+                                        textColor = tokens.textPrimary,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { navController.navigate("video/vault") },
                                     )
-                                }
-                                IconButton(
-                                    onClick = { showParentalSheet = true },
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.Lock,
-                                        contentDescription = "Parental Control",
-                                        tint = if (parentalState.enabled) tokens.mintAccent else tokens.textSecondary,
+                                    IptvQuickManageTile(
+                                        label = "Parental",
+                                        icon = Icons.Rounded.Lock,
+                                        accent = if (parentalState.enabled) tokens.mintAccent else tokens.textSecondary,
+                                        textColor = if (parentalState.enabled) tokens.mintAccent else tokens.textPrimary,
+                                        active = parentalState.enabled,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { showParentalSheet = true },
                                     )
-                                }
-                                IconButton(
-                                    onClick = { viewModel.syncAllPlaylists() },
-                                    enabled = !isSyncing,
-                                ) {
-                                    Icon(Icons.Rounded.Sync, contentDescription = "Sync all", tint = tokens.cyanAccent)
+                                    IptvQuickManageTile(
+                                        label = if (isSyncing) "Syncing" else "Sync All",
+                                        icon = Icons.Rounded.Sync,
+                                        accent = tokens.cyanAccent,
+                                        textColor = tokens.textPrimary,
+                                        busy = isSyncing,
+                                        enabled = !isSyncing,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { viewModel.syncAllPlaylists() },
+                                    )
                                 }
                             }
                         }
@@ -2388,6 +2477,69 @@ private fun HealthSummaryTile(
                 fontSize = 10.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun IptvQuickManageTile(
+    label: String,
+    icon: ImageVector,
+    accent: Color,
+    textColor: Color,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+    busy: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val tileShape = RoundedCornerShape(14.dp)
+    Surface(
+        modifier = modifier
+            .clip(tileShape)
+            .clickable(enabled = enabled, onClick = onClick),
+        shape = tileShape,
+        color = if (active) accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.055f),
+        border = BorderStroke(
+            width = if (active) 0.9.dp else 0.6.dp,
+            color = if (active) accent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.12f),
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Box(
+                modifier = Modifier.size(22.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (busy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = accent,
+                    )
+                } else {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = accent,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            Text(
+                text = label,
+                color = textColor.copy(alpha = if (enabled) 0.92f else 0.55f),
+                fontSize = 10.5.sp,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
             )
         }
     }

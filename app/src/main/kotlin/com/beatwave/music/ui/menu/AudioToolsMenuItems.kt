@@ -5,17 +5,16 @@
 
 package com.beatwave.music.ui.menu
 
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -29,13 +28,14 @@ import com.beatwave.music.R
 import com.beatwave.music.constants.EightDDepthKey
 import com.beatwave.music.constants.EightDEnabledKey
 import com.beatwave.music.constants.EightDRotationHzKey
+import com.beatwave.music.playback.AudioExportCoordinator
+import com.beatwave.music.playback.TransferStatus
 import com.beatwave.music.playback.audio.EightDAudioProcessor
 import com.beatwave.music.models.MediaMetadata
 import com.beatwave.music.ui.component.EightDDialog
 import com.beatwave.music.ui.component.Material3MenuItemData
 import com.beatwave.music.utils.SongExporter
 import com.beatwave.music.utils.rememberPreference
-import kotlinx.coroutines.launch
 
 /**
  * The "export this track" and "8D audio" menu rows, plus the state they need.
@@ -53,31 +53,22 @@ fun rememberAudioToolsMenuItems(
     mediaMetadata: MediaMetadata,
 ): List<Material3MenuItemData> {
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
     val downloadUtil = LocalDownloadUtil.current
 
-    var isExporting by remember { mutableStateOf(false) }
+    val exportUiState by AudioExportCoordinator.state.collectAsState()
+    val isExporting = exportUiState?.status == TransferStatus.RUNNING
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("audio/mp4")
     ) { destination ->
         if (destination == null) return@rememberLauncherForActivityResult
-        isExporting = true
-        coroutineScope.launch {
-            val result = SongExporter.export(
-                context = context,
-                songId = mediaMetadata.id,
-                destination = destination,
-                playerCache = downloadUtil.playerCache,
-                downloadCache = downloadUtil.downloadCache,
-            )
-            isExporting = false
-            val message = when (result) {
-                is SongExporter.Result.Success -> context.getString(R.string.export_audio_saved)
-                is SongExporter.Result.Failure ->
-                    context.getString(R.string.export_audio_failed, result.message)
-            }
-            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-        }
+        AudioExportCoordinator.startExport(
+            context = context,
+            songId = mediaMetadata.id,
+            title = mediaMetadata.title,
+            artist = mediaMetadata.artists.joinToString { it.name },
+            destination = destination,
+            downloadUtil = downloadUtil,
+        )
     }
 
     val (eightDEnabled, onEightDEnabledChange) = rememberPreference(

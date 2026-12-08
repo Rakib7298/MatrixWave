@@ -13,6 +13,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import androidx.core.content.getSystemService
 import androidx.core.net.toUri
+import androidx.media3.common.C
 import androidx.media3.database.DatabaseProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
@@ -51,13 +52,18 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import com.beatwave.music.applecanvas.AppleMusicCanvasProvider
 import com.beatwave.music.canvas.AppleMusicArtistBackgroundProvider
 import com.beatwave.music.constants.CanvasSource
@@ -77,6 +83,32 @@ import java.time.LocalDateTime
 import java.util.concurrent.Executor
 import javax.inject.Inject
 import javax.inject.Singleton
+
+data class ActiveDownloadTelemetry(
+    val id: String,
+    val title: String,
+    val state: Int,
+    val percent: Float, // 0f..100f or -1f when indeterminate
+    val bytesDownloaded: Long,
+    val contentLength: Long,
+    val speedBytesPerSec: Long,
+    val etaSeconds: Long?,
+)
+
+data class DownloadBatchSnapshot(
+    val activeItems: List<ActiveDownloadTelemetry> = emptyList(),
+    val totalInBatch: Int = 0,
+    val completedInBatch: Int = 0,
+    val failedInBatch: Int = 0,
+    val overallProgress: Float = 0f, // 0f..1f, or -1f if indeterminate
+    val aggregateSpeedBytesPerSec: Long = 0L,
+    val totalBytesDownloaded: Long = 0L,
+    val totalContentLength: Long = 0L,
+    val etaSeconds: Long? = null,
+    val status: TransferStatus = TransferStatus.RUNNING,
+    val summaryTitle: String = "",
+    val errorMessage: String? = null,
+)
 
 @UnstableApi
 @Singleton
@@ -99,6 +131,19 @@ constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val downloads = MutableStateFlow<Map<String, Download>>(emptyMap())
+
+    private val _transferSnapshot = MutableStateFlow<DownloadBatchSnapshot?>(null)
+    val transferSnapshot: StateFlow<DownloadBatchSnapshot?> = _transferSnapshot.asStateFlow()
+
+    private val batchTrackedIds = LinkedHashSet<String>()
+    private val batchCompletedIds = LinkedHashSet<String>()
+    private val batchFailedIds = LinkedHashSet<String>()
+    private var lastBatchTitle: String = ""
+    private var lastBatchError: String? = null
+    private val byteSampleHistory = HashMap<String, Pair<Long, Long>>() // id -> (bytes, timestampMs)
+    private val smoothedSpeedById = HashMap<String, Long>()
+    private var telemetryPollJob: Job? = null
+    private var summaryDismissJob: Job? = null
 
     init {
         // Auto-download-on-like watches the `liked` column instead of hooking the
@@ -372,15 +417,22 @@ constructor(
                         // from a dead stream URL from a network drop. Logged through
                         // Timber so it lands in the in-app log viewer (Settings ->
                         // Content -> Logs) and can be read off a user's device.
+                        val title = Util.fromUtf8Bytes(download.request.data).ifBlank { "Online Track" }
                         if (download.state == Download.STATE_FAILED) {
                             Timber.e(
                                 finalException,
                                 "Download failed: id=%s title=%s reason=%d",
                                 download.request.id,
-                                Util.fromUtf8Bytes(download.request.data),
+                                title,
                                 download.failureReason,
                             )
                         }
+
+                        onTelemetryDownloadEvent(
+                            download = download,
+                            title = title,
+                            failureMessage = finalException?.message?.takeIf { it.isNotBlank() },
+                        )
 
                         scope.launch {
                             when (download.state) {
@@ -397,6 +449,23 @@ constructor(
                             }
                         }
                     }
+
+                    override fun onDownloadRemoved(
+                        downloadManager: DownloadManager,
+                        download: Download,
+                    ) {
+                        downloads.update { map ->
+                            map.toMutableMap().apply { remove(download.request.id) }
+                        }
+                        byteSampleHistory.remove(download.request.id)
+                        smoothedSpeedById.remove(download.request.id)
+                        batchTrackedIds.remove(download.request.id)
+                        batchCompletedIds.remove(download.request.id)
+                        batchFailedIds.remove(download.request.id)
+                        scope.launch(Dispatchers.Main) {
+                            refreshTransferTelemetryNow()
+                        }
+                    }
                 }
             )
         }
@@ -408,11 +477,266 @@ constructor(
             result[cursor.download.request.id] = cursor.download
         }
         downloads.value = result
+        val hasInFlight = result.values.any {
+            it.state == Download.STATE_DOWNLOADING ||
+                it.state == Download.STATE_QUEUED ||
+                it.state == Download.STATE_RESTARTING
+        }
+        if (hasInFlight) {
+            ensureTelemetryPolling()
+        }
+    }
+
+    private fun onTelemetryDownloadEvent(
+        download: Download,
+        title: String,
+        failureMessage: String?,
+    ) {
+        when (download.state) {
+            Download.STATE_QUEUED,
+            Download.STATE_DOWNLOADING,
+            Download.STATE_RESTARTING,
+            -> {
+                summaryDismissJob?.cancel()
+                batchTrackedIds.add(download.request.id)
+                batchFailedIds.remove(download.request.id)
+                lastBatchTitle = title
+                lastBatchError = null
+                ensureTelemetryPolling()
+            }
+
+            Download.STATE_COMPLETED -> {
+                if (batchTrackedIds.contains(download.request.id)) {
+                    batchCompletedIds.add(download.request.id)
+                    lastBatchTitle = title
+                }
+                byteSampleHistory.remove(download.request.id)
+                smoothedSpeedById.remove(download.request.id)
+                scope.launch(Dispatchers.Main) { refreshTransferTelemetryNow() }
+            }
+
+            Download.STATE_FAILED -> {
+                if (batchTrackedIds.contains(download.request.id)) {
+                    batchFailedIds.add(download.request.id)
+                    lastBatchTitle = title
+                    lastBatchError = failureMessage ?: "Download failed"
+                }
+                byteSampleHistory.remove(download.request.id)
+                smoothedSpeedById.remove(download.request.id)
+                scope.launch(Dispatchers.Main) { refreshTransferTelemetryNow() }
+            }
+
+            Download.STATE_STOPPED,
+            Download.STATE_REMOVING,
+            -> {
+                byteSampleHistory.remove(download.request.id)
+                smoothedSpeedById.remove(download.request.id)
+                scope.launch(Dispatchers.Main) { refreshTransferTelemetryNow() }
+            }
+        }
+    }
+
+    private fun ensureTelemetryPolling() {
+        if (telemetryPollJob?.isActive == true) return
+        telemetryPollJob = scope.launch {
+            while (true) {
+                val stillActive = withContext(Dispatchers.Main) {
+                    refreshTransferTelemetryNow()
+                }
+                if (!stillActive) break
+                delay(400L)
+            }
+        }
+    }
+
+    /** Must be called on Main looper so DownloadManager.currentDownloads is safely read. */
+    private fun refreshTransferTelemetryNow(): Boolean {
+        val current = downloadManager.currentDownloads
+        val activeDownloads = current.filter {
+            it.state == Download.STATE_DOWNLOADING ||
+                it.state == Download.STATE_QUEUED ||
+                it.state == Download.STATE_RESTARTING
+        }
+        val now = System.currentTimeMillis()
+
+        if (activeDownloads.isNotEmpty()) {
+            summaryDismissJob?.cancel()
+            activeDownloads.forEach { batchTrackedIds.add(it.request.id) }
+
+            var aggregateSpeed = 0L
+            var totalDownloadedBytes = 0L
+            var totalKnownContentBytes = 0L
+            var knownLengthCount = 0
+            var progressFractionSum = 0f
+
+            val items = activeDownloads.map { d ->
+                val id = d.request.id
+                val title = Util.fromUtf8Bytes(d.request.data).ifBlank { "Online Track" }
+                val bytes = d.bytesDownloaded.coerceAtLeast(0L)
+                val length = d.contentLength.takeIf { it != C.LENGTH_UNSET.toLong() && it > 0L } ?: 0L
+                val rawPercent = d.percentDownloaded
+                val percent = when {
+                    rawPercent != C.PERCENTAGE_UNSET.toFloat() && rawPercent >= 0f -> rawPercent.coerceIn(0f, 100f)
+                    length > 0L -> ((bytes.toFloat() / length.toFloat()) * 100f).coerceIn(0f, 100f)
+                    else -> -1f
+                }
+
+                val prev = byteSampleHistory[id]
+                val speed = if (d.state == Download.STATE_DOWNLOADING && prev != null) {
+                    val dt = (now - prev.second).coerceAtLeast(1L)
+                    val deltaBytes = (bytes - prev.first).coerceAtLeast(0L)
+                    val instant = (deltaBytes * 1000L) / dt
+                    val oldSmooth = smoothedSpeedById[id] ?: instant
+                    val smooth = if (oldSmooth == 0L) instant else (oldSmooth * 6 + instant * 4) / 10
+                    smoothedSpeedById[id] = smooth
+                    smooth
+                } else if (d.state == Download.STATE_DOWNLOADING) {
+                    smoothedSpeedById[id] ?: 0L
+                } else {
+                    0L
+                }
+                byteSampleHistory[id] = bytes to now
+
+                aggregateSpeed += speed
+                totalDownloadedBytes += bytes
+                if (length > 0L) {
+                    totalKnownContentBytes += length
+                    knownLengthCount++
+                }
+                progressFractionSum += if (percent >= 0f) (percent / 100f) else 0f
+
+                val itemEta = if (speed > 1024L && length > bytes) {
+                    ((length - bytes) / speed).coerceAtLeast(1L)
+                } else {
+                    null
+                }
+
+                ActiveDownloadTelemetry(
+                    id = id,
+                    title = title,
+                    state = d.state,
+                    percent = percent,
+                    bytesDownloaded = bytes,
+                    contentLength = length,
+                    speedBytesPerSec = speed,
+                    etaSeconds = itemEta,
+                )
+            }.sortedByDescending { it.state == Download.STATE_DOWNLOADING }
+
+            val totalBatch = maxOf(batchTrackedIds.size, items.size + batchCompletedIds.size + batchFailedIds.size)
+            val completedCount = batchCompletedIds.size
+            val overallProgress = if (totalBatch > 0) {
+                val hasKnown = items.any { it.percent >= 0f } || completedCount > 0
+                if (hasKnown) {
+                    ((completedCount.toFloat() + progressFractionSum) / totalBatch.toFloat()).coerceIn(0f, 1f)
+                } else {
+                    -1f
+                }
+            } else {
+                -1f
+            }
+
+            val remainingBytes = (totalKnownContentBytes - totalDownloadedBytes).coerceAtLeast(0L)
+            val batchEta = if (aggregateSpeed > 1024L && knownLengthCount == items.size && remainingBytes > 0L) {
+                (remainingBytes / aggregateSpeed).coerceAtLeast(1L)
+            } else {
+                items.firstOrNull { it.state == Download.STATE_DOWNLOADING }?.etaSeconds
+            }
+
+            _transferSnapshot.value = DownloadBatchSnapshot(
+                activeItems = items,
+                totalInBatch = totalBatch,
+                completedInBatch = completedCount,
+                failedInBatch = batchFailedIds.size,
+                overallProgress = overallProgress,
+                aggregateSpeedBytesPerSec = aggregateSpeed,
+                totalBytesDownloaded = totalDownloadedBytes,
+                totalContentLength = totalKnownContentBytes,
+                etaSeconds = batchEta,
+                status = TransferStatus.RUNNING,
+                summaryTitle = items.firstOrNull()?.title ?: lastBatchTitle,
+            )
+            return true
+        }
+
+        // No active downloads left: emit brief completion/failure banner if a batch ran
+        val trackedTotal = batchTrackedIds.size
+        val completed = batchCompletedIds.size
+        val failed = batchFailedIds.size
+        if (trackedTotal > 0 && (completed > 0 || failed > 0)) {
+            val allFailed = completed == 0 && failed > 0
+            val titleText = when {
+                allFailed && failed == 1 -> lastBatchTitle.ifBlank { "Download failed" }
+                allFailed -> "$failed downloads failed"
+                completed == 1 && failed == 0 -> lastBatchTitle.ifBlank { "Song downloaded" }
+                failed > 0 -> "$completed downloaded · $failed failed"
+                else -> "$completed songs downloaded"
+            }
+            _transferSnapshot.value = DownloadBatchSnapshot(
+                activeItems = emptyList(),
+                totalInBatch = trackedTotal,
+                completedInBatch = completed,
+                failedInBatch = failed,
+                overallProgress = if (allFailed) 0f else 1f,
+                status = if (allFailed) TransferStatus.FAILED else TransferStatus.COMPLETED,
+                summaryTitle = titleText,
+                errorMessage = if (allFailed) lastBatchError else null,
+            )
+            resetBatchTracking()
+            scheduleSummaryDismiss(if (allFailed) 5000L else 3600L)
+        } else {
+            resetBatchTracking()
+            if (_transferSnapshot.value?.status == TransferStatus.RUNNING) {
+                _transferSnapshot.value = null
+            }
+        }
+        return false
+    }
+
+    private fun resetBatchTracking() {
+        batchTrackedIds.clear()
+        batchCompletedIds.clear()
+        batchFailedIds.clear()
+        byteSampleHistory.clear()
+        smoothedSpeedById.clear()
+    }
+
+    private fun scheduleSummaryDismiss(delayMs: Long) {
+        summaryDismissJob?.cancel()
+        summaryDismissJob = scope.launch {
+            delay(delayMs)
+            val current = _transferSnapshot.value
+            if (current != null && current.status != TransferStatus.RUNNING) {
+                _transferSnapshot.value = null
+            }
+        }
+    }
+
+    fun dismissTransferSummary() {
+        summaryDismissJob?.cancel()
+        if (_transferSnapshot.value?.status != TransferStatus.RUNNING) {
+            _transferSnapshot.value = null
+        }
+    }
+
+    fun cancelActiveDownload(songId: String) {
+        DownloadService.sendRemoveDownload(appContext, ExoDownloadService::class.java, songId, false)
+    }
+
+    fun cancelAllActiveDownloads() {
+        val activeIds = _transferSnapshot.value?.activeItems?.map { it.id }.orEmpty()
+        activeIds.forEach { id ->
+            DownloadService.sendRemoveDownload(appContext, ExoDownloadService::class.java, id, false)
+        }
+        resetBatchTracking()
+        _transferSnapshot.value = null
     }
 
     fun getDownload(songId: String): Flow<Download?> = downloads.map { it[songId] }
 
     fun release() {
+        telemetryPollJob?.cancel()
+        summaryDismissJob?.cancel()
         scope.cancel()
     }
 }

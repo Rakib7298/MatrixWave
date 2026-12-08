@@ -3490,11 +3490,13 @@ class MusicService :
         return ResolvingDataSource.Factory(createCacheDataSource()) { dataSpec ->
             val mediaId = dataSpec.key ?: error("No media id")
 
-            // Local files (content://, file://, /storage/) - skip YouTube resolution
-            // DefaultDataSource in the chain handles local URIs natively
+            // Local files (content://, file://, /storage/) and direct external HTTP(S) streams
+            // bypass YouTube resolution — DefaultDataSource / OkHttp handles them natively.
             if (mediaId.startsWith("content://") ||
                 mediaId.startsWith("file://") ||
-                mediaId.startsWith("/storage/")
+                mediaId.startsWith("/storage/") ||
+                mediaId.startsWith("http://") ||
+                mediaId.startsWith("https://")
             ) {
                 return@Factory dataSpec
             }

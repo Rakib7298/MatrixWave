@@ -22,7 +22,10 @@ import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.ContentMetadata
 import com.beatwave.music.constants.AudioQuality
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.io.File
@@ -48,6 +51,15 @@ object SongExporter {
     private const val TIMEOUT_US = 10_000L
     private const val TARGET_BITRATE = 192_000
 
+    data class ExportProgress(
+        val fraction: Float,
+        val stage: String,
+        val bytesProcessed: Long = 0L,
+        val totalBytes: Long = 0L,
+        val speedBytesPerSec: Long = 0L,
+        val formatDetail: String = "M4A · AAC",
+    )
+
     sealed interface Result {
         data object Success : Result
         data class Failure(val message: String) : Result
@@ -64,36 +76,91 @@ object SongExporter {
         playerCache: Cache,
         downloadCache: Cache,
         onProgress: (Float, String) -> Unit = { _, _ -> },
+        onTelemetry: (ExportProgress) -> Unit = {},
     ): Result = withContext(Dispatchers.IO) {
         val workDir = File(context.cacheDir, "export").apply { mkdirs() }
         val sourceFile = File(workDir, "src_$songId")
         val muxedFile = File(workDir, "out_$songId.$EXTENSION")
 
-        try {
-            onProgress(0.05f, "Locating audio…")
+        fun emit(
+            fraction: Float,
+            stage: String,
+            bytesProcessed: Long = 0L,
+            totalBytes: Long = 0L,
+            speedBytesPerSec: Long = 0L,
+            formatDetail: String = "M4A · AAC",
+        ) {
+            val clamped = fraction.coerceIn(0f, 1f)
+            onProgress(clamped, stage)
+            onTelemetry(
+                ExportProgress(
+                    fraction = clamped,
+                    stage = stage,
+                    bytesProcessed = bytesProcessed,
+                    totalBytes = totalBytes,
+                    speedBytesPerSec = speedBytesPerSec,
+                    formatDetail = formatDetail,
+                ),
+            )
+        }
 
-            val gotBytes = readFromCache(songId, playerCache, downloadCache, sourceFile) ||
-                downloadSource(context, songId, sourceFile) { fraction ->
-                    onProgress(0.05f + fraction * 0.55f, "Downloading…")
+        try {
+            currentCoroutineContext().ensureActive()
+            emit(0.04f, "Locating audio…")
+
+            val gotFromCache = readFromCache(songId, playerCache, downloadCache, sourceFile) { written, total, speed ->
+                val frac = if (total > 0L) (written.toFloat() / total).coerceIn(0f, 1f) else 0.5f
+                emit(
+                    fraction = 0.05f + frac * 0.45f,
+                    stage = "Reading offline cache…",
+                    bytesProcessed = written,
+                    totalBytes = total,
+                    speedBytesPerSec = speed,
+                )
+            }
+            val gotBytes = gotFromCache ||
+                downloadSource(context, songId, sourceFile) { written, total, speed ->
+                    val frac = if (total > 0L) (written.toFloat() / total).coerceIn(0f, 1f) else 0.35f
+                    emit(
+                        fraction = 0.05f + frac * 0.55f,
+                        stage = "Downloading audio…",
+                        bytesProcessed = written,
+                        totalBytes = total,
+                        speedBytesPerSec = speed,
+                    )
                 }
 
+            currentCoroutineContext().ensureActive()
             if (!gotBytes || sourceFile.length() == 0L) {
                 return@withContext Result.Failure("Could not read the audio for this song")
             }
 
-            onProgress(0.65f, "Preparing file…")
-            val converted = writeM4a(sourceFile, muxedFile)
+            val srcBytes = sourceFile.length()
+            emit(0.60f, "Converting to M4A…", bytesProcessed = srcBytes, totalBytes = srcBytes)
+            val converted = writeM4a(sourceFile, muxedFile) { convertFrac, detail ->
+                emit(
+                    fraction = 0.60f + convertFrac.coerceIn(0f, 1f) * 0.30f,
+                    stage = detail,
+                    bytesProcessed = (srcBytes * convertFrac.coerceIn(0f, 1f)).toLong(),
+                    totalBytes = srcBytes,
+                    formatDetail = if (detail.contains("Lossless", ignoreCase = true)) "M4A · Lossless Remux" else "M4A · AAC 192 kbps",
+                )
+            }
+            currentCoroutineContext().ensureActive()
             if (!converted || muxedFile.length() == 0L) {
                 return@withContext Result.Failure("Could not convert this track to $EXTENSION")
             }
 
-            onProgress(0.9f, "Saving…")
+            val outBytes = muxedFile.length()
+            emit(0.92f, "Saving M4A file…", bytesProcessed = outBytes, totalBytes = outBytes)
             context.contentResolver.openFileDescriptor(destination, "w")?.use { pfd ->
                 writeTruncated(pfd, muxedFile)
             } ?: return@withContext Result.Failure("Could not open the destination file")
 
-            onProgress(1f, "Done")
+            emit(1f, "Export complete", bytesProcessed = outBytes, totalBytes = outBytes)
             Result.Success
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             Timber.e(e, "Export failed for %s", songId)
             Result.Failure(e.message ?: "Export failed")
@@ -120,6 +187,7 @@ object SongExporter {
         playerCache: Cache,
         downloadCache: Cache,
         destination: File,
+        onByteProgress: (written: Long, total: Long, speedBytesPerSec: Long) -> Unit = { _, _, _ -> },
     ): Boolean {
         // Downloads are always keyed by the bare media id. The player cache may
         // additionally hold a lossless variant under "<id>#flac", which is FLAC
@@ -147,10 +215,20 @@ object SongExporter {
                 )
                 destination.outputStream().use { out ->
                     val buffer = ByteArray(64 * 1024)
+                    var written = 0L
+                    val startedAt = System.currentTimeMillis()
+                    var lastEmit = 0L
                     while (true) {
                         val read = source.read(buffer, 0, buffer.size)
                         if (read == androidx.media3.common.C.RESULT_END_OF_INPUT) break
                         out.write(buffer, 0, read)
+                        written += read
+                        val now = System.currentTimeMillis()
+                        if (now - lastEmit >= 120L || written >= length) {
+                            lastEmit = now
+                            val elapsedMs = (now - startedAt).coerceAtLeast(1L)
+                            onByteProgress(written, length, (written * 1000L) / elapsedMs)
+                        }
                     }
                 }
                 true
@@ -169,7 +247,7 @@ object SongExporter {
         context: Context,
         songId: String,
         destination: File,
-        onProgress: (Float) -> Unit,
+        onByteProgress: (written: Long, total: Long, speedBytesPerSec: Long) -> Unit,
     ): Boolean {
         val connectivityManager = context.getSystemService<ConnectivityManager>() ?: return false
 
@@ -192,17 +270,30 @@ object SongExporter {
                 destination.outputStream().use { out ->
                     val buffer = ByteArray(64 * 1024)
                     var written = 0L
+                    var lastEmit = System.currentTimeMillis()
+                    var lastBytes = 0L
+                    var smoothedSpeed = 0L
                     while (true) {
+                        currentCoroutineContext().ensureActive()
                         val read = input.read(buffer)
                         if (read == -1) break
                         out.write(buffer, 0, read)
                         written += read
-                        if (total > 0) onProgress((written.toFloat() / total).coerceIn(0f, 1f))
+                        val now = System.currentTimeMillis()
+                        val dt = now - lastEmit
+                        if (dt >= 200L || (total > 0L && written >= total)) {
+                            val instantSpeed = if (dt > 0L) ((written - lastBytes) * 1000L) / dt else 0L
+                            smoothedSpeed = if (smoothedSpeed == 0L) instantSpeed else ((smoothedSpeed * 7 + instantSpeed * 3) / 10)
+                            lastEmit = now
+                            lastBytes = written
+                            onByteProgress(written, total.coerceAtLeast(0L), smoothedSpeed)
+                        }
                     }
                 }
             }
             true
         }.onFailure {
+            if (it is CancellationException) throw it
             Timber.w(it, "Stream download failed for %s", songId)
             destination.delete()
         }.getOrDefault(false)
@@ -213,7 +304,11 @@ object SongExporter {
      * the source is already AAC, and a decode/re-encode otherwise (YouTube's
      * Opus streams, which MP4 cannot carry).
      */
-    private fun writeM4a(source: File, destination: File): Boolean {
+    private fun writeM4a(
+        source: File,
+        destination: File,
+        onConvertProgress: (fraction: Float, detail: String) -> Unit = { _, _ -> },
+    ): Boolean {
         val extractor = MediaExtractor()
         return try {
             extractor.setDataSource(source.absolutePath)
@@ -226,9 +321,13 @@ object SongExporter {
             val mime = inputFormat.getString(MediaFormat.KEY_MIME).orEmpty()
 
             if (mime == MIME_TYPE) {
-                remux(extractor, inputFormat, destination)
+                remux(extractor, inputFormat, destination) { frac ->
+                    onConvertProgress(frac, "Remuxing Lossless M4A…")
+                }
             } else {
-                transcodeToAac(extractor, inputFormat, destination)
+                transcodeToAac(extractor, inputFormat, destination) { frac ->
+                    onConvertProgress(frac, "Encoding AAC 192 kbps…")
+                }
             }
         } catch (e: Exception) {
             Timber.e(e, "Conversion failed")
@@ -238,16 +337,24 @@ object SongExporter {
         }
     }
 
-    private fun remux(extractor: MediaExtractor, format: MediaFormat, destination: File): Boolean {
+    private fun remux(
+        extractor: MediaExtractor,
+        format: MediaFormat,
+        destination: File,
+        onProgress: (Float) -> Unit = {},
+    ): Boolean {
         val muxer = MediaMuxer(destination.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         return try {
             val outTrack = muxer.addTrack(format)
             muxer.start()
 
+            val durationUs = format.takeIf { it.containsKey(MediaFormat.KEY_DURATION) }
+                ?.getLong(MediaFormat.KEY_DURATION) ?: 0L
             val maxSize = format.takeIf { it.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE) }
                 ?.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE) ?: (256 * 1024)
             val buffer = ByteBuffer.allocate(maxSize)
             val info = MediaCodec.BufferInfo()
+            var lastEmit = 0L
 
             while (true) {
                 val size = extractor.readSampleData(buffer, 0)
@@ -257,8 +364,16 @@ object SongExporter {
                 info.presentationTimeUs = extractor.sampleTime
                 info.flags = extractor.sampleFlags
                 muxer.writeSampleData(outTrack, buffer, info)
+                if (durationUs > 0L) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastEmit >= 120L) {
+                        lastEmit = now
+                        onProgress((info.presentationTimeUs.toFloat() / durationUs).coerceIn(0f, 1f))
+                    }
+                }
                 extractor.advance()
             }
+            onProgress(1f)
             true
         } catch (e: Exception) {
             Timber.e(e, "Remux failed")
@@ -273,9 +388,13 @@ object SongExporter {
         extractor: MediaExtractor,
         inputFormat: MediaFormat,
         destination: File,
+        onProgress: (Float) -> Unit = {},
     ): Boolean {
         val sampleRate = inputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
         val channels = inputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+        val durationUs = inputFormat.takeIf { it.containsKey(MediaFormat.KEY_DURATION) }
+            ?.getLong(MediaFormat.KEY_DURATION) ?: 0L
+        var lastEmit = 0L
 
         val decoder = MediaCodec.createDecoderByType(
             inputFormat.getString(MediaFormat.KEY_MIME).orEmpty()
@@ -320,7 +439,15 @@ object SongExporter {
                             decoder.queueInputBuffer(inIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             extractorDone = true
                         } else {
-                            decoder.queueInputBuffer(inIndex, 0, size, extractor.sampleTime, 0)
+                            val sampleTimeUs = extractor.sampleTime
+                            decoder.queueInputBuffer(inIndex, 0, size, sampleTimeUs, 0)
+                            if (durationUs > 0L) {
+                                val now = System.currentTimeMillis()
+                                if (now - lastEmit >= 180L) {
+                                    lastEmit = now
+                                    onProgress((sampleTimeUs.toFloat() / durationUs).coerceIn(0f, 1f))
+                                }
+                            }
                             extractor.advance()
                         }
                     }

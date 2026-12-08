@@ -131,30 +131,20 @@ fun SongMenu(
     val cacheViewModel = hiltViewModel<CachePlaylistViewModel>()
 
     val downloadUtil = LocalDownloadUtil.current
-    var isExporting by remember { mutableStateOf(false) }
+    val exportUiState by com.beatwave.music.playback.AudioExportCoordinator.state.collectAsState()
+    val isExporting = exportUiState?.status == com.beatwave.music.playback.TransferStatus.RUNNING
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("audio/mp4")
     ) { destination ->
         if (destination == null) return@rememberLauncherForActivityResult
-        isExporting = true
-        coroutineScope.launch {
-            val result = SongExporter.export(
-                context = context,
-                songId = song.id,
-                destination = destination,
-                playerCache = downloadUtil.playerCache,
-                downloadCache = downloadUtil.downloadCache,
-            )
-            isExporting = false
-            val message = when (result) {
-                is SongExporter.Result.Success ->
-                    context.getString(R.string.export_audio_saved)
-
-                is SongExporter.Result.Failure ->
-                    context.getString(R.string.export_audio_failed, result.message)
-            }
-            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-        }
+        com.beatwave.music.playback.AudioExportCoordinator.startExport(
+            context = context,
+            songId = song.id,
+            title = song.song.title,
+            artist = song.artists.joinToString { it.name },
+            destination = destination,
+            downloadUtil = downloadUtil,
+        )
     }
 
     val rotationAnimation by animateFloatAsState(
