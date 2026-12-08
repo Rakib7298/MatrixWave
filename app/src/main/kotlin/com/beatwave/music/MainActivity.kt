@@ -1569,7 +1569,7 @@ class MainActivity : ComponentActivity() {
                 val activeDownloadSnapshot by downloadUtil.transferSnapshot.collectAsState()
                 val activeExportSnapshot by com.beatwave.music.playback.AudioExportCoordinator.state.collectAsState()
                 val captureTransferBackdrop = (activeDownloadSnapshot != null || activeExportSnapshot != null) &&
-                    glassEffectConfig.isEnabledFor(GlassComponent.NAV_BAR) &&
+                    glassEffectConfig.isEnabledFor(com.beatwave.music.ui.component.GlassComponent.NAV_BAR) &&
                     isGlassAllowed()
 
                 // While the user is scrolling, stop re-recording the backdrop source.
@@ -1702,14 +1702,6 @@ class MainActivity : ComponentActivity() {
                 ) {
 
                     Scaffold(
-                        modifier = if (captureTransferBackdrop) {
-                            Modifier
-                                .graphicsLayer()
-                                .layerBackdrop(transferHudBackdrop)
-                                .graphicsLayer()
-                        } else {
-                            Modifier
-                        },
                         snackbarHost = { SnackbarHost(snackbarHostState) },
                         topBar = {
                             AnimatedVisibility(
@@ -2107,6 +2099,16 @@ class MainActivity : ComponentActivity() {
                         },
                         modifier = Modifier
                             .fillMaxSize()
+                            .then(
+                                if (captureTransferBackdrop) {
+                                    Modifier
+                                        .graphicsLayer()
+                                        .layerBackdrop(transferHudBackdrop)
+                                        .graphicsLayer()
+                                } else {
+                                    Modifier
+                                }
+                            )
                             .graphicsLayer {
                                 scaleX = appEntranceScale
                                 scaleY = appEntranceScale

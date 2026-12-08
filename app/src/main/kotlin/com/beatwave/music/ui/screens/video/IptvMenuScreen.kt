@@ -290,14 +290,14 @@ fun IptvMenuScreen(
             ?: favoriteChannels.firstOrNull { !it.logoUrl.isNullOrBlank() }?.logoUrl
             ?: visibleChannels.firstOrNull { !it.logoUrl.isNullOrBlank() }?.logoUrl
     }
-    val shiftingBackdrop = rememberMediaShiftingBackdrop(
-        mediaUri = null,
-        imageUrl = backdropAnchorLogo,
+    val shiftingPalette = rememberMediaShiftingBackdrop(
+        lastLocalVideoUri = null,
+        lastImageUrl = backdropAnchorLogo,
         tokens = tokens,
     )
-    val bgTop = tokens.bgTop
-    val bgMid = tokens.bgMid
-    val bgBottom = tokens.bgBottom
+    val bgTop = shiftingPalette.topColor
+    val bgMid = shiftingPalette.midColor
+    val bgBottom = shiftingPalette.bottomColor
     val onDrawBackdrop: ContentDrawScope.() -> Unit = remember(bgTop, bgMid, bgBottom) {
         val brush = Brush.verticalGradient(colors = listOf(bgTop, bgMid, bgBottom))
         val block: ContentDrawScope.() -> Unit = {
@@ -350,8 +350,9 @@ fun IptvMenuScreen(
                 ),
         ) {
         MediaShiftingBlurredBackground(
-            backdrop = shiftingBackdrop,
-            tokens = tokens,
+            palette = shiftingPalette,
+            isDark = tokens.isDark,
+            modifier = Modifier.fillMaxSize(),
         )
         LazyVerticalGrid(
             state = gridState,
