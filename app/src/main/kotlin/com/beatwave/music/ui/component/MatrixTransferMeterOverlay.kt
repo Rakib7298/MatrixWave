@@ -189,7 +189,7 @@ private fun MinimizedTransferPill(
     val (icon, accent, primaryLabel, detailLabel) = when {
         activeExport != null -> {
             val pct = (activeExport.progress * 100f).roundToInt().coerceIn(0, 100)
-            Quadruple(
+            TransferPillSpec(
                 Icons.Rounded.AudioFile,
                 MeterIndigo,
                 "Export $pct%",
@@ -203,7 +203,7 @@ private fun MinimizedTransferPill(
             } else {
                 "…"
             }
-            Quadruple(
+            TransferPillSpec(
                 Icons.Rounded.Download,
                 MeterCyan,
                 if (activeDownload.totalInBatch > 1) {
@@ -219,7 +219,7 @@ private fun MinimizedTransferPill(
             )
         }
 
-        else -> Quadruple(Icons.Rounded.Download, MeterCyan, "Transfer", "")
+        else -> TransferPillSpec(Icons.Rounded.Download, MeterCyan, "Transfer", "")
     }
 
     Surface(
@@ -909,11 +909,11 @@ private fun NeonMeterProgressBar(
     }
 }
 
-private data class Quadruple<A, B, C, D>(
-    val first: A,
-    val second: B,
-    val third: C,
-    val fourth: D,
+private data class TransferPillSpec(
+    val icon: ImageVector,
+    val accent: Color,
+    val primaryLabel: String,
+    val detailLabel: String,
 )
 
 private fun formatTransferSpeed(bytesPerSec: Long): String {
