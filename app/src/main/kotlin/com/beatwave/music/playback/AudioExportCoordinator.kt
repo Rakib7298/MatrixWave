@@ -12,6 +12,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.media3.common.util.UnstableApi
 import com.beatwave.music.R
+import com.beatwave.music.utils.ExportAudioFormat
 import com.beatwave.music.utils.SongExporter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -40,15 +41,16 @@ data class AudioExportUiState(
     val bytesProcessed: Long = 0L,
     val totalBytes: Long = 0L,
     val speedBytesPerSec: Long = 0L,
-    val formatDetail: String = "M4A · AAC",
+    val formatDetail: String = "MP3 · 320 kbps",
+    val destinationLabel: String = SongExporter.DEFAULT_DISPLAY_PATH,
     val status: TransferStatus = TransferStatus.RUNNING,
     val errorMessage: String? = null,
 )
 
 /**
- * App-scoped coordinator for audio exports so closing a song/player menu never
- * aborts an in-flight export and the floating Matrix Transfer Meter always has
- * live, accurate telemetry (phase, percentage, bytes, speed, format).
+ * App-scoped coordinator for audio downloads/exports so closing a song/player menu never
+ * aborts an in-flight export and the floating Apple Liquid Glass Transfer Meter always has
+ * live, accurate telemetry (phase, percentage, bytes, speed, format, bitrate, folder).
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 object AudioExportCoordinator {
@@ -69,19 +71,32 @@ object AudioExportCoordinator {
         songId: String,
         title: String,
         artist: String,
-        destination: Uri,
+        format: ExportAudioFormat = ExportAudioFormat.MP3,
+        bitrateKbps: Int = 320,
+        customTreeUri: Uri? = null,
+        customFolderLabel: String? = null,
+        explicitDestinationUri: Uri? = null,
         downloadUtil: DownloadUtil,
     ) {
         val appContext = context.applicationContext
         autoDismissJob?.cancel()
         activeJob?.cancel()
 
+        val initialFormat = SongExporter.formatLabel(format, bitrateKbps)
+        val initialFolder = when {
+            explicitDestinationUri != null -> "Selected location"
+            customTreeUri != null -> customFolderLabel?.takeIf { it.isNotBlank() } ?: SongExporter.readableTreeLabel(customTreeUri)
+            else -> SongExporter.DEFAULT_DISPLAY_PATH
+        }
+
         _state.value = AudioExportUiState(
             songId = songId,
             title = title.ifBlank { "Audio Track" },
             artist = artist,
-            stage = "Locating audio…",
+            stage = "Locating audio stream…",
             progress = 0.02f,
+            formatDetail = initialFormat,
+            destinationLabel = initialFolder,
             status = TransferStatus.RUNNING,
         )
 
@@ -90,7 +105,13 @@ object AudioExportCoordinator {
                 SongExporter.export(
                     context = appContext,
                     songId = songId,
-                    destination = destination,
+                    title = title,
+                    artist = artist,
+                    format = format,
+                    bitrateKbps = bitrateKbps,
+                    customTreeUri = customTreeUri,
+                    customFolderLabel = customFolderLabel,
+                    explicitDestinationUri = explicitDestinationUri,
                     playerCache = downloadUtil.playerCache,
                     downloadCache = downloadUtil.downloadCache,
                     onTelemetry = { telemetry ->
@@ -112,21 +133,19 @@ object AudioExportCoordinator {
 
             when (result) {
                 is SongExporter.Result.Success -> {
+                    val savedMsg = "Saved to ${result.savedLocationLabel}"
                     _state.value = _state.value?.copy(
-                        stage = appContext.getString(R.string.export_audio_saved),
+                        stage = savedMsg,
                         progress = 1f,
                         speedBytesPerSec = 0L,
+                        destinationLabel = result.savedLocationLabel,
                         status = TransferStatus.COMPLETED,
                         errorMessage = null,
                     )
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(
-                            appContext,
-                            appContext.getString(R.string.export_audio_saved),
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                        Toast.makeText(appContext, savedMsg, Toast.LENGTH_SHORT).show()
                     }
-                    scheduleAutoDismiss(4000L)
+                    scheduleAutoDismiss(4200L)
                 }
 
                 is SongExporter.Result.Failure -> {

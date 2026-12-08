@@ -125,6 +125,7 @@ import com.beatwave.music.ui.component.floatingtabbar.rememberFloatingTabBarScro
 import com.beatwave.music.ui.component.shapes.ContinuousRoundedRectangle
 import com.beatwave.music.ui.theme.LocalMatrixPalette
 import com.beatwave.music.ui.theme.PlayerColorExtractor
+import com.beatwave.music.ui.theme.rememberBrandFontFamily
 import com.beatwave.music.ui.utils.Motion
 import com.beatwave.music.utils.rememberPreference
 import com.beatwave.music.video.data.ChannelHealthStates
@@ -165,52 +166,57 @@ data class GlassThemeTokens(
 fun rememberGlassThemeTokens(): GlassThemeTokens {
     val palette = LocalMatrixPalette.current
     val scheme = MaterialTheme.colorScheme
-    val isDark = scheme.background.luminance() < 0.5f
+    val (appBackgroundColorInt) = rememberPreference(AppBackgroundColorKey, 0)
+    val baseBg = if (appBackgroundColorInt != 0) Color(appBackgroundColorInt) else scheme.background
+    val isDark = baseBg.luminance() < 0.5f
 
-    return remember(palette, scheme, isDark) {
+    // Home-matched unified palette: deep obsidian/pure dark background, sleek neutral cards,
+    // theme-driven primary accent (matching Home's globalAccent), and crisp hairline borders.
+    return remember(palette, scheme, baseBg, isDark) {
         if (isDark) {
+            val primaryAccent = scheme.primary
             GlassThemeTokens(
                 isDark = true,
-                bgTop = Color(0xFF060B18),
-                bgMid = Color(0xFF081020),
-                bgBottom = Color(0xFF040710),
-                glassTop = Color(0xFF1A2842).copy(alpha = 0.72f),
-                glassBottom = Color(0xFF0D172B).copy(alpha = 0.84f),
-                capsuleTop = Color(0xFF1B2B45).copy(alpha = 0.86f),
-                capsuleBottom = Color(0xFF0C1526).copy(alpha = 0.92f),
-                rimLight = Color(0xFF8BE9FD).copy(alpha = 0.42f),
-                rimCyan = Color(0xFF38BDF8).copy(alpha = 0.30f),
-                cyanAccent = Color(0xFF47E5FF),
-                aquaAccent = Color(0xFF38BDF8),
+                bgTop = baseBg,
+                bgMid = baseBg,
+                bgBottom = baseBg,
+                glassTop = Color(0xFF17181D),
+                glassBottom = Color(0xFF121317),
+                capsuleTop = Color(0xFF1A1B21).copy(alpha = 0.92f),
+                capsuleBottom = Color(0xFF121318).copy(alpha = 0.96f),
+                rimLight = Color.White.copy(alpha = 0.10f),
+                rimCyan = Color.White.copy(alpha = 0.06f),
+                cyanAccent = primaryAccent,
+                aquaAccent = scheme.secondary,
                 indigoAccent = Color(0xFF818CF8),
                 mintAccent = Color(0xFF34D399),
                 pinkAccent = Color(0xFFF472B6),
                 liveRed = Color(0xFFEF4444),
-                textPrimary = Color(0xFFF3F8FF),
-                textSecondary = Color(0xFFA7BCD4),
-                pillSurface = Color(0xFF0E1B30).copy(alpha = 0.76f),
+                textPrimary = scheme.onSurface,
+                textSecondary = Color(0xFF8E8E93),
+                pillSurface = Color(0xFF1C1F27),
             )
         } else {
             GlassThemeTokens(
                 isDark = false,
-                bgTop = Color(0xFFEEF5FC),
-                bgMid = Color(0xFFE4EEF9),
-                bgBottom = Color(0xFFDCE8F6),
-                glassTop = Color.White.copy(alpha = 0.86f),
-                glassBottom = Color(0xFFEAF3FD).copy(alpha = 0.90f),
-                capsuleTop = Color.White.copy(alpha = 0.92f),
-                capsuleBottom = Color(0xFFE6F1FC).copy(alpha = 0.95f),
-                rimLight = Color(0xFF0284C7).copy(alpha = 0.32f),
-                rimCyan = Color(0xFF0EA5E9).copy(alpha = 0.24f),
-                cyanAccent = Color(0xFF0284C7),
-                aquaAccent = Color(0xFF0369A1),
+                bgTop = baseBg,
+                bgMid = baseBg,
+                bgBottom = baseBg,
+                glassTop = Color.White,
+                glassBottom = Color(0xFFF7F8FA),
+                capsuleTop = Color.White.copy(alpha = 0.94f),
+                capsuleBottom = Color(0xFFF3F4F6).copy(alpha = 0.96f),
+                rimLight = Color.Black.copy(alpha = 0.08f),
+                rimCyan = Color.Black.copy(alpha = 0.05f),
+                cyanAccent = scheme.primary,
+                aquaAccent = scheme.secondary,
                 indigoAccent = Color(0xFF4F46E5),
                 mintAccent = Color(0xFF059669),
                 pinkAccent = Color(0xFFDB2777),
                 liveRed = Color(0xFFDC2626),
-                textPrimary = Color(0xFF0B172A),
-                textSecondary = Color(0xFF475C78),
-                pillSurface = Color(0xFFDCEBFA).copy(alpha = 0.85f),
+                textPrimary = scheme.onSurface,
+                textSecondary = Color(0xFF64748B),
+                pillSurface = Color(0xFFEFF2F6),
             )
         }
     }
@@ -237,7 +243,7 @@ fun Modifier.glassPressScale(
 fun CrystalGlassSurface(
     modifier: Modifier = Modifier,
     shape: RoundedCornerShape = RoundedCornerShape(22.dp),
-    borderWidth: Dp = 1.dp,
+    borderWidth: Dp = 0.8.dp,
     highlighted: Boolean = false,
     accentGlow: Color? = null,
     content: @Composable BoxScope.() -> Unit,
@@ -247,15 +253,15 @@ fun CrystalGlassSurface(
     val borderBrush = Brush.linearGradient(
         colors = if (highlighted) {
             listOf(
-                glowColor.copy(alpha = 0.85f),
-                tokens.aquaAccent.copy(alpha = 0.45f),
                 glowColor.copy(alpha = 0.65f),
+                glowColor.copy(alpha = 0.28f),
+                glowColor.copy(alpha = 0.50f),
             )
         } else {
             listOf(
                 tokens.rimLight,
-                tokens.rimCyan.copy(alpha = 0.16f),
                 tokens.rimCyan,
+                tokens.rimLight.copy(alpha = 0.7f),
             )
         },
     )
@@ -284,11 +290,10 @@ object GlassToolbarTokens {
 }
 
 /**
- * Persistent Floating Liquid Glass Capsule Header for Video & IPTV Menus.
- * Uses the exact same real-time backdrop Liquid Glass engine ([Modifier.liquidGlass] +
- * [ContinuousRoundedRectangle]) as the Home screen floating navigation bar so scrolling
- * thumbnails, channel logos, and cards refract and reflect live through the top panel.
- * Every circular control shares [GlassToolbarTokens] for uniform sizing and rhythm.
+ * Home-Matched Minimalist Top Bar for Video & IPTV Menus.
+ * Mirrors the open, clean aesthetic of Home's top header ("Matrix Wave") with
+ * brand typography on the left and subtle circular translucent icon actions on the right,
+ * sitting over a smooth top-edge fade scrim with zero bulky pill box clutter.
  */
 @Composable
 fun GlassTopBar(
@@ -303,173 +308,88 @@ fun GlassTopBar(
     onBackClick: (() -> Unit)? = null,
 ) {
     val tokens = rememberGlassThemeTokens()
-    val glassConfig = LocalGlassEffectConfig.current
-    val appBackdrop = LocalAppBackdrop.current
-    val useLiveGlass = glassConfig.isEnabledFor(GlassComponent.NAV_BAR) && isGlassAllowed() && appBackdrop != null
     val (appTextColorInt) = rememberPreference(AppTextColorKey, 0)
-    val rawGlassTextColor = if (appTextColorInt != 0) Color(appTextColorInt) else glassConfig.textColor
-    val glassTextColor by animateColorAsState(
-        targetValue = rawGlassTextColor,
-        animationSpec = Motion.appear(),
-        label = "glassTopBarTextColor",
-    )
+    val titleColor = if (appTextColorInt != 0) Color(appTextColorInt) else tokens.textPrimary
+    val brandFont = rememberBrandFontFamily()
+    val scrimBase = rememberAppBackgroundTint(tokens.bgTop)
 
-    val capsuleShape = ContinuousRoundedRectangle(percent = 50)
-    val fallbackRimBrush = Brush.linearGradient(
-        colors = listOf(
-            tokens.cyanAccent.copy(alpha = if (tokens.isDark) 0.55f else 0.40f),
-            tokens.aquaAccent.copy(alpha = 0.22f),
-            tokens.cyanAccent.copy(alpha = if (tokens.isDark) 0.48f else 0.35f),
-        ),
-    )
-
-    val containerModifier = if (useLiveGlass) {
-        modifier
+    Box(
+        modifier = modifier
             .fillMaxWidth()
-            .shadow(elevation = 12.dp, shape = capsuleShape)
-            .clip(capsuleShape)
-            .liquidGlass(
-                config = glassConfig,
-                shape = capsuleShape,
-                highlightAlpha = 0.3f,
-                frozen = LocalTabBarBackdropFrozen.current,
-            )
-            .padding(
-                horizontal = GlassToolbarTokens.HorizontalPadding,
-                vertical = GlassToolbarTokens.VerticalPadding,
-            )
-    } else {
-        modifier
-            .fillMaxWidth()
-            .shadow(
-                elevation = if (tokens.isDark) 14.dp else 8.dp,
-                shape = capsuleShape,
-                ambientColor = tokens.cyanAccent.copy(alpha = 0.28f),
-                spotColor = tokens.cyanAccent.copy(alpha = 0.32f),
-            )
-            .clip(capsuleShape)
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(tokens.capsuleTop, tokens.capsuleBottom),
+                    0f to scrimBase.copy(alpha = 0.92f),
+                    0.68f to scrimBase.copy(alpha = 0.72f),
+                    1f to Color.Transparent,
                 ),
-            )
-            .border(width = GlassToolbarTokens.BorderWidth, brush = fallbackRimBrush, shape = capsuleShape)
-            .padding(
-                horizontal = GlassToolbarTokens.HorizontalPadding,
-                vertical = GlassToolbarTokens.VerticalPadding,
-            )
-    }
-
-    val titleColor = if (useLiveGlass) {
-        glassTextColor
-    } else if (tokens.isDark) {
-        Color(0xFFBDF2FF)
-    } else {
-        tokens.textPrimary
-    }
-    val actionTint = if (useLiveGlass) glassTextColor else null
-
-    Box(modifier = containerModifier) {
+            ),
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(GlassToolbarTokens.ButtonSpacing),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (onBackClick != null) {
                 GlassActionButton(
                     icon = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back",
                     onClick = onBackClick,
-                    size = GlassToolbarTokens.ButtonSize,
-                    iconSize = GlassToolbarTokens.IconSize,
-                    tint = actionTint,
+                    size = 36.dp,
+                    iconSize = 19.dp,
+                    tint = titleColor,
                 )
             }
 
-            // Section Play / Identity circular badge — identical size & translucent glass treatment
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(GlassToolbarTokens.ButtonSize)
-                    .clip(CircleShape)
-                    .background(
-                        if (useLiveGlass) {
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    glassTextColor.copy(alpha = 0.22f),
-                                    tokens.cyanAccent.copy(alpha = 0.16f),
-                                ),
-                            )
-                        } else {
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    tokens.cyanAccent.copy(alpha = if (tokens.isDark) 0.72f else 0.26f),
-                                    tokens.aquaAccent.copy(alpha = if (tokens.isDark) 0.34f else 0.14f),
-                                ),
-                            )
-                        },
-                    )
-                    .border(
-                        width = GlassToolbarTokens.BorderWidth,
-                        color = if (useLiveGlass) {
-                            glassTextColor.copy(alpha = 0.30f)
-                        } else {
-                            tokens.cyanAccent.copy(alpha = 0.65f)
-                        },
-                        shape = CircleShape,
-                    ),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f),
             ) {
-                Icon(
-                    imageVector = leadingIcon,
-                    contentDescription = null,
-                    tint = if (useLiveGlass) glassTextColor else if (tokens.isDark) Color.White else tokens.cyanAccent,
-                    modifier = Modifier.size(GlassToolbarTokens.IconSize),
+                Text(
+                    text = title,
+                    color = titleColor,
+                    fontSize = 24.sp,
+                    fontFamily = brandFont,
+                    fontWeight = FontWeight.Light,
+                    letterSpacing = 0.4.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-
-            Text(
-                text = title,
-                color = titleColor,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 2.dp),
-            )
 
             GlassActionButton(
                 icon = if (isSearchActive) Icons.Rounded.Close else Icons.Rounded.Search,
                 contentDescription = if (isSearchActive) "Close Search" else "Search",
                 onClick = onSearchClick,
-                size = GlassToolbarTokens.ButtonSize,
-                iconSize = GlassToolbarTokens.IconSize,
+                size = 36.dp,
+                iconSize = 18.dp,
                 highlighted = isSearchActive,
-                tint = actionTint,
+                tint = if (isSearchActive) Color.White else titleColor,
             )
             GlassActionButton(
                 icon = if (isGridLayout) Icons.Rounded.GridView else Icons.Rounded.ViewAgenda,
                 contentDescription = "Switch Layout",
                 onClick = onToggleLayoutClick,
-                size = GlassToolbarTokens.ButtonSize,
-                iconSize = GlassToolbarTokens.IconSize,
-                tint = actionTint,
+                size = 36.dp,
+                iconSize = 18.dp,
+                tint = titleColor,
             )
             GlassActionButton(
                 icon = Icons.Rounded.Add,
                 contentDescription = "Add or Import",
                 onClick = onAddClick,
-                size = GlassToolbarTokens.ButtonSize,
-                iconSize = GlassToolbarTokens.IconSize,
-                highlighted = !useLiveGlass,
-                tint = actionTint,
+                size = 36.dp,
+                iconSize = 19.dp,
+                highlighted = false,
+                tint = titleColor,
             )
         }
     }
 }
 
-/** Circular translucent glass icon button with uniform shared sizing & press feedback. */
+/** Circular subtle Home-matched icon button with uniform sizing & press feedback. */
 @Composable
 fun GlassActionButton(
     icon: ImageVector,
@@ -483,20 +403,10 @@ fun GlassActionButton(
 ) {
     val tokens = rememberGlassThemeTokens()
     val interaction = remember { MutableInteractionSource() }
-    val bgBrush = if (highlighted) {
-        Brush.radialGradient(
-            colors = listOf(
-                tokens.cyanAccent.copy(alpha = if (tokens.isDark) 0.62f else 0.28f),
-                tokens.aquaAccent.copy(alpha = if (tokens.isDark) 0.30f else 0.16f),
-            ),
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                if (tokens.isDark) Color.White.copy(alpha = 0.14f) else Color(0xFFD6E6F8),
-                if (tokens.isDark) Color.White.copy(alpha = 0.06f) else Color(0xFFC8DEF4),
-            ),
-        )
+    val bgColor = when {
+        highlighted -> tokens.cyanAccent
+        tokens.isDark -> Color.White.copy(alpha = 0.08f)
+        else -> Color.Black.copy(alpha = 0.06f)
     }
 
     Box(
@@ -505,10 +415,10 @@ fun GlassActionButton(
             .glassPressScale(interaction, 0.92f)
             .size(size)
             .clip(CircleShape)
-            .background(bgBrush)
+            .background(bgColor)
             .border(
-                width = GlassToolbarTokens.BorderWidth,
-                color = if (highlighted) tokens.cyanAccent.copy(alpha = 0.72f) else tokens.rimLight.copy(alpha = 0.55f),
+                width = 0.7.dp,
+                color = if (highlighted) tokens.cyanAccent else tokens.rimLight,
                 shape = CircleShape,
             )
             .clickable(
@@ -527,7 +437,7 @@ fun GlassActionButton(
     }
 }
 
-/** Compact, equal-height Bento glass statistic card for Video & IPTV dashboards. */
+/** Compact, equal-height Home-matched Bento statistic card for Video & IPTV dashboards. */
 @Composable
 fun GlassStatCard(
     icon: ImageVector,
@@ -557,69 +467,80 @@ fun GlassStatCard(
                 role = Role.Button,
                 onClick = onClick,
             ),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         highlighted = selected,
         accentGlow = accentColor,
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            accentColor.copy(alpha = if (tokens.isDark) 0.16f else 0.10f),
-                            Color.Transparent,
-                        ),
-                    ),
-                )
-                .padding(horizontal = 8.dp, vertical = 11.dp),
+                .padding(horizontal = 8.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(22.dp),
-                )
-                Text(
-                    text = animatedCount.toString(),
-                    color = tokens.textPrimary,
-                    fontSize = 25.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                )
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = accentColor.copy(alpha = if (tokens.isDark) 0.20f else 0.14f),
-                    border = BorderStroke(0.8.dp, accentColor.copy(alpha = 0.40f)),
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(accentColor.copy(alpha = if (tokens.isDark) 0.14f else 0.10f)),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = label,
-                        color = if (tokens.isDark) Color(0xFFDFF6FF) else accentColor,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.5.dp),
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(17.dp),
                     )
                 }
                 Text(
-                    text = subtitle.orEmpty(),
-                    color = tokens.textSecondary,
-                    fontSize = 10.sp,
+                    text = animatedCount.toString(),
+                    color = tokens.textPrimary,
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
+                // Home-matched mood-chip pill (selected = crisp white/primary pill like Home's "All"/"Play")
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = when {
+                        selected && tokens.isDark -> Color.White
+                        selected -> tokens.cyanAccent
+                        else -> tokens.pillSurface
+                    },
+                    border = if (selected) null else BorderStroke(0.6.dp, tokens.rimLight),
+                ) {
+                    Text(
+                        text = label,
+                        color = when {
+                            selected && tokens.isDark -> Color(0xFF0E1015)
+                            selected -> Color.White
+                            else -> tokens.textPrimary.copy(alpha = 0.9f)
+                        },
+                        fontSize = 10.5.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                    )
+                }
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        color = tokens.textSecondary,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
 }
 
-/** Section Header with decorative icon, bold title, and optional glass pill button (See all / Filter / Manage). */
+/** Home-matched Section Header ("Recently Played" style): crisp bold title + sleek pill button. */
 @Composable
 fun GlassSectionHeader(
     icon: ImageVector,
@@ -641,17 +562,12 @@ fun GlassSectionHeader(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.weight(1f),
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = tokens.cyanAccent,
-                modifier = Modifier.size(20.dp),
-            )
             Text(
                 text = title,
                 color = tokens.textPrimary,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.3).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -665,7 +581,7 @@ fun GlassSectionHeader(
                     onClick = onActionClick,
                     shape = RoundedCornerShape(999.dp),
                     color = tokens.pillSurface,
-                    border = BorderStroke(1.dp, tokens.rimLight.copy(alpha = 0.65f)),
+                    border = BorderStroke(0.7.dp, tokens.rimLight),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
@@ -676,7 +592,7 @@ fun GlassSectionHeader(
                             Icon(
                                 imageVector = actionIcon,
                                 contentDescription = null,
-                                tint = tokens.cyanAccent,
+                                tint = tokens.textPrimary.copy(alpha = 0.85f),
                                 modifier = Modifier.size(14.dp),
                             )
                         }
@@ -786,8 +702,8 @@ fun CachedVideoThumbnail(
         modifier = modifier.background(
             Brush.linearGradient(
                 colors = listOf(
-                    Color(0xFF0E1D34),
-                    Color(0xFF152A47),
+                    Color(0xFF15161B),
+                    Color(0xFF1E2027),
                 ),
             ),
         ),
@@ -852,7 +768,7 @@ fun GlassContinueWatchingCard(
                             colors = listOf(
                                 Color.Black.copy(alpha = 0.08f),
                                 Color.Transparent,
-                                Color(0xFF071120).copy(alpha = 0.86f),
+                                Color(0xFF0A0B0E).copy(alpha = 0.88f),
                             ),
                         ),
                     ),
@@ -895,8 +811,8 @@ fun GlassContinueWatchingCard(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = Color(0xFF0A1B30).copy(alpha = 0.82f),
-                        border = BorderStroke(0.8.dp, tokens.cyanAccent.copy(alpha = 0.55f)),
+                        color = Color(0xFF14151A).copy(alpha = 0.86f),
+                        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.16f)),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
@@ -1007,7 +923,7 @@ fun GlassMediaCard(
                                     colors = listOf(
                                         Color.Black.copy(alpha = 0.22f),
                                         Color.Transparent,
-                                        Color(0xFF071120).copy(alpha = 0.80f),
+                                        Color(0xFF0A0B0E).copy(alpha = 0.84f),
                                     ),
                                 ),
                             ),
@@ -1016,15 +932,15 @@ fun GlassMediaCard(
                     if (video.resolutionLabel.isNotBlank()) {
                         Surface(
                             shape = RoundedCornerShape(9.dp),
-                            color = Color(0xFF143C54).copy(alpha = 0.80f),
-                            border = BorderStroke(0.8.dp, tokens.cyanAccent.copy(alpha = 0.55f)),
+                            color = Color(0xFF14151A).copy(alpha = 0.82f),
+                            border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.18f)),
                             modifier = Modifier
                                 .align(Alignment.TopStart)
                                 .padding(8.dp),
                         ) {
                             Text(
                                 text = video.resolutionLabel,
-                                color = Color(0xFFE0F7FF),
+                                color = Color.White,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
@@ -1165,7 +1081,8 @@ fun GlassMediaCard(
                     if (video.resolutionLabel.isNotBlank()) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = Color(0xFF143C54).copy(alpha = 0.85f),
+                            color = Color(0xFF14151A).copy(alpha = 0.84f),
+                            border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.16f)),
                             modifier = Modifier
                                 .align(Alignment.TopStart)
                                 .padding(5.dp),
@@ -1289,9 +1206,9 @@ fun GlassLiveChannelCard(
                 .background(
                     Brush.linearGradient(
                         colors = listOf(
-                            Color(0xFF0E233F),
-                            Color(0xFF132D4E),
-                            Color(0xFF091628),
+                            Color(0xFF181A20),
+                            Color(0xFF1D2028),
+                            Color(0xFF111216),
                         ),
                     ),
                 ),
@@ -1327,7 +1244,7 @@ fun GlassLiveChannelCard(
                             colors = listOf(
                                 Color.Black.copy(alpha = 0.25f),
                                 Color.Transparent,
-                                Color(0xFF060E1D).copy(alpha = 0.90f),
+                                Color(0xFF0A0B0E).copy(alpha = 0.90f),
                             ),
                         ),
                     ),
@@ -1434,13 +1351,13 @@ fun GlassLiveChannelCard(
                 }
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = Color(0xFF0A2239).copy(alpha = 0.85f),
-                    border = BorderStroke(0.7.dp, tokens.cyanAccent.copy(alpha = 0.50f)),
+                    color = Color(0xFF16181F).copy(alpha = 0.88f),
+                    border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.18f)),
                     modifier = Modifier.clickable(onClick = onInspect),
                 ) {
                     Text(
                         text = qualityLabel,
-                        color = Color(0xFFD6F4FF),
+                        color = Color.White.copy(alpha = 0.92f),
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
@@ -2278,36 +2195,22 @@ fun rememberMediaShiftingBackdrop(
         if (rawPrimary == null) {
             tokens.bgTop
         } else if (tokens.isDark) {
-            lerp(tokens.bgTop, rawPrimary, 0.44f)
-        } else {
+            // Subtle top-header tint matching Home's top wash while keeping body pure dark
             lerp(tokens.bgTop, rawPrimary, 0.22f)
-        }
-    }
-    val targetMid = remember(rawPrimary, rawSecondary, tokens) {
-        if (rawPrimary == null) {
-            tokens.bgMid
         } else {
-            val accent = rawSecondary ?: rawPrimary
-            if (tokens.isDark) lerp(tokens.bgMid, accent, 0.30f) else lerp(tokens.bgMid, accent, 0.14f)
+            lerp(tokens.bgTop, rawPrimary, 0.12f)
         }
     }
-    val targetBottom = remember(rawPrimary, tokens) {
-        if (rawPrimary == null) {
-            tokens.bgBottom
-        } else if (tokens.isDark) {
-            lerp(tokens.bgBottom, rawPrimary, 0.18f)
-        } else {
-            lerp(tokens.bgBottom, rawPrimary, 0.08f)
-        }
-    }
+    val targetMid = tokens.bgMid
+    val targetBottom = tokens.bgBottom
     val targetOrbPrimary = rawPrimary ?: tokens.cyanAccent
-    val targetOrbSecondary = rawSecondary ?: tokens.indigoAccent
+    val targetOrbSecondary = rawSecondary ?: tokens.aquaAccent
 
-    val animTop by animateColorAsState(targetTop, tween(1100), label = "videoBgTop")
-    val animMid by animateColorAsState(targetMid, tween(1100), label = "videoBgMid")
-    val animBottom by animateColorAsState(targetBottom, tween(1100), label = "videoBgBottom")
-    val animOrb1 by animateColorAsState(targetOrbPrimary, tween(1100), label = "videoOrb1")
-    val animOrb2 by animateColorAsState(targetOrbSecondary, tween(1100), label = "videoOrb2")
+    val animTop by animateColorAsState(targetTop, tween(900), label = "videoBgTop")
+    val animMid by animateColorAsState(targetMid, tween(900), label = "videoBgMid")
+    val animBottom by animateColorAsState(targetBottom, tween(900), label = "videoBgBottom")
+    val animOrb1 by animateColorAsState(targetOrbPrimary, tween(900), label = "videoOrb1")
+    val animOrb2 by animateColorAsState(targetOrbSecondary, tween(900), label = "videoOrb2")
 
     return MediaShiftingBackdropPalette(
         topColor = animTop,
@@ -2319,8 +2222,8 @@ fun rememberMediaShiftingBackdrop(
 }
 
 /**
- * Full-screen blurred color-shifting background matching the Audio Music Player's fluid
- * color-wash style: gently drifting luminous radial color orbs over the media-tinted base.
+ * Home-matched dark/light background with a clean subtle top-edge header gradient wash
+ * (mirroring Home's top "Matrix Wave" teal/theme wash fading cleanly into pure dark body).
  */
 @Composable
 fun MediaShiftingBlurredBackground(
@@ -2328,57 +2231,21 @@ fun MediaShiftingBlurredBackground(
     isDark: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val transition = rememberInfiniteTransition(label = "mediaBgDrift")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (Math.PI * 2.0).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 18_000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "mediaBgPhase",
-    )
-
     Canvas(modifier = modifier.fillMaxSize()) {
+        // Pure Home base background across the whole screen
+        drawRect(color = palette.bottomColor)
+
+        // Subtle Home-style top header wash (0..180dp fading smoothly into pure background)
+        val headerHeight = 185.dp.toPx().coerceAtMost(size.height * 0.28f)
         drawRect(
             brush = Brush.verticalGradient(
-                colors = listOf(palette.topColor, palette.midColor, palette.bottomColor),
+                0f to palette.orbPrimary.copy(alpha = if (isDark) 0.26f else 0.14f),
+                0.55f to palette.topColor.copy(alpha = if (isDark) 0.14f else 0.06f),
+                1f to Color.Transparent,
+                startY = 0f,
+                endY = headerHeight,
             ),
-        )
-
-        val orb1Alpha = if (isDark) 0.34f else 0.20f
-        val orb2Alpha = if (isDark) 0.26f else 0.16f
-        val cx1 = size.width * (0.28f + 0.16f * cos(phase))
-        val cy1 = size.height * (0.20f + 0.10f * sin(phase))
-        val cx2 = size.width * (0.74f + 0.16f * sin(phase))
-        val cy2 = size.height * (0.68f + 0.12f * cos(phase))
-
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    palette.orbPrimary.copy(alpha = orb1Alpha),
-                    palette.orbPrimary.copy(alpha = orb1Alpha * 0.35f),
-                    Color.Transparent,
-                ),
-                center = Offset(cx1, cy1),
-                radius = size.maxDimension * 0.62f,
-            ),
-            center = Offset(cx1, cy1),
-            radius = size.maxDimension * 0.62f,
-        )
-
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    palette.orbSecondary.copy(alpha = orb2Alpha),
-                    palette.orbSecondary.copy(alpha = orb2Alpha * 0.32f),
-                    Color.Transparent,
-                ),
-                center = Offset(cx2, cy2),
-                radius = size.maxDimension * 0.58f,
-            ),
-            center = Offset(cx2, cy2),
-            radius = size.maxDimension * 0.58f,
+            size = androidx.compose.ui.geometry.Size(size.width, headerHeight),
         )
     }
 }

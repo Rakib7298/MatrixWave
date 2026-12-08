@@ -413,6 +413,8 @@ dependencies {
     // AOT-compiled instead of interpreted. Without this the profile is packaged
     // but never installed on most devices.
     implementation(libs.androidx.profileinstaller)
+    // Pure-Java LAME MP3 encoder for real MP3 audio downloads/exports at 128/192/256/320 kbps
+    implementation("de.sciss:jump3r:1.0.5")
 
     testImplementation(libs.junit)
 }

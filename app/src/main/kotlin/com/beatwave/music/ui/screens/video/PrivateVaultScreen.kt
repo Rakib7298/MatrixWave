@@ -300,7 +300,7 @@ fun PrivateVaultScreen(
 
     val statusTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val topBarClearance = statusTopPadding + 78.dp
+    val topBarClearance = statusTopPadding + 62.dp
     val bottomClearance = navBarBottom + 98.dp
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -797,7 +797,7 @@ fun PrivateVaultScreen(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
             )
 
             // Vault Insider Bottom Menu Bar — exact same Home Apple-grade reflecting Liquid Glass Panel + One-Tap Up Button

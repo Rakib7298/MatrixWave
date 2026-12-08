@@ -78,6 +78,11 @@
 -dontwarn org.conscrypt.Conscrypt
 -dontwarn org.conscrypt.ConscryptHostnameVerifier
 -dontwarn org.openjsse.javax.net.ssl.SSLParameters
+# Pure-Java LAME MP3 encoder (jump3r): LameEncoder references desktop javax.sound.sampled
+# which we never load on Android; suppress R8 missing-class warnings cleanly.
+-dontwarn javax.sound.sampled.**
+-keep class de.sciss.jump3r.mp3.** { *; }
+-keep class de.sciss.jump3r.mpg.** { *; }
 -dontwarn org.openjsse.javax.net.ssl.SSLSocket
 -dontwarn org.openjsse.net.ssl.OpenJSSE
 -dontwarn org.slf4j.impl.StaticLoggerBinder

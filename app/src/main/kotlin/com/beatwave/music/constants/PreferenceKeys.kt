@@ -206,6 +206,12 @@ val SelectedYtmPlaylistsKey = stringPreferencesKey("selectedYtmPlaylists")
 val AudioQualityKey = stringPreferencesKey("audioQuality")
 val IpVersionKey = stringPreferencesKey("ipVersion")
 
+// Audio Export / Download-to-Device preferences (Format, Bitrate, Save Path)
+val ExportAudioFormatKey = stringPreferencesKey("exportAudioFormat")
+val ExportAudioBitrateKbpsKey = intPreferencesKey("exportAudioBitrateKbps")
+val ExportAudioCustomTreeUriKey = stringPreferencesKey("exportAudioCustomTreeUri")
+val ExportAudioCustomFolderLabelKey = stringPreferencesKey("exportAudioCustomFolderLabel")
+
 enum class AudioQuality {
     AUTO,
     HIGH,

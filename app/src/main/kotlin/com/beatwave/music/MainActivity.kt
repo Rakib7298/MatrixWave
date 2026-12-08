@@ -1557,6 +1557,21 @@ class MainActivity : ComponentActivity() {
                     }
                 )
 
+                val transferHudBackdrop = rememberLayerBackdrop(
+                    onDraw = remember(baseBg) {
+                        val bg = baseBg
+                        {
+                            drawRect(bg)
+                            drawContent()
+                        }
+                    }
+                )
+                val activeDownloadSnapshot by downloadUtil.transferSnapshot.collectAsState()
+                val activeExportSnapshot by com.beatwave.music.playback.AudioExportCoordinator.state.collectAsState()
+                val captureTransferBackdrop = (activeDownloadSnapshot != null || activeExportSnapshot != null) &&
+                    glassEffectConfig.isEnabledFor(GlassComponent.NAV_BAR) &&
+                    isGlassAllowed()
+
                 // While the user is scrolling, stop re-recording the backdrop source.
                 // layer.record { drawContent() } cannot reuse unchanged child RenderNodes,
                 // so it re-issues the entire screen every frame â€” measured at 47ms of the
@@ -1687,6 +1702,14 @@ class MainActivity : ComponentActivity() {
                 ) {
 
                     Scaffold(
+                        modifier = if (captureTransferBackdrop) {
+                            Modifier
+                                .graphicsLayer()
+                                .layerBackdrop(transferHudBackdrop)
+                                .graphicsLayer()
+                        } else {
+                            Modifier
+                        },
                         snackbarHost = { SnackbarHost(snackbarHostState) },
                         topBar = {
                             AnimatedVisibility(
@@ -2587,11 +2610,15 @@ class MainActivity : ComponentActivity() {
                         playerConnection = playerConnection,
                     )
 
-                    // Global Crystal Liquid Glass Downloading & Audio Export Meter HUD
-                    com.beatwave.music.ui.component.MatrixTransferMeterOverlay(
-                        downloadUtil = downloadUtil,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                    )
+                    // Global Apple-Grade Backdrop-Reflecting Liquid Glass Transfer Meter HUD
+                    CompositionLocalProvider(
+                        LocalAppBackdrop provides if (captureTransferBackdrop) transferHudBackdrop else appBackdrop,
+                    ) {
+                        com.beatwave.music.ui.component.MatrixTransferMeterOverlay(
+                            downloadUtil = downloadUtil,
+                            modifier = Modifier.align(Alignment.TopCenter),
+                        )
+                    }
 
 
 

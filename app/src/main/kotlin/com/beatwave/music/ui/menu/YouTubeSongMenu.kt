@@ -121,6 +121,18 @@ fun YouTubeSongMenu(
         mutableStateOf(false)  
     }  
 
+    val downloadUtil = LocalDownloadUtil.current
+    var showExportOptionsDialog by rememberSaveable { mutableStateOf(false) }
+    if (showExportOptionsDialog) {
+        com.beatwave.music.ui.component.AudioExportOptionsDialog(
+            songId = song.id,
+            title = song.title,
+            artist = song.artists.joinToString { it.name },
+            downloadUtil = downloadUtil,
+            onDismiss = { showExportOptionsDialog = false },
+        )
+    }
+
     AddToPlaylistDialog(  
         isVisible = showChoosePlaylistDialog,  
         onGetSong = { playlist ->  
@@ -555,7 +567,20 @@ fun YouTubeSongMenu(
                                 }
                             )
                         }
-                    }
+                    },
+                    Material3MenuItemData(
+                        title = { Text(text = "Save Audio File (MP3 / M4A / WAV)") },
+                        description = { Text(text = "Choose format, bitrate & folder (Music/Matrix Wave)") },
+                        icon = {
+                            Icon(
+                                painter = painterResource(R.drawable.download),
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            showExportOptionsDialog = true
+                        },
+                    ),
                 )
             )
         }

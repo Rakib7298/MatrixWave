@@ -17,6 +17,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -63,6 +65,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Layers
@@ -77,6 +80,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
@@ -248,7 +252,7 @@ fun VideoHomeScreen(
 
     val statusTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val topBarClearance = statusTopPadding + 78.dp
+    val topBarClearance = statusTopPadding + 62.dp
     val bottomClearance = navBarBottom + 96.dp
 
     val displayVideos = remember(browsingFolders, activeFolderPath, localVideos) {
@@ -493,15 +497,14 @@ fun VideoHomeScreen(
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    Brush.linearGradient(listOf(tokens.indigoAccent, tokens.cyanAccent)),
-                                ),
+                                .background(tokens.cyanAccent.copy(alpha = 0.16f))
+                                .border(0.7.dp, tokens.cyanAccent.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Lock,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = tokens.cyanAccent,
                                 modifier = Modifier.size(19.dp),
                             )
                         }
@@ -520,12 +523,12 @@ fun VideoHomeScreen(
                         }
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = tokens.indigoAccent.copy(alpha = 0.18f),
-                            border = BorderStroke(1.dp, tokens.indigoAccent.copy(alpha = 0.45f)),
+                            color = tokens.pillSurface,
+                            border = BorderStroke(0.7.dp, tokens.rimLight),
                         ) {
                             Text(
                                 text = "PIN Locked",
-                                color = tokens.cyanAccent,
+                                color = tokens.textPrimary,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -819,7 +822,7 @@ fun VideoHomeScreen(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
             )
 
             // Section-Aware Floating Liquid Glass Video Bottom Navigation (Video · IPTV · Library · Favorites + Search)
@@ -1124,8 +1127,9 @@ fun VideoHomeScreen(
         }
     }
 
-    // ===== Continue Watching Full List Sheet =====
+    // ===== Continue Watching / Video History Sheet (Grid + List View with Video Thumbnails) =====
     if (showContinueWatchingSheet) {
+        var isHistoryGridView by rememberSaveable { mutableStateOf(true) }
         ModalBottomSheet(
             onDismissRequest = { showContinueWatchingSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -1134,8 +1138,8 @@ fun VideoHomeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1147,55 +1151,259 @@ fun VideoHomeScreen(
                         color = tokens.textPrimary,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    if (continueWatching.isNotEmpty()) {
-                        TextButton(onClick = { viewModel.clearPlaybackHistory() }) {
-                            Text("Clear All", color = Color(0xFFF87171))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { isHistoryGridView = !isHistoryGridView },
+                            shape = RoundedCornerShape(999.dp),
+                            color = tokens.pillSurface,
+                            border = BorderStroke(0.7.dp, tokens.rimLight),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = if (isHistoryGridView) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
+                                    contentDescription = if (isHistoryGridView) "Switch to list view" else "Switch to grid view",
+                                    tint = tokens.textPrimary,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = if (isHistoryGridView) "List" else "Grid",
+                                    color = tokens.textPrimary,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                        }
+                        if (continueWatching.isNotEmpty()) {
+                            TextButton(onClick = { viewModel.clearPlaybackHistory() }) {
+                                Text("Clear All", color = Color(0xFFF87171))
+                            }
                         }
                     }
                 }
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.height(380.dp),
-                ) {
-                    items(continueWatching, key = { it.mediaKey }) { entry ->
-                        CrystalGlassSurface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    showContinueWatchingSheet = false
-                                    resumeHistoryEntry(entry)
-                                },
-                            shape = RoundedCornerShape(16.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                if (isHistoryGridView) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.height(410.dp),
+                    ) {
+                        items(continueWatching, key = { it.mediaKey }) { entry ->
+                            val progress = if (entry.durationMs > 0L) {
+                                (entry.positionMs.toFloat() / entry.durationMs.toFloat()).coerceIn(0f, 1f)
+                            } else {
+                                0f
+                            }
+                            CrystalGlassSurface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        showContinueWatchingSheet = false
+                                        resumeHistoryEntry(entry)
+                                    },
+                                shape = RoundedCornerShape(16.dp),
                             ) {
-                                CachedVideoThumbnail(
-                                    uri = entry.uri,
-                                    modifier = Modifier
-                                        .width(92.dp)
-                                        .height(54.dp)
-                                        .clip(RoundedCornerShape(10.dp)),
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = entry.title,
-                                        color = tokens.textPrimary,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = "Resume at ${formatVideoDuration(entry.positionMs)} / ${formatVideoDuration(entry.durationMs)}",
-                                        color = tokens.textSecondary,
-                                        fontSize = 11.sp,
-                                    )
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(16f / 10f)
+                                            .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                                            .background(Color(0xFF0E1015)),
+                                    ) {
+                                        CachedVideoThumbnail(
+                                            uri = entry.uri,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        0f to Color.Black.copy(alpha = 0.22f),
+                                                        0.55f to Color.Transparent,
+                                                        1f to Color.Black.copy(alpha = 0.72f),
+                                                    ),
+                                                ),
+                                        )
+                                        // Center Play Indicator
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.Center)
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.Black.copy(alpha = 0.55f))
+                                                .border(0.8.dp, Color.White.copy(alpha = 0.4f), CircleShape),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.PlayArrow,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                        // Top-Right Remove Button
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(6.dp)
+                                                .size(24.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.Black.copy(alpha = 0.62f))
+                                                .clickable { viewModel.removeHistoryItem(entry.mediaKey) },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = "Remove",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(13.dp),
+                                            )
+                                        }
+                                        // Bottom Timestamp Pill
+                                        Surface(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomStart)
+                                                .padding(start = 6.dp, bottom = 7.dp),
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = Color.Black.copy(alpha = 0.70f),
+                                        ) {
+                                            Text(
+                                                text = "${formatVideoDuration(entry.positionMs)} / ${formatVideoDuration(entry.durationMs)}",
+                                                color = Color.White,
+                                                fontSize = 9.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                        // Bottom Progress Bar
+                                        if (progress > 0f) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomStart)
+                                                    .fillMaxWidth()
+                                                    .height(3.dp)
+                                                    .background(Color.White.copy(alpha = 0.22f)),
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth(progress)
+                                                        .height(3.dp)
+                                                        .background(tokens.cyanAccent),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = entry.title,
+                                            color = tokens.textPrimary,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        entry.subtitle?.takeIf { it.isNotBlank() }?.let { sub ->
+                                            Text(
+                                                text = sub,
+                                                color = tokens.textSecondary,
+                                                fontSize = 10.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
                                 }
-                                IconButton(onClick = { viewModel.removeHistoryItem(entry.mediaKey) }) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Remove", tint = tokens.textSecondary)
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.height(410.dp),
+                    ) {
+                        items(continueWatching, key = { it.mediaKey }) { entry ->
+                            val progress = if (entry.durationMs > 0L) {
+                                (entry.positionMs.toFloat() / entry.durationMs.toFloat()).coerceIn(0f, 1f)
+                            } else {
+                                0f
+                            }
+                            CrystalGlassSurface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        showContinueWatchingSheet = false
+                                        resumeHistoryEntry(entry)
+                                    },
+                                shape = RoundedCornerShape(16.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(96.dp)
+                                            .height(56.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color(0xFF0E1015)),
+                                    ) {
+                                        CachedVideoThumbnail(
+                                            uri = entry.uri,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                        if (progress > 0f) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomStart)
+                                                    .fillMaxWidth()
+                                                    .height(3.dp)
+                                                    .background(Color.White.copy(alpha = 0.25f)),
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth(progress)
+                                                        .height(3.dp)
+                                                        .background(tokens.cyanAccent),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = entry.title,
+                                            color = tokens.textPrimary,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = "Resume at ${formatVideoDuration(entry.positionMs)} / ${formatVideoDuration(entry.durationMs)}",
+                                            color = tokens.textSecondary,
+                                            fontSize = 11.sp,
+                                        )
+                                    }
+                                    IconButton(onClick = { viewModel.removeHistoryItem(entry.mediaKey) }) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Remove", tint = tokens.textSecondary)
+                                    }
                                 }
                             }
                         }

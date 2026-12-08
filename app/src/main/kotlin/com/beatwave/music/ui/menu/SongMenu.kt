@@ -133,17 +133,15 @@ fun SongMenu(
     val downloadUtil = LocalDownloadUtil.current
     val exportUiState by com.beatwave.music.playback.AudioExportCoordinator.state.collectAsState()
     val isExporting = exportUiState?.status == com.beatwave.music.playback.TransferStatus.RUNNING
-    val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("audio/mp4")
-    ) { destination ->
-        if (destination == null) return@rememberLauncherForActivityResult
-        com.beatwave.music.playback.AudioExportCoordinator.startExport(
-            context = context,
+    var showExportOptionsDialog by rememberSaveable { mutableStateOf(false) }
+
+    if (showExportOptionsDialog) {
+        com.beatwave.music.ui.component.AudioExportOptionsDialog(
             songId = song.id,
             title = song.song.title,
             artist = song.artists.joinToString { it.name },
-            destination = destination,
             downloadUtil = downloadUtil,
+            onDismiss = { showExportOptionsDialog = false },
         )
     }
 
@@ -707,12 +705,7 @@ fun SongMenu(
                             },
                             onClick = {
                                 if (isExporting) return@Material3MenuItemData
-                                exportLauncher.launch(
-                                    SongExporter.suggestedFileName(
-                                        title = song.song.title,
-                                        artist = song.artists.joinToString { it.name },
-                                    )
-                                )
+                                showExportOptionsDialog = true
                             }
                         )
                     )

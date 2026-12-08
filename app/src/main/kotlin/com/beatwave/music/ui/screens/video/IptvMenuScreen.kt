@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -64,6 +65,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Layers
@@ -79,6 +81,7 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
@@ -135,6 +138,7 @@ import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import com.beatwave.music.LocalPlayerAwareWindowInsets
 import com.beatwave.music.constants.IptvGridLayoutKey
+import com.beatwave.music.ui.component.CachedVideoThumbnail
 import com.beatwave.music.ui.component.CrystalGlassSurface
 import com.beatwave.music.ui.component.DevicePerformanceTier
 import com.beatwave.music.ui.component.GlassCategoryCard
@@ -149,12 +153,15 @@ import com.beatwave.music.ui.component.GlassStatCard
 import com.beatwave.music.ui.component.GlassTopBar
 import com.beatwave.music.ui.component.LocalAppBackdrop
 import com.beatwave.music.ui.component.LocalGlassEffectConfig
+import com.beatwave.music.ui.component.MediaShiftingBlurredBackground
 import com.beatwave.music.ui.component.backdrop.backdrops.layerBackdrop
 import com.beatwave.music.ui.component.backdrop.backdrops.rememberBackdropFreeze
 import com.beatwave.music.ui.component.backdrop.backdrops.rememberLayerBackdrop
+import com.beatwave.music.ui.component.formatVideoDuration
 import com.beatwave.music.ui.component.isGlassAllowed
 import com.beatwave.music.ui.component.rememberDevicePerformanceTier
 import com.beatwave.music.ui.component.rememberGlassThemeTokens
+import com.beatwave.music.ui.component.rememberMediaShiftingBackdrop
 import com.beatwave.music.utils.rememberPreference
 import com.beatwave.music.video.PlayableVideoEntry
 import com.beatwave.music.video.data.ChannelHealthStates
@@ -251,7 +258,7 @@ fun IptvMenuScreen(
 
     val statusTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val topBarClearance = statusTopPadding + 78.dp
+    val topBarClearance = statusTopPadding + 62.dp
     val bottomClearance = navBarBottom + 96.dp
 
     fun openChannelList(
@@ -278,6 +285,16 @@ fun IptvMenuScreen(
         returnToDashboard()
     }
 
+    val backdropAnchorLogo = remember(iptvHistory, favoriteChannels, visibleChannels) {
+        iptvHistory.firstOrNull { !it.logoOrThumbUrl.isNullOrBlank() }?.logoOrThumbUrl
+            ?: favoriteChannels.firstOrNull { !it.logoUrl.isNullOrBlank() }?.logoUrl
+            ?: visibleChannels.firstOrNull { !it.logoUrl.isNullOrBlank() }?.logoUrl
+    }
+    val shiftingBackdrop = rememberMediaShiftingBackdrop(
+        mediaUri = null,
+        imageUrl = backdropAnchorLogo,
+        tokens = tokens,
+    )
     val bgTop = tokens.bgTop
     val bgMid = tokens.bgMid
     val bgBottom = tokens.bgBottom
@@ -305,15 +322,12 @@ fun IptvMenuScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Backdrop Source Sibling — captured for real-time Liquid Glass refraction on Top & Bottom bars
+        // Backdrop Source Sibling — Home-matched deep obsidian + top header gradient wash,
+        // captured for real-time Liquid Glass refraction on Top & Bottom bars
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(tokens.bgTop, tokens.bgMid, tokens.bgBottom),
-                    ),
-                )
+                .background(tokens.bgBottom)
                 .then(
                     if (useScreenBackdrop) {
                         Modifier
@@ -335,6 +349,10 @@ fun IptvMenuScreen(
                     },
                 ),
         ) {
+        MediaShiftingBlurredBackground(
+            backdrop = shiftingBackdrop,
+            tokens = tokens,
+        )
         LazyVerticalGrid(
             state = gridState,
             columns = if (showChannelListing && !isGridLayout) {
@@ -1325,7 +1343,7 @@ fun IptvMenuScreen(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
             )
 
             // Section-Aware Floating Liquid Glass IPTV Bottom Navigation (IPTV · Favorites · History · Playlists + Search)
@@ -1721,8 +1739,15 @@ fun IptvMenuScreen(
         }
     }
 
-    // ===== IPTV Playback History Sheet =====
+    // ===== IPTV Playback History Sheet (Grid + List View with Channel Logos & Video Thumbnails) =====
     if (showHistorySheet) {
+        var isHistoryGridView by rememberSaveable { mutableStateOf(true) }
+        val channelLogoById = remember(visibleChannels) {
+            visibleChannels.mapNotNull { ch -> ch.logoUrl?.takeIf { it.isNotBlank() }?.let { ch.id to it } }.toMap()
+        }
+        val channelLogoByUri = remember(visibleChannels) {
+            visibleChannels.mapNotNull { ch -> ch.logoUrl?.takeIf { it.isNotBlank() }?.let { ch.streamUrl to it } }.toMap()
+        }
         ModalBottomSheet(
             onDismissRequest = { showHistorySheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -1732,20 +1757,79 @@ fun IptvMenuScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 18.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.History, contentDescription = null, tint = tokens.indigoAccent)
-                        Text("IPTV Watch History (${iptvHistory.size})", color = tokens.textPrimary, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Rounded.History, contentDescription = null, tint = tokens.cyanAccent)
+                        Text(
+                            text = "IPTV Watch History (${iptvHistory.size})",
+                            color = tokens.textPrimary,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    if (iptvHistory.isNotEmpty()) {
-                        TextButton(onClick = { viewModel.clearPlaybackHistory() }) {
-                            Text("Clear", color = Color(0xFFF87171))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (iptvHistory.isNotEmpty()) {
+                            // Grid / List View Switcher Pill
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = tokens.pillSurface,
+                                border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.12f)),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isHistoryGridView) Color.White else Color.Transparent)
+                                            .clickable { isHistoryGridView = true },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.GridView,
+                                            contentDescription = "Grid view",
+                                            tint = if (isHistoryGridView) Color(0xFF0E1015) else tokens.textSecondary,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .background(if (!isHistoryGridView) Color.White else Color.Transparent)
+                                            .clickable { isHistoryGridView = false },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ViewAgenda,
+                                            contentDescription = "List view",
+                                            tint = if (!isHistoryGridView) Color(0xFF0E1015) else tokens.textSecondary,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            TextButton(onClick = { viewModel.clearPlaybackHistory() }) {
+                                Text("Clear", color = Color(0xFFF87171))
+                            }
                         }
                     }
                 }
@@ -1755,12 +1839,18 @@ fun IptvMenuScreen(
                         color = tokens.textSecondary,
                         style = MaterialTheme.typography.bodySmall,
                     )
-                } else {
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.height(340.dp),
+                } else if (isHistoryGridView) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.height(420.dp),
                     ) {
                         items(iptvHistory, key = { it.mediaKey }) { entry ->
+                            val resolvedLogo = entry.logoOrThumbUrl?.takeIf { it.isNotBlank() }
+                                ?: entry.channelId?.let { channelLogoById[it] }
+                                ?: channelLogoByUri[entry.uri]
+                            val hasLogo = !resolvedLogo.isNullOrBlank()
                             CrystalGlassSurface(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1772,7 +1862,187 @@ fun IptvMenuScreen(
                                                 title = entry.title,
                                                 uri = entry.uri,
                                                 subtitle = entry.subtitle,
-                                                logoUrl = entry.logoOrThumbUrl,
+                                                logoUrl = resolvedLogo,
+                                                isLiveIptv = entry.isLive,
+                                                channelId = entry.channelId,
+                                            ),
+                                        )
+                                        navController.navigate("video_player")
+                                    },
+                                shape = RoundedCornerShape(16.dp),
+                            ) {
+                                Column {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(1.55f)
+                                            .background(Color(0xFF14151B)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (!entry.isLive && !hasLogo) {
+                                            CachedVideoThumbnail(
+                                                uri = entry.uri,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        } else if (hasLogo) {
+                                            AsyncImage(
+                                                model = resolvedLogo,
+                                                contentDescription = entry.title,
+                                                contentScale = ContentScale.Fit,
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .padding(14.dp),
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Rounded.LiveTv,
+                                                contentDescription = null,
+                                                tint = tokens.cyanAccent.copy(alpha = 0.65f),
+                                                modifier = Modifier.size(34.dp),
+                                            )
+                                        }
+                                        // Subtle bottom gradient scrim
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        listOf(
+                                                            Color.Black.copy(alpha = 0.14f),
+                                                            Color.Transparent,
+                                                            Color.Black.copy(alpha = 0.68f),
+                                                        ),
+                                                    ),
+                                                ),
+                                        )
+                                        // Top-left LIVE / Resume badge
+                                        if (entry.isLive) {
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = tokens.liveRed.copy(alpha = 0.88f),
+                                                modifier = Modifier
+                                                    .align(Alignment.TopStart)
+                                                    .padding(7.dp),
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(5.dp)
+                                                            .clip(CircleShape)
+                                                            .background(Color.White),
+                                                    )
+                                                    Text(
+                                                        text = "LIVE",
+                                                        color = Color.White,
+                                                        fontSize = 8.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                    )
+                                                }
+                                            }
+                                        } else if (entry.positionMs > 0L) {
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = Color.Black.copy(alpha = 0.72f),
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomStart)
+                                                    .padding(6.dp),
+                                            ) {
+                                                Text(
+                                                    text = formatVideoDuration(entry.positionMs),
+                                                    color = Color.White,
+                                                    fontSize = 9.5.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                )
+                                            }
+                                        }
+                                        // Top-right quick remove button
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(6.dp)
+                                                .size(24.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.Black.copy(alpha = 0.58f))
+                                                .clickable { viewModel.removeHistoryItem(entry.mediaKey) },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = "Remove",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(13.dp),
+                                            )
+                                        }
+                                        // Bottom-right play badge
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .padding(6.dp)
+                                                .size(26.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.Black.copy(alpha = 0.62f))
+                                                .border(0.7.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.PlayArrow,
+                                                contentDescription = "Play",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    }
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = entry.title,
+                                            color = tokens.textPrimary,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = entry.subtitle?.takeIf { it.isNotBlank() } ?: if (entry.isLive) "Live IPTV" else "Video",
+                                            color = tokens.textSecondary,
+                                            fontSize = 10.5.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.height(420.dp),
+                    ) {
+                        items(iptvHistory, key = { it.mediaKey }) { entry ->
+                            val resolvedLogo = entry.logoOrThumbUrl?.takeIf { it.isNotBlank() }
+                                ?: entry.channelId?.let { channelLogoById[it] }
+                                ?: channelLogoByUri[entry.uri]
+                            val hasLogo = !resolvedLogo.isNullOrBlank()
+                            CrystalGlassSurface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        showHistorySheet = false
+                                        viewModel.sessionHolder.openSingleEntry(
+                                            PlayableVideoEntry(
+                                                mediaKey = entry.mediaKey,
+                                                title = entry.title,
+                                                uri = entry.uri,
+                                                subtitle = entry.subtitle,
+                                                logoUrl = resolvedLogo,
                                                 isLiveIptv = entry.isLive,
                                                 channelId = entry.channelId,
                                             ),
@@ -1782,15 +2052,52 @@ fun IptvMenuScreen(
                                 shape = RoundedCornerShape(14.dp),
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    Icon(Icons.Rounded.LiveTv, contentDescription = null, tint = tokens.cyanAccent)
+                                    Box(
+                                        modifier = Modifier
+                                            .width(64.dp)
+                                            .height(44.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color(0xFF14151B))
+                                            .border(0.6.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(10.dp)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (!entry.isLive && !hasLogo) {
+                                            CachedVideoThumbnail(
+                                                uri = entry.uri,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        } else if (hasLogo) {
+                                            AsyncImage(
+                                                model = resolvedLogo,
+                                                contentDescription = entry.title,
+                                                contentScale = ContentScale.Fit,
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .padding(4.dp),
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Rounded.LiveTv,
+                                                contentDescription = null,
+                                                tint = tokens.cyanAccent,
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                        }
+                                    }
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(entry.title, color = tokens.textPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            text = entry.title,
+                                            color = tokens.textPrimary,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                         entry.subtitle?.takeIf { it.isNotBlank() }?.let {
-                                            Text(it, color = tokens.textSecondary, fontSize = 11.sp, maxLines = 1)
+                                            Text(it, color = tokens.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                     IconButton(onClick = { viewModel.removeHistoryItem(entry.mediaKey) }) {
