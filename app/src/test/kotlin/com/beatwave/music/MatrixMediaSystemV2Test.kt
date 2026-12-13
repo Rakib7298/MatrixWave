@@ -18,7 +18,7 @@ class MatrixMediaSystemV2Test {
     fun realTimeAudioMetadataFormatsMp3AndHiResFlacAccurately() {
         val mp3Format = Format.Builder()
             .setSampleMimeType("audio/mpeg")
-            .setBitrate(320_000)
+            .setAverageBitrate(320_000)
             .setSampleRate(44_100)
             .setChannelCount(2)
             .build()

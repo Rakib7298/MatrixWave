@@ -79,7 +79,7 @@ fun AudioQualityBadge(
     }
 
     val playerFormat: Format? = remember(activePlayer, formatRefreshTick, mediaMetadata?.id) {
-        (activePlayer as? ExoPlayer)?.audioFormat
+        activePlayer?.audioFormat
     }
 
     var localProps by remember(mediaMetadata?.id) { mutableStateOf<LocalAudioProperties?>(null) }
