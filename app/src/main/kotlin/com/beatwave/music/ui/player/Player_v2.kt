@@ -802,6 +802,14 @@ fun PlayerV2(
                                                 animatedVisibilityScope = this@AnimatedContent,
                                             ),
                                         ) {
+                                            com.beatwave.music.ui.component.TrackDownloadActionButton(
+                                                mediaMetadata = mediaMetadata,
+                                                tint = adaptivePrimary,
+                                                size = 38.dp,
+                                                iconSize = 20.dp,
+                                                showCircleFrame = true,
+                                            )
+
                                             val isLiked = currentSong?.song?.liked == true
                                             Box(
                                                 modifier = Modifier
@@ -954,6 +962,14 @@ fun PlayerV2(
                                             animatedVisibilityScope = this@AnimatedContent,
                                         ),
                                     ) {
+                                        com.beatwave.music.ui.component.TrackDownloadActionButton(
+                                            mediaMetadata = mediaMetadata,
+                                            tint = adaptivePrimary,
+                                            size = 36.dp,
+                                            iconSize = 20.dp,
+                                            showCircleFrame = false,
+                                        )
+
                                         val isLiked = currentSong?.song?.liked == true
 
                                         IconButton(

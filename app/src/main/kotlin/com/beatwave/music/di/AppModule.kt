@@ -129,4 +129,10 @@ object AppModule {
     fun provideVideoIptvDao(
         database: VideoIptvDatabase,
     ): VideoIptvDao = database.videoIptvDao()
+
+    @Singleton
+    @Provides
+    fun provideMediaSystemV2Dao(
+        database: VideoIptvDatabase,
+    ): com.beatwave.music.video.data.MediaSystemV2Dao = database.mediaSystemV2Dao()
 }

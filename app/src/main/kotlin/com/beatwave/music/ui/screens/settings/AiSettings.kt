@@ -85,9 +85,16 @@ import com.beatwave.music.constants.OpenRouterBaseUrlKey
 import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.constants.OpenRouterModelKey
 import com.beatwave.music.ui.utils.appTopBarWindowInsets
+import com.beatwave.music.constants.SubtitleAiSttApiKey
+import com.beatwave.music.constants.SubtitleAiSttBaseUrlKey
+import com.beatwave.music.constants.SubtitleAiSttModelKey
+import com.beatwave.music.constants.SubtitleAiSttProviderKey
+import com.beatwave.music.constants.SubtitleAiTotalRequestsKey
+import com.beatwave.music.constants.SubtitleAiTotalTokensKey
+import com.beatwave.music.constants.SubtitleOpenSubtitlesApiKey
 import com.beatwave.music.constants.TranslateLanguageKey
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.constants.TranslateModeKey
+import com.beatwave.music.video.subtitle.SubtitleSttProvider
 import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.ui.component.EnumDialog
 import com.beatwave.music.ui.utils.appTopBarWindowInsets
@@ -113,6 +120,19 @@ fun AiSettings(
     var translateMode by rememberPreference(TranslateModeKey, "Literal")
     var deeplApiKey by rememberPreference(DeeplApiKey, "")
     var deeplFormality by rememberPreference(DeeplFormalityKey, "default")
+    var sttProviderKey by rememberPreference(SubtitleAiSttProviderKey, SubtitleSttProvider.OPENAI_WHISPER.key)
+    var sttApiKey by rememberPreference(SubtitleAiSttApiKey, "")
+    var sttBaseUrl by rememberPreference(SubtitleAiSttBaseUrlKey, SubtitleSttProvider.OPENAI_WHISPER.defaultUrl)
+    var sttModel by rememberPreference(SubtitleAiSttModelKey, SubtitleSttProvider.OPENAI_WHISPER.defaultModel)
+    var openSubtitlesApiKey by rememberPreference(SubtitleOpenSubtitlesApiKey, "")
+    val totalAiRequests by rememberPreference(SubtitleAiTotalRequestsKey, 0)
+    val totalAiTokens by rememberPreference(SubtitleAiTotalTokensKey, 0L)
+
+    var showSttProviderDialog by rememberSaveable { mutableStateOf(false) }
+    var showSttApiKeyDialog by rememberSaveable { mutableStateOf(false) }
+    var showSttBaseUrlDialog by rememberSaveable { mutableStateOf(false) }
+    var showSttModelDialog by rememberSaveable { mutableStateOf(false) }
+    var showOpenSubsDialog by rememberSaveable { mutableStateOf(false) }
 
     val aiProviders = mapOf(
         "OpenRouter" to "https://openrouter.ai/api/v1/chat/completions",
@@ -577,6 +597,92 @@ fun AiSettings(
                 )
             }
         )
+
+        Spacer(modifier = Modifier.height(27.dp))
+
+        Material3SettingsGroup(
+            title = "Subtitle Speech-to-Text & Discovery",
+            items = listOf(
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.translate),
+                    title = { Text("Speech-to-Text Provider") },
+                    description = { Text(SubtitleSttProvider.fromKey(sttProviderKey).label) },
+                    onClick = { showSttProviderDialog = true },
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.key),
+                    title = { Text("STT API Key (Whisper / Groq)") },
+                    description = { Text(if (sttApiKey.isNotBlank()) "•".repeat(minOf(sttApiKey.length, 8)) else "Uses AI Key / Not set") },
+                    onClick = { showSttApiKeyDialog = true },
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.discover_tune),
+                    title = { Text("STT Endpoint & Model") },
+                    description = { Text("$sttModel • ${sttBaseUrl.ifBlank { "Default" }}") },
+                    onClick = { showSttModelDialog = true },
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.key),
+                    title = { Text("OpenSubtitles API Key") },
+                    description = { Text(if (openSubtitlesApiKey.isNotBlank()) "•".repeat(minOf(openSubtitlesApiKey.length, 8)) else stringResource(R.string.not_set)) },
+                    onClick = { showOpenSubsDialog = true },
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.info),
+                    title = { Text("AI Subtitle API Usage") },
+                    description = { Text("$totalAiRequests requests • ~$totalAiTokens estimated tokens") },
+                    onClick = {},
+                ),
+            ),
+        )
+
+        if (showSttProviderDialog) {
+            EnumDialog(
+                onDismiss = { showSttProviderDialog = false },
+                onSelect = { selected ->
+                    sttProviderKey = selected.key
+                    if (selected.defaultUrl.isNotBlank()) sttBaseUrl = selected.defaultUrl
+                    sttModel = selected.defaultModel
+                    showSttProviderDialog = false
+                },
+                title = "Speech-to-Text Provider",
+                current = SubtitleSttProvider.fromKey(sttProviderKey),
+                values = SubtitleSttProvider.entries,
+                valueText = { it.label },
+            )
+        }
+        if (showSttApiKeyDialog) {
+            TextFieldDialog(
+                initialTextFieldValue = TextFieldValue(sttApiKey),
+                onDismiss = { showSttApiKeyDialog = false },
+                onDone = { sttApiKey = it.trim() },
+                title = { Text("Whisper / Groq STT API Key") },
+            )
+        }
+        if (showSttBaseUrlDialog) {
+            TextFieldDialog(
+                initialTextFieldValue = TextFieldValue(sttBaseUrl),
+                onDismiss = { showSttBaseUrlDialog = false },
+                onDone = { sttBaseUrl = it.trim() },
+                title = { Text("Custom STT Endpoint URL") },
+            )
+        }
+        if (showSttModelDialog) {
+            TextFieldDialog(
+                initialTextFieldValue = TextFieldValue(sttModel),
+                onDismiss = { showSttModelDialog = false },
+                onDone = { sttModel = it.trim() },
+                title = { Text("STT Model (e.g. whisper-1)") },
+            )
+        }
+        if (showOpenSubsDialog) {
+            TextFieldDialog(
+                initialTextFieldValue = TextFieldValue(openSubtitlesApiKey),
+                onDismiss = { showOpenSubsDialog = false },
+                onDone = { openSubtitlesApiKey = it.trim() },
+                title = { Text("OpenSubtitles API Key") },
+            )
+        }
 
         Spacer(modifier = Modifier.height(16.dp))
     }

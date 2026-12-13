@@ -569,8 +569,8 @@ fun YouTubeSongMenu(
                         }
                     },
                     Material3MenuItemData(
-                        title = { Text(text = "Save Audio File (MP3 / M4A / WAV)") },
-                        description = { Text(text = "Choose format, bitrate & folder (Music/Matrix Wave)") },
+                        title = { Text(text = "Download Audio File (MP3 / M4A / WAV)") },
+                        description = { Text(text = "Choose format, bitrate & destination (Music/Matrix Wave)") },
                         icon = {
                             Icon(
                                 painter = painterResource(R.drawable.download),

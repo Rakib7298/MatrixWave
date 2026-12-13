@@ -558,6 +558,18 @@ private fun NewMiniPlayer(
 
                 Spacer(modifier = Modifier.width(4.dp))
 
+                // Download button beside Favorite button
+                mediaMetadata?.let {
+                    com.beatwave.music.ui.component.TrackDownloadActionButton(
+                        mediaMetadata = it,
+                        tint = onSurfaceColor,
+                        size = 36.dp,
+                        iconSize = 18.dp,
+                        showCircleFrame = true,
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
+
                 // Favorite button
                 mediaMetadata?.let {
                     FavoriteButton(

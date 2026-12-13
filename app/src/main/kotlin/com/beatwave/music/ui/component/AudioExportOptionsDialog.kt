@@ -39,7 +39,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,8 +81,18 @@ fun AudioExportOptionsDialog(
     var selectedBitrate by rememberPreference(ExportAudioBitrateKbpsKey, 320)
     var customTreeUriStr by rememberPreference(ExportAudioCustomTreeUriKey, "")
     var customFolderLabel by rememberPreference(ExportAudioCustomFolderLabelKey, "")
+    var allowDuplicate by remember { mutableStateOf(false) }
 
+    LaunchedEffect(Unit) {
+        AudioExportCoordinator.ensureObserving(context)
+    }
+    val downloadHistory by AudioExportCoordinator.history.collectAsState()
     val selectedFormat = ExportAudioFormat.fromStored(storedFormat)
+    val existingDuplicate = remember(downloadHistory, songId, selectedFormat, selectedBitrate) {
+        downloadHistory.firstOrNull {
+            it.mediaId == songId && it.format == selectedFormat.name && it.bitrateKbps == selectedBitrate
+        }
+    }
     val hasCustomPath = customTreeUriStr.isNotBlank()
     val displayPath = if (hasCustomPath) {
         customFolderLabel.ifBlank {
@@ -399,6 +413,34 @@ fun AudioExportOptionsDialog(
                     }
                 }
 
+                if (existingDuplicate != null) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = scheme.tertiaryContainer.copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { allowDuplicate = !allowDuplicate }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = if (allowDuplicate) {
+                                    "Duplicate allowed — will save another copy"
+                                } else {
+                                    "Already downloaded (${existingDuplicate.filePath}). Tap to re-download anyway."
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = scheme.onTertiaryContainer,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+
                 Spacer(Modifier.height(2.dp))
 
                 // Primary Action Button
@@ -421,6 +463,7 @@ fun AudioExportOptionsDialog(
                             customTreeUri = treeUri,
                             customFolderLabel = customFolderLabel.takeIf { it.isNotBlank() },
                             downloadUtil = downloadUtil,
+                            allowDuplicate = allowDuplicate,
                         )
                         onDismiss()
                     },

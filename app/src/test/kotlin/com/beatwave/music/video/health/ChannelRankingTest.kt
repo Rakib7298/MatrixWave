@@ -71,6 +71,25 @@ class ChannelRankingTest {
     }
 
     @Test
+    fun healthUpdatesNeverChangeCustomOrderAndFavoritesStayPinned() {
+        val initial = listOf(
+            ch("c1", "Channel One", status = ChannelHealthStates.UNTESTED, favorite = false, customOrder = 0).copy(persistentNumber = 1),
+            ch("c2", "Channel Two", status = ChannelHealthStates.UNTESTED, favorite = true, customOrder = 1).copy(persistentNumber = 2, favoriteOrder = 0),
+            ch("c3", "Channel Three", status = ChannelHealthStates.UNTESTED, favorite = false, customOrder = 2).copy(persistentNumber = 3),
+        )
+        val afterHealthCheck = listOf(
+            initial[0].copy(healthStatus = ChannelHealthStates.ERROR, connectTimeMs = 9999L),
+            initial[1].copy(healthStatus = ChannelHealthStates.UNREACHABLE, connectTimeMs = null),
+            initial[2].copy(healthStatus = ChannelHealthStates.ONLINE, connectTimeMs = 15L),
+        )
+
+        val beforeIds = ChannelRanking.sort(initial, ChannelSortMode.CUSTOM_ORDER).map { it.id }
+        val afterIds = ChannelRanking.sort(afterHealthCheck, ChannelSortMode.CUSTOM_ORDER).map { it.id }
+        assertEquals(listOf("c2", "c1", "c3"), beforeIds)
+        assertEquals(beforeIds, afterIds)
+    }
+
+    @Test
     fun hlsInspectorValidatesManifestExtractsResolutionAndRejectsHtmlFake200() {
         val masterManifest = """
             #EXTM3U

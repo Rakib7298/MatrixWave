@@ -6,6 +6,7 @@
 package com.beatwave.music.video.data
 
 import androidx.compose.runtime.Immutable
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -71,6 +72,8 @@ data class IptvPlaylistEntity(
         Index(value = ["isFavorite"]),
         Index(value = ["name"]),
         Index(value = ["playlistId", "streamUrl"]),
+        Index(value = ["stableKey"]),
+        Index(value = ["persistentNumber"]),
     ],
 )
 data class IptvChannelEntity(
@@ -103,6 +106,15 @@ data class IptvChannelEntity(
     val bitrateKbps: Int? = null,
     val epgTitle: String? = null,
     val epgNextTitle: String? = null,
+    // V2 Dictionary-Based Persistent Channel Registry fields
+    @ColumnInfo(defaultValue = "''") val stableKey: String = "",
+    @ColumnInfo(defaultValue = "0") val persistentNumber: Int = 0,
+    val favoriteOrder: Int? = null,
+    @ColumnInfo(defaultValue = "1") val isEnabled: Boolean = true,
+    @ColumnInfo(defaultValue = "0") val isMissing: Boolean = false,
+    val missingSince: Long? = null,
+    @ColumnInfo(defaultValue = "0") val lastUpdatedAt: Long = System.currentTimeMillis(),
+    val httpHeadersJson: String? = null,
 )
 
 @Immutable
@@ -198,6 +210,18 @@ data class PrivateVaultItemEntity(
     val isFavorite: Boolean = false,
     val addedAt: Long = System.currentTimeMillis(),
     val lastPlayedAt: Long? = null,
+    // V2 Dictionary-Based Persistent Vault Management fields
+    @ColumnInfo(defaultValue = "0") val itemNumber: Int = 0,
+    @ColumnInfo(defaultValue = "0") val customOrder: Int = 0,
+    val favoriteOrder: Int? = null,
+    val notes: String? = null,
+    @ColumnInfo(defaultValue = "0") val resumePositionMs: Long = 0L,
+    val resolution: String? = null,
+    val videoCodec: String? = null,
+    val audioCodec: String? = null,
+    val sourcePlaylistId: String? = null,
+    val originalGroupTitle: String? = null,
+    val contentHash: String? = null,
 )
 
 @Immutable

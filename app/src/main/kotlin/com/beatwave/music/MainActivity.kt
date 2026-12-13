@@ -11,6 +11,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
@@ -1746,64 +1747,18 @@ class MainActivity : ComponentActivity() {
                                         // screen. Same expression the top-level screens
                                         // paint behind their content, so it honours the
                                         // picked theme colour when dynamic colour is off.
-                                        val scrimColor = rememberAppBackgroundTint(
-                                            MaterialTheme.colorScheme.background
+                                        com.beatwave.music.ui.component.MatrixHomeTopBarScrim(
+                                            height = AppBarHeight * 1.9f,
+                                            alpha = chromeAlpha,
+                                            modifier = Modifier.align(Alignment.TopCenter),
                                         )
-                                        if (chromeAlpha > 0.01f) {
-                                            // Replaces the blur that used to sit here: one drawn
-                                            // rect, no capture, no layer of its own beyond the
-                                            // alpha fade. Weighted toward the top and held near
-                                            // full opacity across the whole bar rather than
-                                            // falling off immediately — the bar's title and icons
-                                            // sit in the first two thirds, and with the blur gone
-                                            // there is nothing but this gradient separating them
-                                            // from whatever artwork scrolls underneath.
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(AppBarHeight * 1.9f)
-                                                    .align(Alignment.TopCenter)
-                                                    .graphicsLayer { alpha = chromeAlpha }
-                                                    .background(
-                                                        Brush.verticalGradient(
-                                                            0f to scrimColor.copy(alpha = 0.82f),
-                                                            0.42f to scrimColor.copy(alpha = 0.70f),
-                                                            0.68f to scrimColor.copy(alpha = 0.38f),
-                                                            0.86f to scrimColor.copy(alpha = 0.14f),
-                                                            1f to Color.Transparent,
-                                                        )
-                                                    )
-                                            )
-                                        }
                                         TopAppBar(
                                         title = {
                                              val isHome = effectiveRoute == Screens.Home.route
                                              if (isHome) {
-                                                 Row(
-                                                     verticalAlignment = Alignment.CenterVertically,
-                                                     modifier = Modifier.padding(start = 4.dp)
-                                                 ) {
-                                                     Text(
-                                                         text = "Matrix ",
-                                                         style = MaterialTheme.typography.titleLarge.copy(
-                                                             fontFamily = rememberBrandFontFamily(),
-                                                             fontWeight = FontWeight.Bold,
-                                                             fontSize = 25.sp,
-                                                             letterSpacing = (-0.3).sp,
-                                                         ),
-                                                         color = LocalAccentTextColor.current,
-                                                     )
-                                                     Text(
-                                                         text = "Wave",
-                                                         style = MaterialTheme.typography.titleLarge.copy(
-                                                             fontFamily = rememberBrandFontFamily(),
-                                                             fontWeight = FontWeight.ExtraBold,
-                                                             fontSize = 25.sp,
-                                                             letterSpacing = (-0.3).sp,
-                                                         ),
-                                                         color = MaterialTheme.colorScheme.primary,
-                                                     )
-                                                 }
+                                                 com.beatwave.music.ui.component.MatrixHomeBrandWordmark(
+                                                     modifier = Modifier.padding(start = 4.dp),
+                                                 )
                                              } else {
                                                  Text(
                                                      text = currentTitleRes?.let { stringResource(it) } ?: "",
@@ -2721,7 +2676,7 @@ class MainActivity : ComponentActivity() {
                             icon = {
                                 Image(
                                     painter = painterResource(com.beatwave.music.R.drawable.beatwave_logo),
-                                    contentDescription = "Matrix Wave Icon",
+                                    contentDescription = "Matrix Wave Player Icon",
                                     modifier = Modifier
                                         .size(56.dp)
                                         .clip(RoundedCornerShape(16.dp)),
@@ -2730,7 +2685,7 @@ class MainActivity : ComponentActivity() {
                             },
                             title = {
                                 Text(
-                                    text = "Welcome to Matrix Wave",
+                                    text = "Welcome to Matrix Wave Player",
                                     style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White,
@@ -2908,6 +2863,46 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        if (::videoSessionHolder.isInitialized) {
+            videoSessionHolder.setInPipMode(isInPictureInPictureMode)
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            ::videoSessionHolder.isInitialized &&
+            videoSessionHolder.isVideoPlayerActive.value &&
+            videoSessionHolder.isVideoActivelyPlaying.value &&
+            !isInPictureInPictureMode
+        ) {
+            val autoPip = dataStore[com.beatwave.music.constants.VideoAutoPipKey] ?: true
+            val bgAudio = dataStore[com.beatwave.music.constants.VideoBackgroundAudioKey] ?: false
+            if (autoPip && !bgAudio) {
+                runCatching {
+                    val (w, h) = videoSessionHolder.videoDimensions.value
+                    val safeRatio = if (w > 0 && h > 0) {
+                        val raw = w.toFloat() / h.toFloat()
+                        val clamped = raw.coerceIn(0.45f, 2.35f)
+                        android.util.Rational((clamped * 1000).toInt(), 1000)
+                    } else {
+                        android.util.Rational(16, 9)
+                    }
+                    enterPictureInPictureMode(
+                        android.app.PictureInPictureParams.Builder()
+                            .setAspectRatio(safeRatio)
+                            .build(),
+                    )
+                }
+            }
+        }
+    }
+
     @Composable
     private fun AppStartupSplashScreen(
         onDismiss: () -> Unit
@@ -3031,12 +3026,12 @@ class MainActivity : ComponentActivity() {
                 Spacer(Modifier.height(28.dp))
 
                 Text(
-                    text = "MATRIX WAVE",
+                    text = "MATRIX WAVE PLAYER",
                     style = MaterialTheme.typography.headlineMedium.copy(
                         fontFamily = rememberBrandFontFamily(),
                     ),
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 5.sp,
+                    letterSpacing = 3.5.sp,
                     color = onBackground
                 )
 

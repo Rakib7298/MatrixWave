@@ -308,7 +308,7 @@ fun ShowMediaInfo(videoId: String) {
                             value = currentFormat?.codecs
                                 ?: localProperties?.let { props ->
                                     val codec = props.mimeType?.substringAfterLast('/')?.uppercase()
-                                    val depth = props.bitsPerSample?.let { "${'$'}it-bit " }.orEmpty()
+                                    val depth = props.bitsPerSample?.let { "$it-bit " }.orEmpty()
                                     codec?.let { depth + it }
                                 }
                                 ?: "N/A",

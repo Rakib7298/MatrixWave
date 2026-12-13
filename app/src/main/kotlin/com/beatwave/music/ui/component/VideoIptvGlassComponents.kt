@@ -35,17 +35,23 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -116,7 +122,9 @@ import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.toBitmap
 import com.beatwave.music.constants.AppBackgroundColorKey
+import com.beatwave.music.constants.AppBarHeight
 import com.beatwave.music.constants.AppTextColorKey
+import com.beatwave.music.ui.theme.LocalAccentTextColor
 import com.beatwave.music.ui.component.floatingtabbar.FloatingTabBar
 import com.beatwave.music.ui.component.floatingtabbar.FloatingTabBarDefaults
 import com.beatwave.music.ui.component.floatingtabbar.FloatingTabBarInlineBehavior
@@ -290,10 +298,11 @@ object GlassToolbarTokens {
 }
 
 /**
- * Home-Matched Minimalist Top Bar for Video & IPTV Menus.
- * Mirrors the open, clean aesthetic of Home's top header ("Matrix Wave") with
- * brand typography on the left and subtle circular translucent icon actions on the right,
- * sitting over a smooth top-edge fade scrim with zero bulky pill box clutter.
+ * Home-Matched Floating Crystal Liquid Glass Top Bar for Video & IPTV Menus.
+ * Directly reuses [MatrixHomeBrandWordmark] and [MatrixHomeTopBarScrim] from the
+ * Home page top bar so typography, 5-stop status-bar scrim, spacing, glassmorphism,
+ * blur/refraction, and floating scroll behavior remain 100% unified across Home,
+ * Video, and IPTV subsections.
  */
 @Composable
 fun GlassTopBar(
@@ -308,26 +317,29 @@ fun GlassTopBar(
     onBackClick: (() -> Unit)? = null,
 ) {
     val tokens = rememberGlassThemeTokens()
+    val glassConfig = LocalGlassEffectConfig.current
+    val appBackdrop = LocalAppBackdrop.current
+    val useGlass = glassConfig.isEnabledFor(GlassComponent.NAV_BAR) && isGlassAllowed() && appBackdrop != null
     val (appTextColorInt) = rememberPreference(AppTextColorKey, 0)
-    val titleColor = if (appTextColorInt != 0) Color(appTextColorInt) else tokens.textPrimary
-    val brandFont = rememberBrandFontFamily()
-    val scrimBase = rememberAppBackgroundTint(tokens.bgTop)
+    val titleColor = if (appTextColorInt != 0) Color(appTextColorInt) else LocalAccentTextColor.current
+    val accentColor = MaterialTheme.colorScheme.primary
+    val actionClusterShape = ContinuousRoundedRectangle(percent = 50)
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    0f to scrimBase.copy(alpha = 0.92f),
-                    0.68f to scrimBase.copy(alpha = 0.72f),
-                    1f to Color.Transparent,
-                ),
-            ),
-    ) {
+    Box(modifier = modifier.fillMaxWidth()) {
+        // Identical full-bleed 5-stop vertical gradient scrim as Home TopAppBar, painted from y = 0 behind status bar
+        MatrixHomeTopBarScrim(
+            height = AppBarHeight * 1.9f,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 6.dp),
+                .statusBarsPadding()
+                .windowInsetsPadding(
+                    WindowInsets.displayCutout.only(WindowInsetsSides.Start + WindowInsetsSides.End),
+                )
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -336,55 +348,78 @@ fun GlassTopBar(
                     icon = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back",
                     onClick = onBackClick,
-                    size = 36.dp,
+                    size = 38.dp,
                     iconSize = 19.dp,
                     tint = titleColor,
                 )
             }
 
+            // Reuses the exact Matrix Wave Player Home brand header + Video/IPTV subsection badge
+            MatrixHomeBrandWordmark(
+                sectionBadge = title,
+                primaryTextColor = titleColor,
+                accentColor = accentColor,
+                showPlayerSuffix = false,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = if (onBackClick == null) 4.dp else 2.dp),
+            )
+
+            // Floating liquid-glass action pill matching Home's floating glass controls
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .clip(actionClusterShape)
+                    .then(
+                        if (useGlass) {
+                            Modifier.liquidGlass(
+                                config = glassConfig,
+                                shape = actionClusterShape,
+                                highlightAlpha = 0.28f,
+                                frozen = LocalTabBarBackdropFrozen.current,
+                            )
+                        } else {
+                            Modifier.background(
+                                if (tokens.isDark) Color.White.copy(alpha = 0.08f)
+                                else Color.Black.copy(alpha = 0.05f),
+                            )
+                        },
+                    )
+                    .border(
+                        width = 0.75.dp,
+                        color = tokens.rimLight,
+                        shape = actionClusterShape,
+                    )
+                    .padding(horizontal = 5.dp, vertical = 4.dp),
             ) {
-                Text(
-                    text = title,
-                    color = titleColor,
-                    fontSize = 24.sp,
-                    fontFamily = brandFont,
-                    fontWeight = FontWeight.Light,
-                    letterSpacing = 0.4.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                GlassActionButton(
+                    icon = if (isSearchActive) Icons.Rounded.Close else Icons.Rounded.Search,
+                    contentDescription = if (isSearchActive) "Close Search" else "Search",
+                    onClick = onSearchClick,
+                    size = 34.dp,
+                    iconSize = 18.dp,
+                    highlighted = isSearchActive,
+                    tint = if (isSearchActive) Color.White else titleColor,
+                )
+                GlassActionButton(
+                    icon = if (isGridLayout) Icons.Rounded.GridView else Icons.Rounded.ViewAgenda,
+                    contentDescription = "Switch Layout",
+                    onClick = onToggleLayoutClick,
+                    size = 34.dp,
+                    iconSize = 18.dp,
+                    tint = titleColor,
+                )
+                GlassActionButton(
+                    icon = Icons.Rounded.Add,
+                    contentDescription = "Add or Import",
+                    onClick = onAddClick,
+                    size = 34.dp,
+                    iconSize = 19.dp,
+                    highlighted = false,
+                    tint = titleColor,
                 )
             }
-
-            GlassActionButton(
-                icon = if (isSearchActive) Icons.Rounded.Close else Icons.Rounded.Search,
-                contentDescription = if (isSearchActive) "Close Search" else "Search",
-                onClick = onSearchClick,
-                size = 36.dp,
-                iconSize = 18.dp,
-                highlighted = isSearchActive,
-                tint = if (isSearchActive) Color.White else titleColor,
-            )
-            GlassActionButton(
-                icon = if (isGridLayout) Icons.Rounded.GridView else Icons.Rounded.ViewAgenda,
-                contentDescription = "Switch Layout",
-                onClick = onToggleLayoutClick,
-                size = 36.dp,
-                iconSize = 18.dp,
-                tint = titleColor,
-            )
-            GlassActionButton(
-                icon = Icons.Rounded.Add,
-                contentDescription = "Add or Import",
-                onClick = onAddClick,
-                size = 36.dp,
-                iconSize = 19.dp,
-                highlighted = false,
-                tint = titleColor,
-            )
         }
     }
 }
@@ -1339,8 +1374,9 @@ fun GlassLiveChannelCard(
                     border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.28f)),
                     modifier = Modifier.weight(1f),
                 ) {
+                    val displayNum = channel.persistentNumber.takeIf { it > 0 } ?: channel.channelNumber
                     Text(
-                        text = channel.name,
+                        text = if (displayNum != null && displayNum > 0) "#$displayNum  ${channel.name}" else channel.name,
                         color = Color.White,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -1496,9 +1532,10 @@ fun GlassChannelCard(
                     }
                 }
 
-                // Middle: Dedicated FULL-WIDTH channel name container (1–2 controlled lines, crisp readability)
+                // Middle: Dedicated FULL-WIDTH channel name container with persistent channel number
+                val gridNum = channel.persistentNumber.takeIf { it > 0 } ?: channel.channelNumber
                 Text(
-                    text = channel.name,
+                    text = if (gridNum != null && gridNum > 0) "#$gridNum  ${channel.name}" else channel.name,
                     color = tokens.textPrimary,
                     fontSize = 13.5.sp,
                     lineHeight = 17.5.sp,
@@ -1608,8 +1645,9 @@ fun GlassChannelCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
+                    val listNum = channel.persistentNumber.takeIf { it > 0 } ?: channel.channelNumber
                     Text(
-                        text = channel.name,
+                        text = if (listNum != null && listNum > 0) "#$listNum  ${channel.name}" else channel.name,
                         color = tokens.textPrimary,
                         fontSize = 14.sp,
                         lineHeight = 18.sp,

@@ -64,4 +64,26 @@ class MatrixSubtitleParserTest {
         assertEquals(13_250L, cues[0].endMs)
         assertEquals("First line\nSecond line", cues[0].text)
     }
+
+    @Test
+    fun parseTtml_andRoundTripToSrt_workCorrectly() {
+        val ttml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <tt xmlns="http://www.w3.org/ns/ttml">
+              <body><div>
+                <p begin="00:00:01.200" end="00:00:03.700">Hello<br/>TTML</p>
+              </div></body>
+            </tt>
+        """.trimIndent()
+
+        val cues = MatrixSubtitleParser.parse(ttml, "movie.ttml")
+        assertEquals(1, cues.size)
+        assertEquals(1200L, cues[0].startMs)
+        assertEquals(3700L, cues[0].endMs)
+        assertEquals("Hello\nTTML", cues[0].text)
+
+        val serialized = MatrixSubtitleParser.toSrtString(cues)
+        val reparsed = MatrixSubtitleParser.parse(serialized, "out.srt")
+        assertEquals(cues, reparsed)
+    }
 }

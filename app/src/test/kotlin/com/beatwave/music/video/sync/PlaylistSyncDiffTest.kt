@@ -67,9 +67,12 @@ class PlaylistSyncDiffTest {
 
         assertEquals(1, diff.addedCount)
         assertEquals(1, diff.updatedCount)
-        assertEquals(1, diff.removedCount)
-        assertEquals(listOf("c2"), diff.channelIdsToRemove)
+        assertEquals(2, diff.removedCount)
+        assertEquals(emptyList<String>(), diff.channelIdsToRemove)
         assertEquals(1, diff.preservedFavoritesCount)
+
+        val markedMissing = diff.channelsToUpsert.first { it.id == "c2" }
+        assertTrue(markedMissing.isMissing)
 
         val mergedNews = diff.channelsToUpsert.first { it.id == "c1" }
         assertEquals("News HD Renamed", mergedNews.name)
@@ -78,8 +81,10 @@ class PlaylistSyncDiffTest {
         assertEquals(5, mergedNews.customOrder)
         assertEquals(90L, mergedNews.connectTimeMs)
         assertEquals(7, mergedNews.successCount)
+        assertTrue(mergedNews.persistentNumber > 0)
 
         val newSports = diff.channelsToUpsert.first { it.streamUrl == "https://stream.example.com/sports.m3u8" }
         assertEquals(8, newSports.customOrder)
+        assertTrue(newSports.persistentNumber > 0)
     }
 }

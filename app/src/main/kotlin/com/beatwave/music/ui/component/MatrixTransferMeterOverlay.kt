@@ -53,6 +53,10 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -78,6 +82,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -114,14 +119,17 @@ fun MatrixTransferMeterOverlay(
     downloadUtil: DownloadUtil,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val downloadSnapshot by downloadUtil.transferSnapshot.collectAsState()
     val exportState by AudioExportCoordinator.state.collectAsState()
+    val downloadTasks by AudioExportCoordinator.tasks.collectAsState()
+    val downloadHistory by AudioExportCoordinator.history.collectAsState()
 
     val hasAnyTransfer = downloadSnapshot != null || exportState != null
     var isMinimized by remember { mutableStateOf(false) }
 
     val isAnythingRunning = (downloadSnapshot?.status == TransferStatus.RUNNING) ||
-        (exportState?.status == TransferStatus.RUNNING)
+        (exportState?.status == TransferStatus.RUNNING && exportState?.isPaused != true)
     if (!hasAnyTransfer && isMinimized) {
         isMinimized = false
     }
@@ -159,8 +167,22 @@ fun MatrixTransferMeterOverlay(
                 exportState?.let { exp ->
                     AudioExportMeterCard(
                         state = exp,
+                        tasks = downloadTasks,
+                        history = downloadHistory,
                         onMinimize = { isMinimized = true },
-                        onCancelOrDismiss = { AudioExportCoordinator.cancelOrDismiss() },
+                        onPauseOrResume = {
+                            val tid = exp.taskId ?: return@AudioExportMeterCard
+                            if (exp.isPaused) {
+                                AudioExportCoordinator.resumeTask(context, tid, downloadUtil)
+                            } else {
+                                AudioExportCoordinator.pauseTask(context, tid)
+                            }
+                        },
+                        onRetry = {
+                            val tid = exp.taskId ?: return@AudioExportMeterCard
+                            AudioExportCoordinator.retryTask(context, tid, downloadUtil)
+                        },
+                        onCancelOrDismiss = { AudioExportCoordinator.cancelOrDismiss(context) },
                     )
                 }
                 downloadSnapshot?.let { dl ->
@@ -200,9 +222,9 @@ private fun MinimizedTransferPill(
         activeExport != null -> {
             val pct = (activeExport.progress * 100f).roundToInt().coerceIn(0, 100)
             TransferPillSpec(
-                Icons.Rounded.AudioFile,
+                Icons.Rounded.Download,
                 MeterIndigo,
-                "Export $pct%",
+                if (activeExport.isPaused) "Paused $pct%" else "Download $pct%",
                 if (activeExport.speedBytesPerSec > 0L) formatTransferSpeed(activeExport.speedBytesPerSec) else activeExport.formatDetail.substringBefore(" ·"),
             )
         }
@@ -489,9 +511,14 @@ private fun DownloadQueueMiniRow(
 @Composable
 private fun AudioExportMeterCard(
     state: AudioExportUiState,
+    tasks: List<com.beatwave.music.video.data.DownloadTaskEntity>,
+    history: List<com.beatwave.music.video.data.DownloadHistoryEntity>,
     onMinimize: () -> Unit,
+    onPauseOrResume: () -> Unit,
+    onRetry: () -> Unit,
     onCancelOrDismiss: () -> Unit,
 ) {
+    var expanded by remember { mutableStateOf(false) }
     val primaryAccent = when (state.status) {
         TransferStatus.RUNNING -> MeterCyan
         TransferStatus.COMPLETED -> MeterMint
@@ -503,17 +530,18 @@ private fun AudioExportMeterCard(
         TransferStatus.FAILED -> MeterCoral
     }
 
-    val badgeLabel = when (state.status) {
-        TransferStatus.RUNNING -> "AUDIO SAVE · ${state.formatDetail.uppercase(Locale.ROOT)}"
-        TransferStatus.COMPLETED -> "SAVED · ${state.formatDetail.uppercase(Locale.ROOT)}"
-        TransferStatus.FAILED -> "EXPORT FAILED"
+    val badgeLabel = when {
+        state.status == TransferStatus.RUNNING && state.isPaused -> "PAUSED · ${state.formatDetail.uppercase(Locale.ROOT)}"
+        state.status == TransferStatus.RUNNING -> "DOWNLOAD · ${state.formatDetail.uppercase(Locale.ROOT)}"
+        state.status == TransferStatus.COMPLETED -> "DOWNLOADED · ${state.formatDetail.uppercase(Locale.ROOT)}"
+        else -> "DOWNLOAD FAILED"
     }
 
     val telemetryLine = when (state.status) {
         TransferStatus.RUNNING -> {
             val parts = buildList {
                 add(state.stage)
-                if (state.speedBytesPerSec > 0L) {
+                if (state.speedBytesPerSec > 0L && !state.isPaused) {
                     add(formatTransferSpeed(state.speedBytesPerSec))
                 }
                 if (state.totalBytes > 0L) {
@@ -531,13 +559,17 @@ private fun AudioExportMeterCard(
             }
         }
 
-        TransferStatus.FAILED -> state.errorMessage ?: "Export failed"
+        TransferStatus.FAILED -> state.errorMessage ?: "Download failed"
     }
+
+    val activeOrFailedTasks = tasks.take(4)
+    val recentHistory = history.take(3)
+    val hasDrawerContent = activeOrFailedTasks.isNotEmpty() || recentHistory.isNotEmpty()
 
     TransferMeterGlassCard(
         badgeLabel = badgeLabel,
-        badgeIcon = Icons.Rounded.AudioFile,
-        batchChip = null,
+        badgeIcon = Icons.Rounded.Download,
+        batchChip = state.queueCount.takeIf { it > 1 }?.let { "$it queued" },
         title = if (state.artist.isNotBlank()) "${state.title} — ${state.artist}" else state.title,
         telemetryLine = telemetryLine,
         progress = state.progress.coerceIn(0f, 1f),
@@ -546,12 +578,100 @@ private fun AudioExportMeterCard(
         primaryAccent = primaryAccent,
         secondaryAccent = secondaryAccent,
         canMinimize = state.status == TransferStatus.RUNNING,
-        canExpandQueue = false,
-        isQueueExpanded = false,
-        onToggleQueue = {},
+        canExpandQueue = hasDrawerContent,
+        isQueueExpanded = expanded,
+        onToggleQueue = { expanded = !expanded },
         onMinimize = onMinimize,
         onCancelOrDismiss = onCancelOrDismiss,
-        expandedContent = {},
+        extraActionContent = {
+            if (state.status == TransferStatus.RUNNING && state.taskId != null) {
+                MeterMiniActionCircle(
+                    icon = if (state.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                    contentDescription = if (state.isPaused) "Resume" else "Pause",
+                    tint = primaryAccent,
+                    isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f,
+                    onClick = onPauseOrResume,
+                )
+            } else if (state.status == TransferStatus.FAILED && state.taskId != null) {
+                MeterMiniActionCircle(
+                    icon = Icons.Rounded.Refresh,
+                    contentDescription = "Retry",
+                    tint = primaryAccent,
+                    isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f,
+                    onClick = onRetry,
+                )
+            }
+        },
+        expandedContent = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
+                if (activeOrFailedTasks.isNotEmpty()) {
+                    Text(
+                        text = "Queue (${activeOrFailedTasks.size})",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = primaryAccent,
+                    )
+                    activeOrFailedTasks.forEach { t ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "${t.title} (${t.format} ${t.bitrateKbps}k)",
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = t.status,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = primaryAccent,
+                            )
+                        }
+                    }
+                }
+                if (recentHistory.isNotEmpty()) {
+                    Text(
+                        text = "Recent Verified Downloads (${recentHistory.size})",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MeterMint,
+                    )
+                    recentHistory.forEach { h ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (h.integrityVerified) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Verified,
+                                    contentDescription = "Verified",
+                                    tint = MeterMint,
+                                    modifier = Modifier.size(12.dp),
+                                )
+                            }
+                            Text(
+                                text = "${h.title} • ${h.format}",
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+        },
     )
 }
 
@@ -573,6 +693,7 @@ private fun TransferMeterGlassCard(
     onToggleQueue: () -> Unit,
     onMinimize: () -> Unit,
     onCancelOrDismiss: () -> Unit,
+    extraActionContent: @Composable () -> Unit = {},
     expandedContent: @Composable () -> Unit,
 ) {
     val glassConfig = LocalGlassEffectConfig.current
@@ -723,6 +844,7 @@ private fun TransferMeterGlassCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
+                    extraActionContent()
                     if (canExpandQueue) {
                         MeterMiniActionCircle(
                             icon = if (isQueueExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,

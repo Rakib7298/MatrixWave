@@ -11,13 +11,16 @@ import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.util.Rational
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -37,6 +40,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -62,7 +66,10 @@ import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -121,6 +128,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -149,9 +159,29 @@ import androidx.media3.ui.PlayerView
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import com.beatwave.music.LocalPlayerConnection
+import com.beatwave.music.constants.LanguageCodeToName
+import com.beatwave.music.constants.SubtitleAiConsentGrantedKey
+import com.beatwave.music.constants.SubtitleAutoActivateKey
+import com.beatwave.music.constants.SubtitleBgOpacityKey
+import com.beatwave.music.constants.SubtitleFontSizeSpKey
+import com.beatwave.music.constants.SubtitleOpenSubtitlesApiKey
+import com.beatwave.music.constants.SubtitlePreferredLanguageKey
+import com.beatwave.music.constants.SubtitleShowDualKey
+import com.beatwave.music.constants.SubtitleTargetLanguageKey
+import com.beatwave.music.constants.SubtitleVerticalPosKey
+import com.beatwave.music.constants.VideoBackgroundAudioKey
+import com.beatwave.music.constants.VideoDecoderModeKey
 import com.beatwave.music.constants.VideoGesturesEnabledKey
 import com.beatwave.music.constants.VideoPlayerThemeIconColorKey
 import com.beatwave.music.constants.VideoResumePlaybackKey
+import com.beatwave.music.video.data.SubtitleSourceTypes
+import com.beatwave.music.video.engine.DeviceCodecCapabilities
+import com.beatwave.music.video.engine.UniversalVideoPlayerFactory
+import com.beatwave.music.video.engine.VideoDecoderMode
+import com.beatwave.music.video.engine.VideoTelemetryListener
+import com.beatwave.music.video.subtitle.SubtitleAiEngine
+import com.beatwave.music.video.subtitle.SubtitleDiscoveryManager
+import com.beatwave.music.video.subtitle.SubtitleSearchCandidate
 import com.beatwave.music.ui.theme.LocalMatrixPalette
 import com.beatwave.music.utils.rememberPreference
 import com.beatwave.music.video.PlayableVideoEntry
@@ -179,16 +209,24 @@ private enum class CaptionPreset(
     HIGH_CONTRAST("High Contrast", Color.White, Color(0xE6000000)),
 }
 
-private enum class AspectResizeMode(val label: String, val mode: Int) {
+private enum class AspectResizeMode(
+    val label: String,
+    val mode: Int,
+    val forcedRatio: Float? = null,
+) {
     FIT("Fit", AspectRatioFrameLayout.RESIZE_MODE_FIT),
     ZOOM("Zoom", AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
     FILL("Fill", AspectRatioFrameLayout.RESIZE_MODE_FILL),
+    RATIO_16_9("16:9", AspectRatioFrameLayout.RESIZE_MODE_FILL, 16f / 9f),
+    RATIO_4_3("4:3", AspectRatioFrameLayout.RESIZE_MODE_FILL, 4f / 3f),
+    RATIO_21_9("21:9", AspectRatioFrameLayout.RESIZE_MODE_FILL, 21f / 9f),
 }
 
 private data class VideoTrackOption(
     val label: String,
     val group: Tracks.Group,
     val trackIndex: Int,
+    val isSelected: Boolean = false,
 )
 
 private val FrostedCapsuleColor = Color(0xA6161922)
@@ -227,6 +265,23 @@ fun MatrixVideoPlayerScreen(
     val resumeEnabled by rememberPreference(VideoResumePlaybackKey, defaultValue = true)
     val gesturesEnabled by rememberPreference(VideoGesturesEnabledKey, defaultValue = true)
     val themeIconColorsEnabled by rememberPreference(VideoPlayerThemeIconColorKey, defaultValue = true)
+    var savedDecoderModeKey by rememberPreference(VideoDecoderModeKey, defaultValue = VideoDecoderMode.AUTO.key)
+    var backgroundAudioEnabled by rememberPreference(VideoBackgroundAudioKey, defaultValue = false)
+
+    val isInPipMode by viewModel.sessionHolder.isInPipMode.collectAsState()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // Active runtime decoder mode (can auto-fallback from AUTO/HARDWARE -> SOFTWARE_FFMPEG on decoder error)
+    var runtimeDecoderMode by remember(savedDecoderModeKey) {
+        mutableStateOf(VideoDecoderMode.fromKey(savedDecoderModeKey))
+    }
+    var pendingResumePositionOnRebuild by remember { mutableLongStateOf(0L) }
+    var autoFallbackUsedForEntry by remember { mutableStateOf(false) }
+    var networkRetryAttempt by remember { mutableIntStateOf(0) }
+    var showLiveStatsHud by remember { mutableStateOf(false) }
+
+    val telemetryListener = remember { VideoTelemetryListener() }
+    val telemetry by telemetryListener.snapshot.collectAsState()
 
     // Dynamic theme-shifting player icon & neon wave palette (controlled in App Appearance)
     val colorScheme = MaterialTheme.colorScheme
@@ -256,29 +311,13 @@ fun MatrixVideoPlayerScreen(
     val playerCapsuleBg by animateColorAsState(rawCapsuleBg, tween(320), label = "videoCapsuleBg")
     val playerCapsuleBorder by animateColorAsState(rawCapsuleBorder, tween(320), label = "videoCapsuleBorder")
 
-    // Dedicated ExoPlayer with OkHttp redirect-following HTTP datasource for reliable IPTV + local playback
-    val videoPlayer = remember(context) {
-        val okClient = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(25, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .followSslRedirects(true)
-            .build()
-        val httpFactory = OkHttpDataSource.Factory(okClient)
-            .setUserAgent("MatrixWave/1.0.2")
-        val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
-
-        ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-                    .build(),
-                true,
-            )
-            .setHandleAudioBecomingNoisy(true)
-            .build()
+    // Universal Media3 + FFmpeg ExoPlayer with HW priority & automatic SW FFmpeg fallback
+    val videoPlayer = remember(context, runtimeDecoderMode) {
+        UniversalVideoPlayerFactory.createPlayer(
+            context = context,
+            decoderMode = runtimeDecoderMode,
+            isLiveProfile = session.current?.isLiveIptv == true,
+        )
     }
 
     var isPlaying by remember { mutableStateOf(false) }
@@ -311,7 +350,9 @@ fun MatrixVideoPlayerScreen(
     var hudVisible by remember { mutableStateOf(true) }
     var hudInteractionTick by remember { mutableIntStateOf(0) }
     var isLocked by remember { mutableStateOf(false) }
-    var isLandscape by remember { mutableStateOf(false) }
+    var isLandscape by remember {
+        mutableStateOf(configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
+    }
     var gestureBannerText by remember { mutableStateOf<String?>(null) }
     var gestureBannerIcon by remember { mutableStateOf<String?>(null) } // BRIGHTNESS, VOLUME, SEEK
     var isScrubbing by remember { mutableStateOf(false) }
@@ -344,15 +385,35 @@ fun MatrixVideoPlayerScreen(
     var showMoreMenu by remember { mutableStateOf(false) }
     var showInfoDialog by remember { mutableStateOf(false) }
 
-    // External parsed subtitles + sync & style
+    // External parsed subtitles + AI translation + sync & style
+    var subtitleAutoActivate by rememberPreference(SubtitleAutoActivateKey, defaultValue = true)
+    var subtitlePrefLang by rememberPreference(SubtitlePreferredLanguageKey, defaultValue = "en")
+    var subtitleTargetLang by rememberPreference(SubtitleTargetLanguageKey, defaultValue = "bn")
+    val openSubtitlesApiKey by rememberPreference(SubtitleOpenSubtitlesApiKey, defaultValue = "")
+    var aiConsentGranted by rememberPreference(SubtitleAiConsentGrantedKey, defaultValue = false)
+
     var externalCues by remember { mutableStateOf<List<MatrixSubtitleParser.Cue>>(emptyList()) }
+    var translatedCues by remember { mutableStateOf<List<MatrixSubtitleParser.Cue>>(emptyList()) }
     var externalSubtitleName by remember { mutableStateOf<String?>(null) }
     var subtitlesVisible by remember { mutableStateOf(true) }
+    var showTranslatedOnly by remember { mutableStateOf(false) }
+    var showDualSubtitles by rememberPreference(SubtitleShowDualKey, defaultValue = false)
     var subtitleDelayMs by remember { mutableLongStateOf(0L) }
-    var subtitleFontSizeSp by remember { mutableFloatStateOf(18f) }
+    var subtitleFontSizeSp by rememberPreference(SubtitleFontSizeSpKey, defaultValue = 18f)
+    var subtitleBgOpacity by rememberPreference(SubtitleBgOpacityKey, defaultValue = 0.72f)
+    var subtitleBottomOffsetDp by rememberPreference(SubtitleVerticalPosKey, defaultValue = 36f)
     var captionPreset by remember { mutableStateOf(CaptionPreset.CLASSIC_WHITE) }
 
-    // Embedded audio/text track options
+    var subtitleSearchResults by remember { mutableStateOf<List<SubtitleSearchCandidate>>(emptyList()) }
+    var isSearchingSubtitles by remember { mutableStateOf(false) }
+    var aiProcessingStatus by remember { mutableStateOf<String?>(null) }
+    var aiTaskJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var showAiConsentDialog by remember { mutableStateOf(false) }
+    var showSubtitleEditorDialog by remember { mutableStateOf(false) }
+    var subtitleStatusNotice by remember { mutableStateOf<String?>(null) }
+
+    // Embedded video/audio/text track options
+    var videoQualityTracks by remember { mutableStateOf<List<VideoTrackOption>>(emptyList()) }
     var audioTracks by remember { mutableStateOf<List<VideoTrackOption>>(emptyList()) }
     var textTracks by remember { mutableStateOf<List<VideoTrackOption>>(emptyList()) }
 
@@ -368,11 +429,20 @@ fun MatrixVideoPlayerScreen(
         }
     }
 
-    fun persistCurrentProgress() {
+    fun persistCurrentProgress(forceResetIfFinished: Boolean = false) {
         val entry = activeEntry ?: return
-        if (entry.isPrivateVault) return
-        val pos = videoPlayer.currentPosition.coerceAtLeast(0L)
-        val dur = videoPlayer.duration.coerceAtLeast(entry.durationMs)
+        val rawPos = videoPlayer.currentPosition.coerceAtLeast(0L)
+        val dur = videoPlayer.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: entry.durationMs
+        val pos = if (forceResetIfFinished || (dur > 10_000L && rawPos >= (dur * 0.95).toLong())) 0L else rawPos
+        if (entry.isPrivateVault) {
+            val vid = entry.vaultItemId
+            if (vid != null && !entry.isLiveIptv && !isCurrentStreamLive) {
+                scope.launch {
+                    viewModel.repository.updateVaultItemResume(vid, pos)
+                }
+            }
+            return
+        }
         scope.launch {
             viewModel.repository.savePlaybackProgress(
                 VideoPlaybackHistoryEntity(
@@ -392,7 +462,7 @@ fun MatrixVideoPlayerScreen(
         }
     }
 
-    fun loadEntryIntoPlayer(entry: PlayableVideoEntry) {
+    fun loadEntryIntoPlayer(entry: PlayableVideoEntry, overrideStartPosMs: Long? = null, resetFallbackFlags: Boolean = true) {
         errorMessage = null
         isBuffering = true
         observedResolution = null
@@ -400,7 +470,16 @@ fun MatrixVideoPlayerScreen(
         observedAudioCodec = null
         observedBitrateKbps = null
         recordedSuccessForCurrentLoad = false
+        if (resetFallbackFlags) {
+            autoFallbackUsedForEntry = false
+            networkRetryAttempt = 0
+        }
+        if (entry.isLiveIptv && playbackSpeed != 1.0f) {
+            playbackSpeed = 1.0f
+            videoPlayer.playbackParameters = PlaybackParameters(1.0f)
+        }
         loadStartElapsedMs = SystemClock.elapsedRealtime()
+        telemetryListener.resetForMedia(entry.uri, runtimeDecoderMode, autoFallbackUsedForEntry)
 
         // Pause background music cleanly so audio streams never overlap
         runCatching {
@@ -409,34 +488,104 @@ fun MatrixVideoPlayerScreen(
             }
         }
 
-        val mediaItem = MediaItem.fromUri(Uri.parse(entry.uri))
-        videoPlayer.setMediaItem(mediaItem)
+        val customHeaders = UniversalVideoPlayerFactory.parseHeadersJson(entry.httpHeadersJson)
+        val mediaSource = UniversalVideoPlayerFactory.buildMediaSource(
+            context = context,
+            uri = entry.uri,
+            headers = customHeaders,
+        )
+        videoPlayer.setMediaSource(mediaSource)
         videoPlayer.prepare()
-        if (!entry.isLiveIptv && resumeEnabled && entry.resumePositionMs > 2_000L) {
-            videoPlayer.seekTo(entry.resumePositionMs)
+        val targetResume = overrideStartPosMs ?: entry.resumePositionMs
+        if (!entry.isLiveIptv && resumeEnabled && targetResume > 2_000L) {
+            videoPlayer.seekTo(targetResume)
         }
         videoPlayer.playWhenReady = true
         hudInteractionTick++
     }
 
-    // Load whenever the active entry in VideoSessionHolder changes
-    LaunchedEffect(activeEntry?.mediaKey, activeEntry?.uri) {
+    // Load whenever the active entry or runtime decoder mode changes
+    LaunchedEffect(activeEntry?.mediaKey, activeEntry?.uri, videoPlayer) {
         val entry = activeEntry
         if (entry != null) {
-            loadEntryIntoPlayer(entry)
+            val pending = pendingResumePositionOnRebuild
+            pendingResumePositionOnRebuild = 0L
+            // Clear stale external subtitles when switching to a different video entry
+            if (pending <= 0L) {
+                externalCues = emptyList()
+                translatedCues = emptyList()
+                externalSubtitleName = null
+                subtitleSearchResults = emptyList()
+                subtitleStatusNotice = null
+            }
+            loadEntryIntoPlayer(
+                entry = entry,
+                overrideStartPosMs = pending.takeIf { it > 0L },
+                resetFallbackFlags = pending <= 0L,
+            )
+            // Automatic Subtitle Activation workflow (local sidecar / cached subtitles)
+            if (pending <= 0L && subtitleAutoActivate && !entry.isLiveIptv) {
+                val found = SubtitleDiscoveryManager.findLocalOrCachedSubtitle(
+                    context = context,
+                    mediaKey = entry.mediaKey,
+                    uriString = entry.uri,
+                    preferredLang = subtitlePrefLang,
+                )
+                if (found != null) {
+                    externalCues = found.cues
+                    externalSubtitleName = found.title
+                    subtitlesVisible = true
+                }
+            }
         }
     }
 
-    // Immersive full-screen system bars handling + restore on exit
+    // Inform MainActivity whether video player is active (for Auto-PiP & lifecycle)
+    DisposableEffect(Unit) {
+        viewModel.sessionHolder.setVideoPlayerActive(true)
+        onDispose {
+            viewModel.sessionHolder.setVideoPlayerActive(false)
+            viewModel.sessionHolder.setInPipMode(false)
+        }
+    }
+
+    // Lifecycle observer: pause on background unless PiP or Background Audio mode is active
+    DisposableEffect(lifecycleOwner, videoPlayer, backgroundAudioEnabled, isInPipMode) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                val inPipNow = activity?.isInPictureInPictureMode == true || isInPipMode
+                if (!inPipNow && !backgroundAudioEnabled && videoPlayer.isPlaying) {
+                    persistCurrentProgress()
+                    videoPlayer.pause()
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    // Immersive full-screen system bars + display cutout + brightness & orientation restore
     DisposableEffect(activity, view) {
         val window = activity?.window
+        if (window != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val lp = window.attributes
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            window.attributes = lp
+        }
         val controller = if (window != null) WindowCompat.getInsetsController(window, view) else null
         controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller?.hide(WindowInsetsCompat.Type.systemBars())
 
         onDispose {
             controller?.show(WindowInsetsCompat.Type.systemBars())
-            // Restore normal orientation cleanly so user is never stuck in landscape
+            // Restore system brightness & normal orientation cleanly on exit
+            activity?.window?.let { win ->
+                val lp = win.attributes
+                lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                win.attributes = lp
+            }
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
@@ -460,17 +609,24 @@ fun MatrixVideoPlayerScreen(
         }
     }
 
-    // ExoPlayer listener + real telemetry recording + clean release
+    // ExoPlayer listener + Analytics telemetry + automatic decoder fallback & error recovery
     DisposableEffect(videoPlayer) {
+        videoPlayer.addAnalyticsListener(telemetryListener)
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+                viewModel.sessionHolder.setVideoActivelyPlaying(playing)
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isBuffering = playbackState == Player.STATE_BUFFERING
                 if (playbackState == Player.STATE_READY) {
+                    networkRetryAttempt = 0
                     isCurrentStreamLive = videoPlayer.isCurrentMediaItemLive || (activeEntry?.isLiveIptv == true && videoPlayer.duration <= 0L)
+                    val vs = videoPlayer.videoSize
+                    if (vs.width > 0 && vs.height > 0) {
+                        viewModel.sessionHolder.updateVideoDimensions(vs.width, vs.height)
+                    }
                     if (!recordedSuccessForCurrentLoad) {
                         recordedSuccessForCurrentLoad = true
                         val startupMs = (SystemClock.elapsedRealtime() - loadStartElapsedMs).coerceAtLeast(1L)
@@ -490,7 +646,7 @@ fun MatrixVideoPlayerScreen(
                         persistCurrentProgress()
                     }
                 } else if (playbackState == Player.STATE_ENDED) {
-                    persistCurrentProgress()
+                    persistCurrentProgress(forceResetIfFinished = true)
                     // Auto-advance for local video queues (not live IPTV)
                     val cur = activeEntry
                     if (cur != null && !cur.isLiveIptv && session.currentIndex + 1 < session.queue.size) {
@@ -500,6 +656,7 @@ fun MatrixVideoPlayerScreen(
             }
 
             override fun onTracksChanged(tracks: Tracks) {
+                val foundVideo = mutableListOf<VideoTrackOption>()
                 val foundAudio = mutableListOf<VideoTrackOption>()
                 val foundText = mutableListOf<VideoTrackOption>()
                 var res: String? = null
@@ -510,28 +667,50 @@ fun MatrixVideoPlayerScreen(
                 for (group in tracks.groups) {
                     for (i in 0 until group.length) {
                         val fmt = group.getTrackFormat(i)
-                        if (group.type == C.TRACK_TYPE_VIDEO && group.isTrackSelected(i)) {
+                        val selected = group.isTrackSelected(i)
+                        if (group.type == C.TRACK_TYPE_VIDEO && selected) {
                             if (fmt.width > 0 && fmt.height > 0) {
                                 res = "${fmt.width}x${fmt.height}"
+                                viewModel.sessionHolder.updateVideoDimensions(fmt.width, fmt.height)
                             }
                             vCodec = fmt.sampleMimeType?.substringAfter('/')?.uppercase(Locale.US)
                             if (fmt.bitrate > 0) bitrate = fmt.bitrate / 1000
                         }
-                        if (group.type == C.TRACK_TYPE_AUDIO && group.isTrackSelected(i)) {
+                        if (group.type == C.TRACK_TYPE_AUDIO && selected) {
                             aCodec = fmt.sampleMimeType?.substringAfter('/')?.uppercase(Locale.US)
                         }
                         if (!group.isTrackSupported(i)) continue
-                        val label = listOfNotNull(
-                            fmt.label?.takeIf { it.isNotBlank() },
-                            fmt.language?.takeIf { it.isNotBlank() }?.uppercase(Locale.US),
-                            fmt.sampleMimeType?.substringAfter('/'),
-                        ).joinToString(" • ").ifBlank { "Track ${i + 1}" }
                         when (group.type) {
-                            C.TRACK_TYPE_AUDIO -> foundAudio.add(VideoTrackOption(label, group, i))
-                            C.TRACK_TYPE_TEXT -> foundText.add(VideoTrackOption(label, group, i))
+                            C.TRACK_TYPE_VIDEO -> {
+                                val qLabel = listOfNotNull(
+                                    if (fmt.width > 0 && fmt.height > 0) "${fmt.height}p (${fmt.width}×${fmt.height})" else null,
+                                    if (fmt.frameRate > 0f) "${fmt.frameRate.roundToInt()}fps" else null,
+                                    if (fmt.bitrate > 0) "${fmt.bitrate / 1000} kbps" else null,
+                                    fmt.sampleMimeType?.substringAfter('/')?.uppercase(Locale.US),
+                                ).joinToString(" • ").ifBlank { "Video ${i + 1}" }
+                                foundVideo.add(VideoTrackOption(qLabel, group, i, selected))
+                            }
+                            C.TRACK_TYPE_AUDIO -> {
+                                val label = listOfNotNull(
+                                    fmt.label?.takeIf { it.isNotBlank() },
+                                    fmt.language?.takeIf { it.isNotBlank() }?.uppercase(Locale.US),
+                                    fmt.sampleMimeType?.substringAfter('/')?.uppercase(Locale.US),
+                                    fmt.channelCount.takeIf { it > 0 }?.let { "${it}ch" },
+                                ).joinToString(" • ").ifBlank { "Audio ${i + 1}" }
+                                foundAudio.add(VideoTrackOption(label, group, i, selected))
+                            }
+                            C.TRACK_TYPE_TEXT -> {
+                                val label = listOfNotNull(
+                                    fmt.label?.takeIf { it.isNotBlank() },
+                                    fmt.language?.takeIf { it.isNotBlank() }?.uppercase(Locale.US),
+                                    fmt.sampleMimeType?.substringAfter('/'),
+                                ).joinToString(" • ").ifBlank { "Subtitle ${i + 1}" }
+                                foundText.add(VideoTrackOption(label, group, i, selected))
+                            }
                         }
                     }
                 }
+                videoQualityTracks = foundVideo
                 audioTracks = foundAudio
                 textTracks = foundText
                 if (res != null) observedResolution = res
@@ -539,7 +718,6 @@ fun MatrixVideoPlayerScreen(
                 if (aCodec != null) observedAudioCodec = aCodec
                 if (bitrate != null) observedBitrateKbps = bitrate
 
-                // Update channel metadata in Room if we already succeeded
                 val cid = activeEntry?.channelId
                 if (cid != null && recordedSuccessForCurrentLoad && (res != null || vCodec != null)) {
                     scope.launch {
@@ -556,8 +734,56 @@ fun MatrixVideoPlayerScreen(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                // 1. Live IPTV BehindLiveWindow: jump back to live edge automatically
+                if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                    videoPlayer.seekToDefaultPosition()
+                    videoPlayer.prepare()
+                    videoPlayer.playWhenReady = true
+                    gestureBannerIcon = null
+                    gestureBannerText = "Re-synced to live edge"
+                    return
+                }
+
+                // 2. Automatic Hardware -> Software (FFmpeg) Decoder Fallback
+                if (UniversalVideoPlayerFactory.isDecoderError(error) &&
+                    !autoFallbackUsedForEntry &&
+                    runtimeDecoderMode != VideoDecoderMode.SOFTWARE_FFMPEG &&
+                    DeviceCodecCapabilities.isFfmpegAvailable()
+                ) {
+                    autoFallbackUsedForEntry = true
+                    pendingResumePositionOnRebuild = videoPlayer.currentPosition.coerceAtLeast(0L)
+                    telemetryListener.markFallback(VideoDecoderMode.SOFTWARE_FFMPEG)
+                    gestureBannerIcon = null
+                    gestureBannerText = "Hardware decode failed — switching to FFmpeg SW"
+                    runtimeDecoderMode = VideoDecoderMode.SOFTWARE_FFMPEG
+                    return
+                }
+
+                // 3. Transient network error auto-retry with exponential backoff (up to 3x)
+                val entry = activeEntry
+                if (entry != null && UniversalVideoPlayerFactory.isTransientNetworkError(error) && networkRetryAttempt < 3) {
+                    networkRetryAttempt++
+                    val attempt = networkRetryAttempt
+                    val resumeAt = videoPlayer.currentPosition.coerceAtLeast(0L)
+                    telemetryListener.recordRetry(attempt)
+                    gestureBannerIcon = null
+                    gestureBannerText = "Reconnecting ($attempt/3)…"
+                    scope.launch {
+                        delay(attempt * 1_400L)
+                        if (activeEntry?.uri == entry.uri) {
+                            loadEntryIntoPlayer(entry, overrideStartPosMs = resumeAt.takeIf { !entry.isLiveIptv && it > 2_000L }, resetFallbackFlags = false)
+                        }
+                    }
+                    return
+                }
+
                 isBuffering = false
-                errorMessage = "Playback failed (${error.errorCodeName}): ${error.localizedMessage ?: "Stream unreachable or unsupported codec"}"
+                val compatHint = entry?.uri?.let { DeviceCodecCapabilities.checkCompatibilityWarning(it) }
+                errorMessage = buildString {
+                    append("Playback failed (${error.errorCodeName}): ")
+                    append(error.localizedMessage ?: "Stream unreachable or unsupported codec")
+                    if (compatHint != null) append("\n$compatHint")
+                }
                 hudVisible = true
                 val cid = activeEntry?.channelId
                 if (cid != null) {
@@ -571,6 +797,7 @@ fun MatrixVideoPlayerScreen(
         onDispose {
             persistCurrentProgress()
             videoPlayer.removeListener(listener)
+            videoPlayer.removeAnalyticsListener(telemetryListener)
             videoPlayer.release()
         }
     }
@@ -612,20 +839,64 @@ fun MatrixVideoPlayerScreen(
                         val name = resolveFileName(context, uri)
                         val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                             ?: error("Could not read subtitle file")
-                        name to MatrixSubtitleParser.parse(bytes.toString(Charsets.UTF_8), name)
+                        val decoded = MatrixSubtitleParser.decodeBytes(bytes)
+                        name to MatrixSubtitleParser.parse(decoded, name)
                     }
                 }
                 loaded.onSuccess { (name, cues) ->
-                    externalSubtitleName = name ?: "External Subtitles"
+                    val cleanName = name ?: "External Subtitles"
+                    externalSubtitleName = cleanName
                     externalCues = cues
+                    translatedCues = emptyList()
                     subtitlesVisible = true
+                    activeEntry?.let { entry ->
+                        SubtitleDiscoveryManager.saveSubtitleLocally(
+                            context = context,
+                            mediaKey = entry.mediaKey,
+                            title = cleanName,
+                            languageCode = subtitlePrefLang,
+                            languageLabel = cleanName,
+                            cues = cues,
+                            sourceType = SubtitleSourceTypes.MANUAL_IMPORT,
+                        )
+                    }
                 }
             }
         }
     }
 
-    val activeSubtitleText = remember(externalCues, positionMs, subtitleDelayMs, subtitlesVisible) {
+    val exportSrtLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/x-subrip"),
+    ) { uri ->
+        if (uri != null) {
+            val activeCues = if (showTranslatedOnly && translatedCues.isNotEmpty()) translatedCues else externalCues
+            scope.launch(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(MatrixSubtitleParser.toSrtString(activeCues).toByteArray(Charsets.UTF_8))
+                    }
+                }
+                subtitleStatusNotice = "Saved SRT subtitle file"
+            }
+        }
+    }
+
+    val activeOriginalText = remember(externalCues, positionMs, subtitleDelayMs, subtitlesVisible) {
         if (!subtitlesVisible) null else MatrixSubtitleParser.activeTextAt(externalCues, positionMs, subtitleDelayMs)
+    }
+    val activeTranslatedText = remember(translatedCues, positionMs, subtitleDelayMs, subtitlesVisible) {
+        if (!subtitlesVisible || translatedCues.isEmpty()) null
+        else MatrixSubtitleParser.activeTextAt(translatedCues, positionMs, subtitleDelayMs)
+    }
+    val activeSubtitleText = remember(activeOriginalText, activeTranslatedText, showDualSubtitles, showTranslatedOnly) {
+        when {
+            !subtitlesVisible -> null
+            showDualSubtitles && !activeTranslatedText.isNullOrBlank() && !activeOriginalText.isNullOrBlank() ->
+                "$activeOriginalText\n$activeTranslatedText"
+            showTranslatedOnly && !activeTranslatedText.isNullOrBlank() -> activeTranslatedText
+            !showTranslatedOnly && !activeOriginalText.isNullOrBlank() -> activeOriginalText
+            else -> activeTranslatedText ?: activeOriginalText
+        }
     }
 
     val isEffectivelyLive = isCurrentStreamLive || (activeEntry?.isLiveIptv == true && durationMs <= 0L)
@@ -635,13 +906,20 @@ fun MatrixVideoPlayerScreen(
             .fillMaxSize()
             .background(Color.Black),
     ) {
-        // 1. Full-screen Video Surface
+        // 1. Full-screen Video Surface (supports Fit, Zoom, Fill, and forced 16:9 / 4:3 / 21:9 aspect ratios)
+        val surfaceModifier = aspectMode.forcedRatio?.let { ratio ->
+            Modifier
+                .align(Alignment.Center)
+                .fillMaxWidth()
+                .aspectRatio(ratio)
+        } ?: Modifier.fillMaxSize()
+
         AndroidView(
             factory = { ctx ->
                 PlayerView(ctx).apply {
                     player = videoPlayer
                     useController = false
-                    keepScreenOn = true
+                    keepScreenOn = isPlaying || isBuffering
                     resizeMode = aspectMode.mode
                     layoutParams = FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -650,9 +928,13 @@ fun MatrixVideoPlayerScreen(
                 }
             },
             update = { playerView ->
+                if (playerView.player !== videoPlayer) {
+                    playerView.player = videoPlayer
+                }
                 playerView.resizeMode = aspectMode.mode
+                playerView.keepScreenOn = isPlaying || isBuffering
             },
-            modifier = Modifier.fillMaxSize(),
+            modifier = surfaceModifier,
         )
 
         // 2. Gesture Capture Layer (Safely inset from edges; handles tap, double-tap, brightness, volume, seek)
@@ -719,7 +1001,14 @@ fun MatrixVideoPlayerScreen(
                             startPos = videoPlayer.currentPosition.coerceAtLeast(0L)
                             val win = activity?.window
                             val curB = win?.attributes?.screenBrightness ?: -1f
-                            startBrightness = if (curB in 0f..1f) curB else 0.5f
+                            startBrightness = if (curB in 0f..1f) {
+                                curB
+                            } else {
+                                val sys = runCatching {
+                                    Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+                                }.getOrDefault(128)
+                                (sys / 255f).coerceIn(0.05f, 1f)
+                            }
                             val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
                             maxVolume = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                             startVolume = am.getStreamVolume(AudioManager.STREAM_MUSIC)
@@ -799,15 +1088,16 @@ fun MatrixVideoPlayerScreen(
             }
         }
 
-        // 3. External Subtitle Overlay (SRT / VTT / ASS / SSA)
-        if (!activeSubtitleText.isNullOrBlank()) {
+        // 3. External / AI / Translated Subtitle Overlay (SRT / VTT / ASS / SSA / TTML)
+        if (!activeSubtitleText.isNullOrBlank() && !isInPipMode) {
+            val basePad = if (hudVisible && !isLocked) 118.dp else subtitleBottomOffsetDp.dp
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(horizontal = 24.dp, vertical = if (hudVisible && !isLocked) 118.dp else 32.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(captionPreset.backgroundColor)
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                    .padding(horizontal = 24.dp, vertical = basePad)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(captionPreset.backgroundColor.copy(alpha = subtitleBgOpacity.coerceIn(0f, 0.95f)))
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
             ) {
                 Text(
                     text = activeSubtitleText,
@@ -819,7 +1109,8 @@ fun MatrixVideoPlayerScreen(
             }
         }
 
-        // 4. Gesture HUD Indicator (Brightness / Volume / Seek)
+        // 4. Gesture HUD Indicator (hidden in PiP)
+        if (!isInPipMode) {
         gestureBannerText?.let { banner ->
             Surface(
                 shape = RoundedCornerShape(999.dp),
@@ -840,6 +1131,56 @@ fun MatrixVideoPlayerScreen(
                         "VOLUME" -> Icon(Icons.Rounded.VolumeUp, null, tint = playerIconColor, modifier = Modifier.size(18.dp))
                     }
                     Text(banner, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        }
+
+        // 4b. Real-Time Glass Stats-for-Nerds Codec/FPS/Bitrate/Decoder HUD Overlay
+        if (showLiveStatsHud && !isInPipMode) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xCC0D111A),
+                border = BorderStroke(1.dp, playerCapsuleBorder),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(start = hudStartClearance, top = 74.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = "${telemetry.containerLabel} • ${telemetry.decoderBadge} • ${telemetry.hdrMode}",
+                        color = playerSecondaryNeon,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "Video: ${telemetry.videoCodec ?: observedVideoCodec ?: "—"} • ${telemetry.resolutionLabel} @ ${telemetry.fpsLabel}",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    Text(
+                        text = "Bitrate: ${telemetry.videoBitrateKbps?.let { "$it kbps" } ?: observedBitrateKbps?.let { "$it kbps" } ?: "—"} • Dropped: ${telemetry.droppedFrames}",
+                        color = Color.White.copy(alpha = 0.85f),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    Text(
+                        text = "Audio: ${telemetry.audioCodec ?: observedAudioCodec ?: "—"} • ${telemetry.audioSampleRateHz?.let { "${it / 1000f} kHz" } ?: "—"} • ${telemetry.audioChannelLabel}",
+                        color = Color.White.copy(alpha = 0.85f),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    telemetry.videoDecoderName?.let { dec ->
+                        Text(
+                            text = "Decoder: $dec",
+                            color = Color.White.copy(alpha = 0.68f),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -942,9 +1283,9 @@ fun MatrixVideoPlayerScreen(
             }
         }
 
-        // 8. Lock-Only Unlock Pill (when screen is locked and user taps)
+        // 8. Lock-Only Unlock Pill (hidden in PiP)
         AnimatedVisibility(
-            visible = isLocked && hudVisible,
+            visible = isLocked && hudVisible && !isInPipMode,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -973,9 +1314,9 @@ fun MatrixVideoPlayerScreen(
             }
         }
 
-        // 9. Reference-Matched Liquid Glass Cinema HUD Overlay
+        // 9. Reference-Matched Liquid Glass Cinema HUD Overlay (auto-hidden cleanly in PiP)
         AnimatedVisibility(
-            visible = hudVisible && !isLocked,
+            visible = hudVisible && !isLocked && !isInPipMode,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize(),
@@ -1035,7 +1376,10 @@ fun MatrixVideoPlayerScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = activeEntry?.title ?: "Matrix Wave Video",
+                                text = activeEntry?.let { entry ->
+                                    val numPrefix = entry.persistentNumber?.takeIf { it > 0 }?.let { "#$it  " } ?: ""
+                                    "$numPrefix${entry.title}"
+                                } ?: "Matrix Wave Player",
                                 color = Color.White,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
@@ -1044,8 +1388,9 @@ fun MatrixVideoPlayerScreen(
                             )
                             val sub = listOfNotNull(
                                 activeEntry?.subtitle?.takeIf { it.isNotBlank() },
-                                observedResolution,
-                                observedVideoCodec,
+                                telemetry.resolutionLabel.takeIf { it != "—" } ?: observedResolution,
+                                telemetry.videoCodec ?: observedVideoCodec,
+                                telemetry.decoderBadge,
                             ).joinToString(" • ")
                             if (sub.isNotBlank()) {
                                 Text(
@@ -1161,6 +1506,42 @@ fun MatrixVideoPlayerScreen(
                                         },
                                     )
                                     DropdownMenuItem(
+                                        text = { Text("Decoder: ${runtimeDecoderMode.label}") },
+                                        leadingIcon = { Icon(Icons.Rounded.Memory, null) },
+                                        onClick = {
+                                            val modes = VideoDecoderMode.entries
+                                            val next = modes[(modes.indexOf(runtimeDecoderMode) + 1) % modes.size]
+                                            pendingResumePositionOnRebuild = videoPlayer.currentPosition.coerceAtLeast(0L)
+                                            savedDecoderModeKey = next.key
+                                            runtimeDecoderMode = next
+                                            gestureBannerIcon = null
+                                            gestureBannerText = "Decoder: ${next.label}"
+                                            showMoreMenu = false
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(if (backgroundAudioEnabled) "Background Audio: On" else "Background Audio: Off") },
+                                        leadingIcon = { Icon(Icons.Rounded.Headphones, null) },
+                                        onClick = {
+                                            backgroundAudioEnabled = !backgroundAudioEnabled
+                                            gestureBannerIcon = null
+                                            gestureBannerText = if (backgroundAudioEnabled) {
+                                                "Background audio playback enabled"
+                                            } else {
+                                                "Background audio playback off"
+                                            }
+                                            showMoreMenu = false
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(if (showLiveStatsHud) "Hide Live Codec HUD" else "Show Live Codec HUD") },
+                                        leadingIcon = { Icon(Icons.Rounded.HighQuality, null) },
+                                        onClick = {
+                                            showLiveStatsHud = !showLiveStatsHud
+                                            showMoreMenu = false
+                                        },
+                                    )
+                                    DropdownMenuItem(
                                         text = { Text("Open Local Video File") },
                                         leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) },
                                         onClick = {
@@ -1169,7 +1550,7 @@ fun MatrixVideoPlayerScreen(
                                         },
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Stream & Codec Details") },
+                                        text = { Text("Codec, FPS & Device Capabilities") },
                                         leadingIcon = { Icon(Icons.Rounded.Info, null) },
                                         onClick = {
                                             showMoreMenu = false
@@ -1423,15 +1804,24 @@ fun MatrixVideoPlayerScreen(
                                     Icon(Icons.Rounded.ScreenRotation, contentDescription = "Rotate", tint = playerIconColor, modifier = Modifier.size(19.dp))
                                 }
 
-                                // Picture-in-Picture (API 26+)
+                                // Picture-in-Picture (API 26+ with dynamic clamped video aspect ratio)
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                     IconButton(
                                         onClick = {
                                             runCatching {
-                                                val params = PictureInPictureParams.Builder()
-                                                    .setAspectRatio(Rational(16, 9))
-                                                    .build()
-                                                activity?.enterPictureInPictureMode(params)
+                                                val (vw, vh) = viewModel.sessionHolder.videoDimensions.value
+                                                val ratio = if (vw > 0 && vh > 0) {
+                                                    val clamped = (vw.toFloat() / vh.toFloat()).coerceIn(0.45f, 2.35f)
+                                                    Rational((clamped * 1000).toInt(), 1000)
+                                                } else {
+                                                    Rational(16, 9)
+                                                }
+                                                val builder = PictureInPictureParams.Builder()
+                                                    .setAspectRatio(ratio)
+                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                                    builder.setSeamlessResizeEnabled(true)
+                                                }
+                                                activity?.enterPictureInPictureMode(builder.build())
                                             }
                                         },
                                         modifier = Modifier.size(40.dp),
@@ -1440,12 +1830,12 @@ fun MatrixVideoPlayerScreen(
                                     }
                                 }
 
-                                // Playback Speed Pill (cycles 0.5x → 0.75x → 1.0x → 1.25x → 1.5x → 2.0x)
+                                // Playback Speed Pill (0.25x → 3.0x)
                                 if (!isEffectivelyLive) {
                                     TextButton(
                                         onClick = {
-                                            val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
-                                            val idx = speeds.indexOf(playbackSpeed).let { if (it < 0) 2 else it }
+                                            val speeds = listOf(0.25f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f)
+                                            val idx = speeds.indexOf(playbackSpeed).let { if (it < 0) 3 else it }
                                             val next = speeds[(idx + 1) % speeds.size]
                                             playbackSpeed = next
                                             videoPlayer.playbackParameters = PlaybackParameters(next)
@@ -1539,9 +1929,10 @@ fun MatrixVideoPlayerScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 Text(
-                                    text = "${idx + 1}",
+                                    text = entry.persistentNumber?.takeIf { it > 0 }?.let { "#$it" } ?: "${idx + 1}",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (isCurrent) palette.secondaryAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.SemiBold,
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
@@ -1585,14 +1976,53 @@ fun MatrixVideoPlayerScreen(
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("Audio & Embedded Tracks", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Video, Audio & Embedded Tracks", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+
+                if (videoQualityTracks.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Video Quality / Resolution", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        TextButton(
+                            onClick = {
+                                videoPlayer.trackSelectionParameters = videoPlayer.trackSelectionParameters
+                                    .buildUpon()
+                                    .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+                                    .build()
+                                showTracksSheet = false
+                            },
+                        ) { Text("Auto") }
+                    }
+                    videoQualityTracks.forEach { opt ->
+                        Text(
+                            text = if (opt.isSelected) "✓ ${opt.label}" else "• ${opt.label}",
+                            color = if (opt.isSelected) palette.secondaryAccent else MaterialTheme.colorScheme.onSurface,
+                            fontWeight = if (opt.isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    videoPlayer.trackSelectionParameters = videoPlayer.trackSelectionParameters
+                                        .buildUpon()
+                                        .setOverrideForType(TrackSelectionOverride(opt.group.mediaTrackGroup, opt.trackIndex))
+                                        .build()
+                                    showTracksSheet = false
+                                }
+                                .padding(vertical = 8.dp),
+                        )
+                    }
+                }
+
                 Text("Audio Tracks", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 if (audioTracks.isEmpty()) {
                     Text("Default audio track active (no alternate tracks detected).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     audioTracks.forEach { opt ->
                         Text(
-                            text = "• ${opt.label}",
+                            text = if (opt.isSelected) "✓ ${opt.label}" else "• ${opt.label}",
+                            color = if (opt.isSelected) palette.secondaryAccent else MaterialTheme.colorScheme.onSurface,
+                            fontWeight = if (opt.isSelected) FontWeight.SemiBold else FontWeight.Normal,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
@@ -1622,7 +2052,9 @@ fun MatrixVideoPlayerScreen(
                     ) { Text("Disable Embedded Subtitles") }
                     textTracks.forEach { opt ->
                         Text(
-                            text = "• ${opt.label}",
+                            text = if (opt.isSelected) "✓ ${opt.label}" else "• ${opt.label}",
+                            color = if (opt.isSelected) palette.secondaryAccent else MaterialTheme.colorScheme.onSurface,
+                            fontWeight = if (opt.isSelected) FontWeight.SemiBold else FontWeight.Normal,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
@@ -1642,10 +2074,11 @@ fun MatrixVideoPlayerScreen(
         }
     }
 
-    // External Subtitle & Styling Sheet (SRT / VTT / ASS / SSA)
+    // Advanced Glass Subtitle Discovery, AI Transcription & Translation Control Panel
     if (showSubtitleSheet) {
         ModalBottomSheet(
             onDismissRequest = { showSubtitleSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = palette.surfaceDeep,
         ) {
             Column(
@@ -1661,27 +2094,278 @@ fun MatrixVideoPlayerScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Subtitles (SRT / VTT / ASS / SSA)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Subtitles & AI Translation", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
-                            text = externalSubtitleName?.let { "$it (${externalCues.size} cues)" } ?: "Load external subtitle file",
+                            text = externalSubtitleName?.let { "$it (${externalCues.size} cues)" }
+                                ?: "SRT · VTT · ASS · SSA · TTML · AI",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    OutlinedButton(onClick = { pickSubtitleLauncher.launch(arrayOf("*/*")) }) {
-                        Icon(Icons.Rounded.Subtitles, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Load")
+                    androidx.compose.material3.Switch(
+                        checked = subtitlesVisible,
+                        onCheckedChange = { subtitlesVisible = it },
+                    )
+                }
+
+                subtitleStatusNotice?.let { notice ->
+                    Text(
+                        text = notice,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.secondaryAccent,
+                    )
+                }
+
+                // Action Pills: Import · Search Online · AI Transcribe · AI Translate · Edit/Save
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        OutlinedButton(onClick = { pickSubtitleLauncher.launch(arrayOf("*/*")) }) {
+                            Icon(Icons.Rounded.Subtitles, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Import")
+                        }
+                    }
+                    item {
+                        OutlinedButton(
+                            enabled = !isSearchingSubtitles && activeEntry != null,
+                            onClick = {
+                                val entry = activeEntry ?: return@OutlinedButton
+                                isSearchingSubtitles = true
+                                subtitleStatusNotice = null
+                                scope.launch {
+                                    val res = SubtitleDiscoveryManager.searchOnlineSubtitles(
+                                        context = context,
+                                        mediaKey = entry.mediaKey,
+                                        uriString = entry.uri,
+                                        title = entry.title,
+                                        languageCode = subtitlePrefLang,
+                                        apiKey = openSubtitlesApiKey,
+                                    )
+                                    isSearchingSubtitles = false
+                                    res.onSuccess { list ->
+                                        subtitleSearchResults = list
+                                        subtitleStatusNotice = if (list.isEmpty()) "No matching online subtitles found" else "Found ${list.size} subtitle match(es)"
+                                    }.onFailure { err ->
+                                        subtitleStatusNotice = err.message
+                                    }
+                                }
+                            },
+                        ) {
+                            Text(if (isSearchingSubtitles) "Searching…" else "Search Online")
+                        }
+                    }
+                    item {
+                        OutlinedButton(
+                            enabled = aiProcessingStatus == null && activeEntry != null && !isEffectivelyLive,
+                            onClick = {
+                                if (!aiConsentGranted) {
+                                    showAiConsentDialog = true
+                                } else {
+                                    val entry = activeEntry ?: return@OutlinedButton
+                                    aiTaskJob?.cancel()
+                                    aiTaskJob = scope.launch {
+                                        aiProcessingStatus = "Preparing audio…"
+                                        val res = SubtitleAiEngine.generateAiSubtitles(
+                                            context = context,
+                                            mediaKey = entry.mediaKey,
+                                            uriString = entry.uri,
+                                            title = entry.title,
+                                            sourceLangHint = subtitlePrefLang,
+                                            translateToLanguage = subtitleTargetLang.takeIf { it != subtitlePrefLang },
+                                            onProgress = { status -> aiProcessingStatus = status },
+                                        )
+                                        aiProcessingStatus = null
+                                        res.onSuccess { bundle ->
+                                            externalCues = bundle.cues
+                                            externalSubtitleName = bundle.title
+                                            subtitlesVisible = true
+                                            subtitleStatusNotice = "AI generated ${bundle.cues.size} cues"
+                                        }.onFailure { err ->
+                                            subtitleStatusNotice = err.message ?: "AI transcription failed"
+                                        }
+                                    }
+                                }
+                            },
+                        ) {
+                            Text("AI Transcribe")
+                        }
+                    }
+                    if (externalCues.isNotEmpty()) {
+                        item {
+                            OutlinedButton(
+                                enabled = aiProcessingStatus == null && activeEntry != null,
+                                onClick = {
+                                    val entry = activeEntry ?: return@OutlinedButton
+                                    aiTaskJob?.cancel()
+                                    aiTaskJob = scope.launch {
+                                        aiProcessingStatus = "Translating ${externalCues.size} cues…"
+                                        val res = SubtitleAiEngine.translateCues(
+                                            context = context,
+                                            mediaKey = entry.mediaKey,
+                                            cues = externalCues,
+                                            targetLanguageCode = subtitleTargetLang,
+                                        )
+                                        aiProcessingStatus = null
+                                        res.onSuccess { tr ->
+                                            translatedCues = tr
+                                            showTranslatedOnly = !showDualSubtitles
+                                            subtitlesVisible = true
+                                            subtitleStatusNotice = "Translated ${tr.size} cues (${LanguageCodeToName[subtitleTargetLang] ?: subtitleTargetLang})"
+                                        }.onFailure { err ->
+                                            subtitleStatusNotice = err.message ?: "Translation failed"
+                                        }
+                                    }
+                                },
+                            ) {
+                                Text("AI Translate")
+                            }
+                        }
+                        item {
+                            OutlinedButton(onClick = { showSubtitleEditorDialog = true }) {
+                                Text("Edit")
+                            }
+                        }
+                        item {
+                            OutlinedButton(
+                                onClick = {
+                                    val base = activeEntry?.title?.replace(Regex("[\\\\/:*?\"<>|]"), "_") ?: "subtitles"
+                                    exportSrtLauncher.launch("$base.srt")
+                                },
+                            ) {
+                                Text("Save SRT")
+                            }
+                        }
                     }
                 }
 
+                // AI Progress + Cancellation
+                aiProcessingStatus?.let { status ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = palette.primaryAccent.copy(alpha = 0.16f),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Text(status, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                            TextButton(
+                                onClick = {
+                                    aiTaskJob?.cancel()
+                                    aiTaskJob = null
+                                    aiProcessingStatus = null
+                                    subtitleStatusNotice = "AI processing cancelled"
+                                },
+                            ) { Text("Cancel") }
+                        }
+                    }
+                }
+
+                // Online Search Results
+                if (subtitleSearchResults.isNotEmpty()) {
+                    Text("Online Matches", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    subtitleSearchResults.take(5).forEach { cand ->
+                        Surface(
+                            onClick = {
+                                val entry = activeEntry ?: return@Surface
+                                subtitleStatusNotice = "Downloading ${cand.title}…"
+                                scope.launch {
+                                    val res = SubtitleDiscoveryManager.downloadAndActivateCandidate(
+                                        context = context,
+                                        mediaKey = entry.mediaKey,
+                                        candidate = cand,
+                                        apiKey = openSubtitlesApiKey,
+                                    )
+                                    res.onSuccess { bundle ->
+                                        externalCues = bundle.cues
+                                        externalSubtitleName = bundle.title
+                                        translatedCues = emptyList()
+                                        subtitlesVisible = true
+                                        subtitleSearchResults = emptyList()
+                                        subtitleStatusNotice = "Loaded ${bundle.cues.size} cues"
+                                    }.onFailure { err ->
+                                        subtitleStatusNotice = err.message
+                                    }
+                                }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color.White.copy(alpha = 0.06f),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "${if (cand.matchedByHash) "★ Hash · " else ""}${cand.title}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(cand.languageCode.uppercase(Locale.US), style = MaterialTheme.typography.labelSmall, color = palette.secondaryAccent)
+                            }
+                        }
+                    }
+                }
+
+                // Language Selection & Original/Translated/Dual Toggle
+                Text("Preferred / Target Language", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val langs = listOf("en" to "English", "bn" to "Bengali", "hi" to "Hindi", "es" to "Spanish", "ar" to "Arabic", "ja" to "Japanese", "ko" to "Korean")
+                    itemsIndexed(langs) { _, (code, label) ->
+                        FilterChip(
+                            selected = subtitleTargetLang == code,
+                            onClick = { subtitleTargetLang = code },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+
+                if (translatedCues.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !showTranslatedOnly && !showDualSubtitles,
+                            onClick = {
+                                showTranslatedOnly = false
+                                showDualSubtitles = false
+                            },
+                            label = { Text("Original") },
+                        )
+                        FilterChip(
+                            selected = showTranslatedOnly && !showDualSubtitles,
+                            onClick = {
+                                showTranslatedOnly = true
+                                showDualSubtitles = false
+                            },
+                            label = { Text("Translated") },
+                        )
+                        FilterChip(
+                            selected = showDualSubtitles,
+                            onClick = { showDualSubtitles = !showDualSubtitles },
+                            label = { Text("Side-by-Side") },
+                        )
+                    }
+                }
+
+                // Sync Delay + Quick Nudges
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("Sync Delay: ${subtitleDelayMs} ms", style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { subtitleDelayMs = 0L }) { Text("Reset") }
+                    Row {
+                        TextButton(onClick = { subtitleDelayMs -= 500L }) { Text("-0.5s") }
+                        TextButton(onClick = { subtitleDelayMs = 0L }) { Text("Reset") }
+                        TextButton(onClick = { subtitleDelayMs += 500L }) { Text("+0.5s") }
+                    }
                 }
                 Slider(
                     value = subtitleDelayMs.toFloat(),
@@ -1689,20 +2373,25 @@ fun MatrixVideoPlayerScreen(
                     valueRange = -5000f..5000f,
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Size: ${subtitleFontSizeSp.roundToInt()} sp", style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { subtitlesVisible = !subtitlesVisible }) {
-                        Text(if (subtitlesVisible) "Hide Captions" else "Show Captions")
-                    }
-                }
+                Text("Font Size: ${subtitleFontSizeSp.roundToInt()} sp", style = MaterialTheme.typography.bodySmall)
                 Slider(
                     value = subtitleFontSizeSp,
                     onValueChange = { subtitleFontSizeSp = it },
                     valueRange = 14f..32f,
+                )
+
+                Text("Background Opacity: ${(subtitleBgOpacity * 100).roundToInt()}%", style = MaterialTheme.typography.bodySmall)
+                Slider(
+                    value = subtitleBgOpacity,
+                    onValueChange = { subtitleBgOpacity = it },
+                    valueRange = 0f..0.95f,
+                )
+
+                Text("Subtitle Position: ${subtitleBottomOffsetDp.roundToInt()} dp", style = MaterialTheme.typography.bodySmall)
+                Slider(
+                    value = subtitleBottomOffsetDp,
+                    onValueChange = { subtitleBottomOffsetDp = it },
+                    valueRange = 16f..140f,
                 )
 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1719,20 +2408,122 @@ fun MatrixVideoPlayerScreen(
         }
     }
 
-    // Stream & Technical Details Dialog
+    // Privacy Consent Dialog before External AI Speech Transcription
+    if (showAiConsentDialog) {
+        AlertDialog(
+            onDismissRequest = { showAiConsentDialog = false },
+            title = { Text("AI Subtitle Privacy Consent") },
+            text = {
+                Text(
+                    "Matrix Wave Player extracts a local audio track and sends it to your configured Speech-to-Text provider only with your permission. Personal media is never uploaded automatically. Continue?",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        aiConsentGranted = true
+                        showAiConsentDialog = false
+                        val entry = activeEntry ?: return@Button
+                        aiTaskJob?.cancel()
+                        aiTaskJob = scope.launch {
+                            aiProcessingStatus = "Preparing audio…"
+                            val res = SubtitleAiEngine.generateAiSubtitles(
+                                context = context,
+                                mediaKey = entry.mediaKey,
+                                uriString = entry.uri,
+                                title = entry.title,
+                                sourceLangHint = subtitlePrefLang,
+                                translateToLanguage = subtitleTargetLang.takeIf { it != subtitlePrefLang },
+                                onProgress = { status -> aiProcessingStatus = status },
+                            )
+                            aiProcessingStatus = null
+                            res.onSuccess { bundle ->
+                                externalCues = bundle.cues
+                                externalSubtitleName = bundle.title
+                                subtitlesVisible = true
+                                subtitleStatusNotice = "AI generated ${bundle.cues.size} cues"
+                            }.onFailure { err ->
+                                subtitleStatusNotice = err.message ?: "AI transcription failed"
+                            }
+                        }
+                    },
+                ) { Text("Allow & Transcribe") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAiConsentDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    // Manual Subtitle Editor Dialog
+    if (showSubtitleEditorDialog && externalCues.isNotEmpty()) {
+        var editedText by remember(externalCues) {
+            mutableStateOf(MatrixSubtitleParser.toSrtString(externalCues))
+        }
+        AlertDialog(
+            onDismissRequest = { showSubtitleEditorDialog = false },
+            title = { Text("Edit Subtitles (SRT)") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = editedText,
+                    onValueChange = { editedText = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(260.dp),
+                    textStyle = MaterialTheme.typography.bodySmall,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val parsed = runCatching { MatrixSubtitleParser.parse(editedText, "edited.srt") }.getOrNull()
+                        if (!parsed.isNullOrEmpty()) {
+                            externalCues = parsed
+                            showSubtitleEditorDialog = false
+                            subtitleStatusNotice = "Updated ${parsed.size} cues"
+                        }
+                    },
+                ) { Text("Apply") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSubtitleEditorDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    // Stream, Codec, FPS, Bitrate, Decoder & Device Capability Details Dialog
     if (showInfoDialog) {
+        val deviceCodecs = remember { DeviceCodecCapabilities.inspectDeviceCodecs() }
+        val ffmpegReady = remember { DeviceCodecCapabilities.isFfmpegAvailable() }
         AlertDialog(
             onDismissRequest = { showInfoDialog = false },
-            title = { Text("Playback Details") },
+            title = { Text("Codec, Telemetry & Capabilities") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Title: ${activeEntry?.title ?: "None"}", style = MaterialTheme.typography.bodySmall)
-                    Text("Type: ${if (isEffectivelyLive) "Live IPTV Stream" else "Local / VOD Video"}", style = MaterialTheme.typography.bodySmall)
-                    observedResolution?.let { Text("Resolution: $it", style = MaterialTheme.typography.bodySmall) }
-                    observedVideoCodec?.let { Text("Video Codec: $it", style = MaterialTheme.typography.bodySmall) }
-                    observedAudioCodec?.let { Text("Audio Codec: $it", style = MaterialTheme.typography.bodySmall) }
-                    observedBitrateKbps?.let { Text("Bitrate: $it kbps", style = MaterialTheme.typography.bodySmall) }
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text("Title: ${activeEntry?.title ?: "None"}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                    Text("Container / Type: ${telemetry.containerLabel} • ${if (isEffectivelyLive) "Live IPTV" else "Local / VOD"}", style = MaterialTheme.typography.bodySmall)
+                    Text("Resolution & FPS: ${telemetry.resolutionLabel} @ ${telemetry.fpsLabel} (${telemetry.hdrMode})", style = MaterialTheme.typography.bodySmall)
+                    Text("Video Codec: ${telemetry.videoCodec ?: observedVideoCodec ?: "—"}", style = MaterialTheme.typography.bodySmall)
+                    Text("Video Decoder: ${telemetry.videoDecoderName ?: "—"} [${telemetry.decoderBadge}]", style = MaterialTheme.typography.bodySmall)
+                    Text("Video Bitrate: ${telemetry.videoBitrateKbps?.let { "$it kbps" } ?: observedBitrateKbps?.let { "$it kbps" } ?: "—"} • Dropped: ${telemetry.droppedFrames}", style = MaterialTheme.typography.bodySmall)
+                    Text("Audio Codec: ${telemetry.audioCodec ?: observedAudioCodec ?: "—"} • ${telemetry.audioSampleRateHz?.let { "${it / 1000f} kHz" } ?: "—"} • ${telemetry.audioChannelLabel}", style = MaterialTheme.typography.bodySmall)
+                    Text("Audio Decoder: ${telemetry.audioDecoderName ?: "—"}", style = MaterialTheme.typography.bodySmall)
+                    Text("FFmpeg Engine: ${if (ffmpegReady) "Active (HW + SW Fallback Ready)" else "System MediaCodec Only"}", style = MaterialTheme.typography.bodySmall, color = palette.secondaryAccent)
+                    Spacer(Modifier.height(6.dp))
+                    Text("Device Video Codec Capabilities:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    deviceCodecs.filter { it.isVideo }.forEach { cap ->
+                        Text(
+                            text = "• ${cap.displayName}: ${cap.badgeLabel}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (cap.isSupported) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
+                        )
+                    }
                     activeEntry?.uri?.let {
+                        Spacer(Modifier.height(4.dp))
                         Text("Source: $it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }
                 }

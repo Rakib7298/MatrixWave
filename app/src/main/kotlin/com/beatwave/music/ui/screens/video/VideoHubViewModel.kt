@@ -7,6 +7,7 @@ package com.beatwave.music.ui.screens.video
 
 import android.content.Context
 import android.content.Intent
+import android.content.IntentSender
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.compose.runtime.Immutable
@@ -14,6 +15,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.beatwave.music.constants.IptvBlockedCategoriesKey
+import com.beatwave.music.constants.IptvChannelSortModeKey
 import com.beatwave.music.constants.IptvDailyCheckedCountKey
 import com.beatwave.music.constants.IptvDailyDeadAlertPendingKey
 import com.beatwave.music.constants.IptvDailyDeadCountKey
@@ -25,6 +27,8 @@ import com.beatwave.music.constants.IptvParentalEnabledKey
 import com.beatwave.music.constants.IptvParentalPinHashKey
 import com.beatwave.music.constants.PrivateVaultAutoLockKey
 import com.beatwave.music.constants.PrivateVaultPinHashKey
+import com.beatwave.music.constants.PrivateVaultPinLengthKey
+import com.beatwave.music.video.vault.VaultMediaLocker
 import com.beatwave.music.utils.dataStore
 import com.beatwave.music.video.PlayableVideoEntry
 import com.beatwave.music.video.VideoSessionHolder
@@ -185,8 +189,11 @@ class VideoHubViewModel @Inject constructor(
     private val _iptvSearchQuery = MutableStateFlow("")
     val iptvSearchQuery: StateFlow<String> = _iptvSearchQuery.asStateFlow()
 
-    private val _channelSortMode = MutableStateFlow(ChannelSortMode.BEST_CONNECTION)
+    private val _channelSortMode = MutableStateFlow(ChannelSortMode.CUSTOM_ORDER)
     val channelSortMode: StateFlow<ChannelSortMode> = _channelSortMode.asStateFlow()
+
+    private val _pendingSystemDeleteIntent = MutableStateFlow<IntentSender?>(null)
+    val pendingSystemDeleteIntent: StateFlow<IntentSender?> = _pendingSystemDeleteIntent.asStateFlow()
 
     private val _selectedGroup = MutableStateFlow<String?>(null)
     val selectedGroup: StateFlow<String?> = _selectedGroup.asStateFlow()
@@ -284,6 +291,10 @@ class VideoHubViewModel @Inject constructor(
     val vaultAutoLock: StateFlow<Boolean> = appContext.dataStore.data
         .map { it[PrivateVaultAutoLockKey] ?: true }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
+    val vaultPinLength: StateFlow<Int> = appContext.dataStore.data
+        .map { (it[PrivateVaultPinLengthKey] ?: 4).coerceIn(4, 6) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 4)
 
     // ===== Daily Automatic IPTV Channel Health Check State =====
 
@@ -416,7 +427,7 @@ class VideoHubViewModel @Inject constructor(
         .combine(MutableStateFlow(Unit)) { list, _ -> LocalVideoScanner.detectDuplicates(list) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    /** Channels visible after enforcing active Parental Control category locks AND hiding vaulted channels. */
+    /** Channels visible after enforcing active Parental Control category locks, enabled status, AND hiding vaulted channels. */
     val visibleChannels: StateFlow<List<IptvChannelEntity>> = combine(
         allChannels,
         parentalControl,
@@ -424,7 +435,8 @@ class VideoHubViewModel @Inject constructor(
         vaultLockedStreamUrls,
     ) { channels, parental, lockedIds, lockedUrls ->
         channels.filterNot { ch ->
-            ch.id in lockedIds ||
+            !ch.isEnabled ||
+                ch.id in lockedIds ||
                 ch.streamUrl in lockedUrls ||
                 (parental.enabled && parental.isCategoryBlocked(ch.groupTitle))
         }
@@ -530,11 +542,14 @@ class VideoHubViewModel @Inject constructor(
             "FAVORITES" -> list = list.filter { it.isFavorite }
         }
         if (query.isNotBlank()) {
-            list = list.filter {
-                it.name.contains(query, ignoreCase = true) ||
-                    it.groupTitle.contains(query, ignoreCase = true) ||
-                    (it.country?.contains(query, ignoreCase = true) == true) ||
-                    (it.language?.contains(query, ignoreCase = true) == true)
+            val cleanQueryNum = query.trim().removePrefix("#").toIntOrNull()
+            list = list.filter { ch ->
+                val chNum = ch.persistentNumber.takeIf { it > 0 } ?: ch.channelNumber
+                (cleanQueryNum != null && chNum == cleanQueryNum) ||
+                    ch.name.contains(query, ignoreCase = true) ||
+                    ch.groupTitle.contains(query, ignoreCase = true) ||
+                    (ch.country?.contains(query, ignoreCase = true) == true) ||
+                    (ch.language?.contains(query, ignoreCase = true) == true)
             }
         }
         ChannelRanking.sort(list, sortMode)
@@ -543,6 +558,16 @@ class VideoHubViewModel @Inject constructor(
     private var probeJob: Job? = null
 
     init {
+        // Restore persisted IPTV channel sort mode
+        viewModelScope.launch {
+            appContext.dataStore.data.map { prefs ->
+                prefs[IptvChannelSortModeKey]?.let { stored ->
+                    ChannelSortMode.entries.firstOrNull { it.name == stored }
+                } ?: ChannelSortMode.CUSTOM_ORDER
+            }.collect { mode ->
+                _channelSortMode.value = mode
+            }
+        }
         // Watch MediaStore video changes incrementally so newly added/deleted videos sync automatically
         viewModelScope.launch {
             LocalVideoScanner.observeMediaStoreChanges(appContext).collect {
@@ -588,6 +613,35 @@ class VideoHubViewModel @Inject constructor(
 
     fun setChannelSortMode(mode: ChannelSortMode) {
         _channelSortMode.value = mode
+        viewModelScope.launch {
+            appContext.dataStore.edit { prefs ->
+                prefs[IptvChannelSortModeKey] = mode.name
+            }
+        }
+    }
+
+    fun setChannelPersistentNumber(channelId: String, number: Int) {
+        viewModelScope.launch {
+            repository.setChannelPersistentNumber(channelId, number)
+            _statusBanner.value = "Channel #$number updated"
+        }
+    }
+
+    fun setChannelEnabled(channelId: String, enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setChannelEnabled(channelId, enabled)
+        }
+    }
+
+    fun deleteAllMissingChannels() {
+        viewModelScope.launch {
+            repository.deleteAllMissingChannels()
+            _statusBanner.value = "Missing channels removed"
+        }
+    }
+
+    fun clearPendingSystemDeleteIntent() {
+        _pendingSystemDeleteIntent.value = null
     }
 
     fun setSelectedGroup(group: String?) {
@@ -1112,12 +1166,13 @@ class VideoHubViewModel @Inject constructor(
 
     fun setVaultPin(pin: String) {
         val clean = pin.trim()
-        if (clean.length < 4) return
+        if (clean.length !in 4..6) return
         viewModelScope.launch {
             appContext.dataStore.edit { prefs ->
                 prefs[PrivateVaultPinHashKey] = hashVaultPin(clean)
+                prefs[PrivateVaultPinLengthKey] = clean.length
             }
-            _statusBanner.value = "Private Vault PIN saved"
+            _statusBanner.value = "Private Vault PIN saved (${clean.length} digits)"
         }
     }
 
@@ -1133,33 +1188,78 @@ class VideoHubViewModel @Inject constructor(
         lockLocalVideosToVault(listOf(video), category)
     }
 
+    /**
+     * Encrypts local video files into app-private `matrix_vault/` storage (`vault://<vaultId>`),
+     * deletes the public MediaStore copies (or requests one-tap system permission via
+     * [pendingSystemDeleteIntent] on Android 11+) so they never appear in Device Gallery or
+     * external media players, and can ONLY be unlocked inside Matrix Wave Vault.
+     */
     fun lockLocalVideosToVault(videos: List<LocalVideoItem>, category: String) {
         if (videos.isEmpty()) return
         val cleanCat = category.trim().ifBlank { "Personal" }
         viewModelScope.launch {
-            val entities = videos.map { v ->
-                PrivateVaultItemEntity(
-                    mediaType = VaultMediaTypes.VIDEO,
-                    category = cleanCat,
-                    title = v.title,
-                    uri = v.uri,
-                    subtitle = listOfNotNull(
-                        v.folderName.takeIf { it.isNotBlank() },
-                        v.resolutionLabel.takeIf { it.isNotBlank() },
-                    ).joinToString(" • "),
-                    thumbnailUrl = null,
-                    channelId = null,
-                    durationMs = v.durationMs,
-                    sizeBytes = v.sizeBytes,
-                    isLive = false,
+            var lockedCount = 0
+            var dupCount = 0
+            var lastIntent: IntentSender? = null
+
+            for (v in videos) {
+                val existingDup = repository.findVaultDuplicate(v.uri)
+                if (existingDup != null) {
+                    dupCount++
+                    continue
+                }
+                val vaultId = java.util.UUID.randomUUID().toString()
+                val ingestResult = VaultMediaLocker.lockLocalMediaToVault(
+                    context = appContext,
+                    sourceUriStr = v.uri,
+                    vaultId = vaultId,
+                    removeOriginalFromDevice = true,
                 )
+                val artifact = ingestResult.getOrNull()
+                if (artifact != null) {
+                    val contentDup = repository.findVaultDuplicate(artifact.vaultUri, contentHash = artifact.contentHash)
+                    if (contentDup != null) {
+                        VaultMediaLocker.deleteEncryptedVaultFile(appContext, artifact.vaultUri)
+                        dupCount++
+                        continue
+                    }
+                    if (artifact.pendingSystemDeleteIntent != null) {
+                        lastIntent = artifact.pendingSystemDeleteIntent
+                    }
+                    val added = repository.lockItemToVault(
+                        PrivateVaultItemEntity(
+                            id = vaultId,
+                            mediaType = VaultMediaTypes.VIDEO,
+                            category = cleanCat,
+                            title = v.title,
+                            uri = artifact.vaultUri,
+                            subtitle = listOfNotNull(
+                                v.folderName.takeIf { it.isNotBlank() },
+                                artifact.resolution ?: v.resolutionLabel.takeIf { it.isNotBlank() },
+                            ).joinToString(" • "),
+                            thumbnailUrl = null,
+                            channelId = null,
+                            durationMs = if (artifact.durationMs > 0L) artifact.durationMs else v.durationMs,
+                            sizeBytes = if (artifact.sizeBytes > 0L) artifact.sizeBytes else v.sizeBytes,
+                            isLive = false,
+                            resolution = artifact.resolution,
+                            contentHash = artifact.contentHash,
+                        ),
+                    )
+                    if (added) lockedCount++
+                }
             }
-            repository.lockItemsToVault(entities)
-            _statusBanner.value = if (entities.size == 1) {
-                "Moved '${entities.first().title}' to Private Vault ($cleanCat)"
-            } else {
-                "Moved ${entities.size} videos to Private Vault ($cleanCat)"
+            if (lastIntent != null) {
+                _pendingSystemDeleteIntent.value = lastIntent
             }
+            scanLocalVideos()
+            _statusBanner.value = buildString {
+                if (lockedCount > 0) append("Locked $lockedCount video(s) into Device-Encrypted Vault ($cleanCat)")
+                if (dupCount > 0) {
+                    if (isNotEmpty()) append(" • ")
+                    append("$dupCount duplicate(s) skipped")
+                }
+            }.ifBlank { "No new videos locked" }
         }
     }
 
@@ -1187,67 +1287,189 @@ class VideoHubViewModel @Inject constructor(
                     sizeBytes = 0L,
                     isLive = ch.isLiveStream,
                     isFavorite = ch.isFavorite,
+                    resolution = ch.resolution,
+                    videoCodec = ch.videoCodec,
+                    audioCodec = ch.audioCodec,
+                    sourcePlaylistId = ch.playlistId,
+                    originalGroupTitle = ch.groupTitle,
                 )
             }
-            repository.lockItemsToVault(entities)
-            _statusBanner.value = if (entities.size == 1) {
+            val inserted = repository.lockItemsToVault(entities)
+            _statusBanner.value = if (inserted == 0) {
+                "Channel(s) already exist in Private Vault"
+            } else if (inserted == 1) {
                 "Locked '${entities.first().title}' into Private Vault ($cleanCat)"
             } else {
-                "Locked ${entities.size} channels into Private Vault ($cleanCat)"
+                "Locked $inserted channels into Private Vault ($cleanCat)"
             }
         }
     }
 
     fun importSafVideoToVault(context: Context, uri: Uri, category: String) {
+        importSafVideosToVault(context, listOf(uri), category)
+    }
+
+    fun importSafVideosToVault(context: Context, uris: List<Uri>, category: String) {
+        if (uris.isEmpty()) return
         val cleanCat = category.trim().ifBlank { "Personal" }
         viewModelScope.launch {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                )
-            }
-            var title = uri.lastPathSegment ?: "Private Video"
-            var sizeBytes = 0L
-            runCatching {
-                context.contentResolver.query(
-                    uri,
-                    arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
-                    null,
-                    null,
-                    null,
-                )?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                        if (nameIdx >= 0) {
-                            cursor.getString(nameIdx)?.takeIf { it.isNotBlank() }?.let { title = it }
-                        }
-                        val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
-                        if (sizeIdx >= 0) {
-                            sizeBytes = cursor.getLong(sizeIdx).coerceAtLeast(0L)
+            var imported = 0
+            var duplicates = 0
+            var lastDeleteIntent: IntentSender? = null
+
+            for (uri in uris) {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
+                }
+                var title = uri.lastPathSegment ?: "Private Video"
+                var sizeBytes = 0L
+                runCatching {
+                    context.contentResolver.query(
+                        uri,
+                        arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                        null,
+                        null,
+                        null,
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (nameIdx >= 0) {
+                                cursor.getString(nameIdx)?.takeIf { it.isNotBlank() }?.let { title = it }
+                            }
+                            val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                            if (sizeIdx >= 0) {
+                                sizeBytes = cursor.getLong(sizeIdx).coerceAtLeast(0L)
+                            }
                         }
                     }
                 }
+
+                val vaultId = java.util.UUID.randomUUID().toString()
+                val ingest = VaultMediaLocker.lockLocalMediaToVault(
+                    context = appContext,
+                    sourceUriStr = uri.toString(),
+                    vaultId = vaultId,
+                    removeOriginalFromDevice = true,
+                ).getOrNull()
+
+                if (ingest != null) {
+                    if (repository.findVaultDuplicate(ingest.vaultUri, contentHash = ingest.contentHash) != null) {
+                        VaultMediaLocker.deleteEncryptedVaultFile(appContext, ingest.vaultUri)
+                        duplicates++
+                        continue
+                    }
+                    if (ingest.pendingSystemDeleteIntent != null) {
+                        lastDeleteIntent = ingest.pendingSystemDeleteIntent
+                    }
+                    val ok = repository.lockItemToVault(
+                        PrivateVaultItemEntity(
+                            id = vaultId,
+                            mediaType = VaultMediaTypes.VIDEO,
+                            category = cleanCat,
+                            title = title.substringBeforeLast('.').ifBlank { title },
+                            uri = ingest.vaultUri,
+                            subtitle = listOfNotNull("Device-Locked", ingest.resolution).joinToString(" • "),
+                            sizeBytes = if (ingest.sizeBytes > 0L) ingest.sizeBytes else sizeBytes,
+                            durationMs = ingest.durationMs,
+                            resolution = ingest.resolution,
+                            contentHash = ingest.contentHash,
+                            isLive = false,
+                        ),
+                    )
+                    if (ok) imported++
+                }
             }
-            repository.lockItemToVault(
-                PrivateVaultItemEntity(
-                    mediaType = VaultMediaTypes.VIDEO,
-                    category = cleanCat,
-                    title = title.substringBeforeLast('.').ifBlank { title },
-                    uri = uri.toString(),
-                    subtitle = "Imported • $cleanCat",
-                    sizeBytes = sizeBytes,
-                    isLive = false,
-                ),
-            )
-            _statusBanner.value = "Added to Private Vault ($cleanCat)"
+            if (lastDeleteIntent != null) {
+                _pendingSystemDeleteIntent.value = lastDeleteIntent
+            }
+            scanLocalVideos()
+            _statusBanner.value = buildString {
+                if (imported > 0) append("Encrypted & locked $imported file(s) into Vault ($cleanCat)")
+                if (duplicates > 0) {
+                    if (isNotEmpty()) append(" • ")
+                    append("$duplicates duplicate(s) skipped")
+                }
+            }.ifBlank { "Import failed" }
         }
     }
 
     fun unlockVaultItem(item: PrivateVaultItemEntity) {
         viewModelScope.launch {
+            if (VaultMediaLocker.isVaultUri(item.uri)) {
+                val restored = VaultMediaLocker.unlockAndRestoreToDevice(
+                    context = appContext,
+                    vaultUri = item.uri,
+                    title = item.title,
+                )
+                if (restored.isFailure) {
+                    _statusBanner.value = "Failed to decrypt '${item.title}': ${restored.exceptionOrNull()?.message}"
+                    return@launch
+                }
+            }
             repository.unlockVaultItem(item.id)
-            _statusBanner.value = "Restored '${item.title}' from Private Vault"
+            scanLocalVideos()
+            _statusBanner.value = "Unlocked & restored '${item.title}' to device library"
+        }
+    }
+
+    fun deleteVaultItemPermanently(item: PrivateVaultItemEntity) {
+        viewModelScope.launch {
+            VaultMediaLocker.deleteEncryptedVaultFile(appContext, item.uri)
+            repository.unlockVaultItem(item.id)
+            _statusBanner.value = "Permanently removed '${item.title}' from Vault"
+        }
+    }
+
+    fun renameVaultItem(itemId: String, newTitle: String, notes: String? = null) {
+        viewModelScope.launch {
+            repository.renameVaultItem(itemId, newTitle, notes)
+            _statusBanner.value = "Vault item updated"
+        }
+    }
+
+    fun reorderVaultItems(orderedIds: List<String>) {
+        viewModelScope.launch {
+            repository.reorderVaultItems(orderedIds)
+        }
+    }
+
+    fun renameVaultCategory(category: PrivateVaultCategoryEntity, newName: String) {
+        viewModelScope.launch {
+            repository.renameVaultCategory(category, newName)
+            _statusBanner.value = "Category renamed to '$newName'"
+        }
+    }
+
+    fun exportVaultBackup(context: Context, destinationUri: Uri) {
+        viewModelScope.launch {
+            val json = repository.exportVaultMetadataJson()
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(destinationUri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    } != null
+                }.getOrDefault(false)
+            }
+            _statusBanner.value = if (ok) "Vault metadata backup exported" else "Failed to export Vault backup"
+        }
+    }
+
+    fun importVaultBackup(context: Context, sourceUri: Uri) {
+        viewModelScope.launch {
+            val raw = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(sourceUri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                }.getOrNull()
+            }
+            if (raw.isNullOrBlank()) {
+                _statusBanner.value = "Could not read Vault backup file"
+                return@launch
+            }
+            val count = runCatching { repository.importVaultMetadataJson(raw) }.getOrDefault(0)
+            _statusBanner.value = "Imported $count item(s) into Private Vault"
         }
     }
 
@@ -1297,8 +1519,10 @@ class VideoHubViewModel @Inject constructor(
                 isLiveIptv = item.mediaType == VaultMediaTypes.IPTV_CHANNEL && item.isLive,
                 channelId = item.channelId,
                 durationMs = item.durationMs,
-                resumePositionMs = 0L,
+                resumePositionMs = item.resumePositionMs,
                 isPrivateVault = true,
+                persistentNumber = item.itemNumber.takeIf { it > 0 },
+                vaultItemId = item.id,
             )
         }
         sessionHolder.openEntries(entries, safeIdx)

@@ -177,6 +177,7 @@ val IptvParentalPinHashKey = stringPreferencesKey("iptvParentalPinHash")
 val IptvBlockedCategoriesKey = stringPreferencesKey("iptvBlockedCategories")
 val VideoPlayerThemeIconColorKey = booleanPreferencesKey("videoPlayerThemeIconColor")
 val PrivateVaultPinHashKey = stringPreferencesKey("privateVaultPinHash")
+val PrivateVaultPinLengthKey = intPreferencesKey("privateVaultPinLength")
 val PrivateVaultAutoLockKey = booleanPreferencesKey("privateVaultAutoLock")
 val IptvDailyHealthCheckEnabledKey = booleanPreferencesKey("iptvDailyHealthCheckEnabled")
 val IptvLastDailyHealthCheckAtKey = longPreferencesKey("iptvLastDailyHealthCheckAt")
@@ -185,6 +186,31 @@ val IptvDailyOnlineCountKey = intPreferencesKey("iptvDailyOnlineCount")
 val IptvDailyDeadCountKey = intPreferencesKey("iptvDailyDeadCount")
 val IptvDailyTimeoutCountKey = intPreferencesKey("iptvDailyTimeoutCount")
 val IptvDailyDeadAlertPendingKey = booleanPreferencesKey("iptvDailyDeadAlertPending")
+
+// V2 Universal Video Engine, Persistent IPTV Registry & Advanced Subtitle/AI preferences
+val VideoDecoderModeKey = stringPreferencesKey("videoDecoderMode") // AUTO | HARDWARE | SOFTWARE_FFMPEG
+val VideoBackgroundAudioKey = booleanPreferencesKey("videoBackgroundAudio")
+val VideoAutoPipKey = booleanPreferencesKey("videoAutoPip")
+val IptvChannelSortModeKey = stringPreferencesKey("iptvChannelSortMode")
+
+// Advanced Subtitle Discovery & AI Translation/Transcription settings
+val SubtitleAutoActivateKey = booleanPreferencesKey("subtitleAutoActivate")
+val SubtitlePreferredLanguageKey = stringPreferencesKey("subtitlePreferredLanguage")
+val SubtitleTargetLanguageKey = stringPreferencesKey("subtitleTargetLanguage")
+val SubtitleProviderEnabledKey = booleanPreferencesKey("subtitleProviderEnabled")
+val SubtitleOpenSubtitlesApiKey = stringPreferencesKey("subtitleOpenSubtitlesApiKey")
+val SubtitleAiSttProviderKey = stringPreferencesKey("subtitleAiSttProvider") // OPENAI_WHISPER | GROQ_WHISPER | LOCAL_WHISPER | CUSTOM
+val SubtitleAiSttBaseUrlKey = stringPreferencesKey("subtitleAiSttBaseUrl")
+val SubtitleAiSttApiKey = stringPreferencesKey("subtitleAiSttApiKey")
+val SubtitleAiSttModelKey = stringPreferencesKey("subtitleAiSttModel")
+val SubtitleAiConsentGrantedKey = booleanPreferencesKey("subtitleAiConsentGranted")
+val SubtitleFontSizeSpKey = floatPreferencesKey("subtitleFontSizeSp")
+val SubtitleBgOpacityKey = floatPreferencesKey("subtitleBgOpacity")
+val SubtitleVerticalPosKey = floatPreferencesKey("subtitleVerticalPos")
+val SubtitleColorPresetKey = stringPreferencesKey("subtitleColorPreset")
+val SubtitleShowDualKey = booleanPreferencesKey("subtitleShowDual")
+val SubtitleAiTotalRequestsKey = intPreferencesKey("subtitleAiTotalRequests")
+val SubtitleAiTotalTokensKey = longPreferencesKey("subtitleAiTotalTokens")
 /** Folder paths (LocalFolderIndex.Folder.path) excluded from local scanning, joined by "". Empty = nothing excluded. */
 val LocalExcludedFoldersKey = stringPreferencesKey("localExcludedFolders") // delimiter-joined paths; see LocalFolderExclusion.kt
 val ListenBrainzEnabledKey = booleanPreferencesKey("listenbrainz_enabled")

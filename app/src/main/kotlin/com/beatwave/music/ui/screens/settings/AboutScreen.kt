@@ -205,11 +205,11 @@ fun AboutScreen(
 
         // Source & Open-Source Attribution Section
         Material3SettingsGroup(
-            title = "Matrix Wave",
+            title = "Matrix Wave Player",
             items = listOf(
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.github),
-                    title = { Text("Matrix Wave Repository") },
+                    title = { Text("Matrix Wave Player Repository") },
                     description = { Text("https://github.com/Rakib7298/MatrixWave") },
                     onClick = { uriHandler.safeOpenUri(context, "https://github.com/Rakib7298/MatrixWave") }
                 ),

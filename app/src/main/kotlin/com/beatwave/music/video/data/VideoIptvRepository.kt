@@ -80,7 +80,27 @@ class VideoIptvRepository @Inject constructor(
             validCount = report.channels.size,
             invalidCount = report.invalidEntryCount,
         )
-        val entities = report.channels.mapIndexed { idx, ch ->
+        val existingChannels = dao.getAllChannelsSnapshot()
+        val usedNumbers = existingChannels.mapNotNull {
+            it.persistentNumber.takeIf { n -> n > 0 } ?: it.channelNumber?.takeIf { n -> n > 0 }
+        }.toHashSet()
+        var nextNum = (usedNumbers.maxOrNull() ?: 0) + 1
+        var nextOrder = dao.getMaxChannelCustomOrder() + 1
+
+        val entities = report.channels.map { ch ->
+            val assignedNum = if (ch.channelNumber != null && ch.channelNumber > 0 && usedNumbers.add(ch.channelNumber)) {
+                ch.channelNumber
+            } else {
+                while (usedNumbers.contains(nextNum)) nextNum++
+                usedNumbers.add(nextNum)
+                nextNum++
+            }
+            val stableKey = PlaylistSyncEngine.buildStableChannelKey(
+                tvgId = ch.tvgId,
+                name = ch.name,
+                groupTitle = ch.groupTitle,
+                streamUrl = ch.streamUrl,
+            )
             IptvChannelEntity(
                 playlistId = playlist.id,
                 name = ch.name,
@@ -89,11 +109,19 @@ class VideoIptvRepository @Inject constructor(
                 groupTitle = ch.groupTitle,
                 country = ch.country,
                 language = ch.language,
-                channelNumber = ch.channelNumber,
+                channelNumber = assignedNum,
                 tvgId = ch.tvgId,
                 isLiveStream = ch.isLiveStream,
-                customOrder = idx,
+                customOrder = nextOrder++,
                 addedAt = now,
+                stableKey = stableKey,
+                persistentNumber = assignedNum,
+                favoriteOrder = null,
+                isEnabled = true,
+                isMissing = false,
+                missingSince = null,
+                lastUpdatedAt = now,
+                httpHeadersJson = com.beatwave.music.video.engine.UniversalVideoPlayerFactory.encodeHeadersJson(ch.httpHeaders),
             )
         }
         dao.applyPlaylistSyncTransaction(
@@ -123,10 +151,14 @@ class VideoIptvRepository @Inject constructor(
         return fetched.fold(
             onSuccess = { preview ->
                 val existing = dao.getChannelsForPlaylist(playlist.id)
+                val globalMaxNum = dao.getMaxPersistentChannelNumber()
+                val globalMaxOrder = dao.getMaxChannelCustomOrder()
                 val diff = PlaylistSyncEngine.computeChannelDiff(
                     playlist = playlist,
                     existingChannels = existing,
                     parsedChannels = preview.report.channels,
+                    globalMaxPersistentNumber = globalMaxNum,
+                    globalMaxCustomOrder = globalMaxOrder,
                 )
                 val totalAfter = (existing.size - diff.removedCount + diff.addedCount).coerceAtLeast(diff.channelsToUpsert.size)
                 val updatedPlaylist = playlist.copy(
@@ -209,13 +241,28 @@ class VideoIptvRepository @Inject constructor(
     }
 
     suspend fun setChannelFavorite(channelId: String, favorite: Boolean) {
-        dao.setChannelFavorite(channelId, favorite)
+        val favOrder = if (favorite) dao.getMaxChannelFavoriteOrder() + 1 else null
+        dao.setChannelFavoriteWithOrder(channelId, favorite, favOrder)
     }
 
     suspend fun reorderFavoriteChannels(orderedChannelIds: List<String>) {
-        orderedChannelIds.forEachIndexed { index, id ->
-            dao.setChannelOrder(id, index)
-        }
+        dao.reorderFavoriteChannelsTransaction(orderedChannelIds)
+    }
+
+    suspend fun reorderChannels(orderedChannelIds: List<String>) {
+        dao.reorderChannelsTransaction(orderedChannelIds)
+    }
+
+    suspend fun setChannelPersistentNumber(channelId: String, number: Int) {
+        if (number > 0) dao.setChannelPersistentNumber(channelId, number)
+    }
+
+    suspend fun setChannelEnabled(channelId: String, enabled: Boolean) {
+        dao.setChannelEnabled(channelId, enabled)
+    }
+
+    suspend fun deleteAllMissingChannels() {
+        dao.deleteAllMissingChannels()
     }
 
     suspend fun probeSingleChannel(channel: IptvChannelEntity): ChannelProbeResult {
@@ -316,22 +363,61 @@ class VideoIptvRepository @Inject constructor(
         dao.deleteLocalVideoPlaylist(playlistId)
     }
 
-    // ===== Private Channel & Video Vault =====
+    // ===== Private Channel & Video Vault (Dictionary-Based + Device Lock) =====
 
-    suspend fun lockItemToVault(item: PrivateVaultItemEntity) {
-        dao.upsertVaultItem(item)
+    suspend fun findVaultDuplicate(
+        uri: String,
+        channelId: String? = null,
+        contentHash: String? = null,
+    ): PrivateVaultItemEntity? {
+        dao.findVaultItemByUri(uri)?.let { return it }
+        if (!channelId.isNullOrBlank()) dao.findVaultItemByChannelId(channelId)?.let { return it }
+        if (!contentHash.isNullOrBlank()) dao.findVaultItemByContentHash(contentHash)?.let { return it }
+        return null
+    }
+
+    suspend fun lockItemToVault(item: PrivateVaultItemEntity): Boolean {
+        val dup = findVaultDuplicate(item.uri, item.channelId, item.contentHash)
+        if (dup != null) return false
+        val nextNum = dao.getMaxVaultItemNumber() + 1
+        val nextOrder = dao.getMaxVaultCustomOrder() + 1
+        val nextFavOrder = if (item.isFavorite) dao.getMaxVaultFavoriteOrder() + 1 else null
+        dao.upsertVaultItem(
+            item.copy(
+                itemNumber = if (item.itemNumber > 0) item.itemNumber else nextNum,
+                customOrder = nextOrder,
+                favoriteOrder = nextFavOrder,
+            ),
+        )
         // Scrub public playback history entry for this URI/channel so it stays completely private
         dao.deleteHistoryItem(item.uri)
         item.channelId?.let { cid -> dao.deleteHistoryItem("iptv:$cid") }
+        return true
     }
 
-    suspend fun lockItemsToVault(items: List<PrivateVaultItemEntity>) {
-        if (items.isEmpty()) return
-        items.chunked(200).forEach { batch -> dao.upsertVaultItems(batch) }
-        items.forEach { item ->
+    suspend fun lockItemsToVault(items: List<PrivateVaultItemEntity>): Int {
+        if (items.isEmpty()) return 0
+        var nextNum = dao.getMaxVaultItemNumber() + 1
+        var nextOrder = dao.getMaxVaultCustomOrder() + 1
+        var nextFav = dao.getMaxVaultFavoriteOrder() + 1
+        val toInsert = mutableListOf<PrivateVaultItemEntity>()
+        for (item in items) {
+            if (findVaultDuplicate(item.uri, item.channelId, item.contentHash) != null) continue
+            toInsert.add(
+                item.copy(
+                    itemNumber = if (item.itemNumber > 0) item.itemNumber else nextNum++,
+                    customOrder = nextOrder++,
+                    favoriteOrder = if (item.isFavorite) nextFav++ else null,
+                ),
+            )
+        }
+        if (toInsert.isEmpty()) return 0
+        toInsert.chunked(200).forEach { batch -> dao.upsertVaultItems(batch) }
+        toInsert.forEach { item ->
             dao.deleteHistoryItem(item.uri)
             item.channelId?.let { cid -> dao.deleteHistoryItem("iptv:$cid") }
         }
+        return toInsert.size
     }
 
     suspend fun unlockVaultItem(itemId: String) {
@@ -342,26 +428,136 @@ class VideoIptvRepository @Inject constructor(
         dao.updateVaultItemCategory(itemId, category.trim().ifBlank { "Personal" })
     }
 
+    suspend fun renameVaultItem(itemId: String, newTitle: String, notes: String? = null) {
+        val clean = newTitle.trim()
+        if (clean.isNotEmpty()) {
+            dao.updateVaultItemTitleAndNotes(itemId, clean, notes?.trim()?.takeIf { it.isNotEmpty() })
+        }
+    }
+
     suspend fun setVaultItemFavorite(itemId: String, favorite: Boolean) {
-        dao.setVaultItemFavorite(itemId, favorite)
+        val favOrder = if (favorite) dao.getMaxVaultFavoriteOrder() + 1 else null
+        dao.setVaultItemFavoriteWithOrder(itemId, favorite, favOrder)
+    }
+
+    suspend fun reorderVaultItems(orderedItemIds: List<String>) {
+        dao.reorderVaultItemsTransaction(orderedItemIds)
     }
 
     suspend fun touchVaultItemPlayed(itemId: String) {
         dao.touchVaultItemPlayed(itemId, System.currentTimeMillis())
     }
 
+    suspend fun updateVaultItemResume(itemId: String, positionMs: Long) {
+        dao.updateVaultItemResume(itemId, positionMs.coerceAtLeast(0L), System.currentTimeMillis())
+    }
+
     suspend fun createVaultCategory(name: String, mediaType: String): PrivateVaultCategoryEntity {
+        val clean = name.trim().ifBlank { if (mediaType == VaultMediaTypes.IPTV_CHANNEL) "Private TV" else "Personal" }
+        dao.findVaultCategoryByName(mediaType, clean)?.let { return it }
         val entity = PrivateVaultCategoryEntity(
-            name = name.trim().ifBlank { if (mediaType == VaultMediaTypes.IPTV_CHANNEL) "Private TV" else "Personal" },
+            name = clean,
             mediaType = mediaType,
         )
         dao.upsertVaultCategory(entity)
         return entity
     }
 
+    suspend fun renameVaultCategory(category: PrivateVaultCategoryEntity, newName: String) {
+        val clean = newName.trim()
+        if (clean.isBlank() || clean.equals(category.name, ignoreCase = true)) return
+        dao.renameVaultCategory(category.id, clean)
+        dao.reassignVaultItemsCategory(category.mediaType, category.name, clean)
+    }
+
     suspend fun deleteVaultCategory(category: PrivateVaultCategoryEntity) {
         val fallback = if (category.mediaType == VaultMediaTypes.IPTV_CHANNEL) "Private TV" else "Personal"
         dao.reassignVaultItemsCategory(category.mediaType, category.name, fallback)
         dao.deleteVaultCategory(category.id)
+    }
+
+    suspend fun exportVaultMetadataJson(): String {
+        val items = dao.getAllVaultItemsSnapshot()
+        val categories = dao.getAllVaultCategoriesSnapshot()
+        val root = org.json.JSONObject()
+        root.put("version", 2)
+        root.put("exportedAt", System.currentTimeMillis())
+        val catArr = org.json.JSONArray()
+        categories.forEach { cat ->
+            catArr.put(
+                org.json.JSONObject().apply {
+                    put("id", cat.id)
+                    put("name", cat.name)
+                    put("mediaType", cat.mediaType)
+                    put("createdAt", cat.createdAt)
+                },
+            )
+        }
+        root.put("categories", catArr)
+        val itemArr = org.json.JSONArray()
+        items.forEach { item ->
+            itemArr.put(
+                org.json.JSONObject().apply {
+                    put("id", item.id)
+                    put("mediaType", item.mediaType)
+                    put("category", item.category)
+                    put("title", item.title)
+                    put("uri", item.uri)
+                    put("subtitle", item.subtitle)
+                    put("thumbnailUrl", item.thumbnailUrl)
+                    put("channelId", item.channelId)
+                    put("durationMs", item.durationMs)
+                    put("sizeBytes", item.sizeBytes)
+                    put("isLive", item.isLive)
+                    put("isFavorite", item.isFavorite)
+                    put("itemNumber", item.itemNumber)
+                    put("customOrder", item.customOrder)
+                    put("notes", item.notes)
+                },
+            )
+        }
+        root.put("items", itemArr)
+        return root.toString(2)
+    }
+
+    suspend fun importVaultMetadataJson(rawJson: String): Int {
+        val root = org.json.JSONObject(rawJson)
+        val catArr = root.optJSONArray("categories")
+        if (catArr != null) {
+            for (i in 0 until catArr.length()) {
+                val o = catArr.optJSONObject(i) ?: continue
+                val name = o.optString("name").trim()
+                val mediaType = o.optString("mediaType", VaultMediaTypes.VIDEO)
+                if (name.isNotEmpty()) createVaultCategory(name, mediaType)
+            }
+        }
+        val itemArr = root.optJSONArray("items") ?: return 0
+        val parsed = mutableListOf<PrivateVaultItemEntity>()
+        for (i in 0 until itemArr.length()) {
+            val o = itemArr.optJSONObject(i) ?: continue
+            val uri = o.optString("uri").trim()
+            val title = o.optString("title").trim()
+            if (uri.isEmpty() || title.isEmpty()) continue
+            parsed.add(
+                PrivateVaultItemEntity(
+                    id = o.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
+                    mediaType = o.optString("mediaType", VaultMediaTypes.VIDEO),
+                    category = o.optString("category", "Personal"),
+                    title = title,
+                    uri = uri,
+                    subtitle = o.optString("subtitle").takeIf { it.isNotBlank() && it != "null" },
+                    thumbnailUrl = o.optString("thumbnailUrl").takeIf { it.isNotBlank() && it != "null" },
+                    channelId = o.optString("channelId").takeIf { it.isNotBlank() && it != "null" },
+                    durationMs = o.optLong("durationMs", 0L),
+                    sizeBytes = o.optLong("sizeBytes", 0L),
+                    isLive = o.optBoolean("isLive", false),
+                    isFavorite = o.optBoolean("isFavorite", false),
+                    itemNumber = o.optInt("itemNumber", 0),
+                    customOrder = o.optInt("customOrder", 0),
+                    notes = o.optString("notes").takeIf { it.isNotBlank() && it != "null" },
+                ),
+            )
+        }
+        return lockItemsToVault(parsed)
     }
 }

@@ -258,7 +258,7 @@ fun IptvMenuScreen(
 
     val statusTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val topBarClearance = statusTopPadding + 62.dp
+    val topBarClearance = statusTopPadding + 70.dp
     val bottomClearance = navBarBottom + 96.dp
 
     fun openChannelList(
@@ -1341,10 +1341,7 @@ fun IptvMenuScreen(
                     }
                 },
                 onAddClick = { navController.navigate("video/add_playlist") },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                modifier = Modifier.align(Alignment.TopCenter),
             )
 
             // Section-Aware Floating Liquid Glass IPTV Bottom Navigation (IPTV · Favorites · History · Playlists + Search)
@@ -1462,7 +1459,7 @@ fun IptvMenuScreen(
                             viewModel.setSelectedGroup(null)
                             viewModel.setSelectedPlaylistId(null)
                             viewModel.setAvailabilityFilter("ALL")
-                            viewModel.setChannelSortMode(ChannelSortMode.BEST_CONNECTION)
+                            viewModel.setChannelSortMode(ChannelSortMode.CUSTOM_ORDER)
                             viewModel.setHideOfflineChannels(false)
                         },
                     ) { Text("Reset") }

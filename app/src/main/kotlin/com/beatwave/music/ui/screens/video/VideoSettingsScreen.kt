@@ -49,14 +49,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
+import com.beatwave.music.constants.SubtitleAutoActivateKey
+import com.beatwave.music.constants.SubtitleOpenSubtitlesApiKey
+import com.beatwave.music.constants.SubtitlePreferredLanguageKey
+import com.beatwave.music.constants.VideoAutoPipKey
 import com.beatwave.music.constants.VideoAutoSyncEnabledKey
 import com.beatwave.music.constants.VideoAutoSyncIntervalHoursKey
+import com.beatwave.music.constants.VideoBackgroundAudioKey
+import com.beatwave.music.constants.VideoDecoderModeKey
 import com.beatwave.music.constants.VideoDefaultSortKey
 import com.beatwave.music.constants.VideoGesturesEnabledKey
 import com.beatwave.music.constants.VideoPlayerThemeIconColorKey
 import com.beatwave.music.constants.VideoResumePlaybackKey
 import com.beatwave.music.ui.component.MatrixGlassCard
 import com.beatwave.music.utils.rememberPreference
+import com.beatwave.music.video.engine.DeviceCodecCapabilities
+import com.beatwave.music.video.engine.VideoDecoderMode
 import com.beatwave.music.video.local.LocalVideoSortMode
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,6 +79,13 @@ fun VideoSettingsScreen(
     var gesturesEnabled by rememberPreference(VideoGesturesEnabledKey, defaultValue = true)
     var videoPlayerThemeIcons by rememberPreference(VideoPlayerThemeIconColorKey, defaultValue = true)
     var defaultSortName by rememberPreference(VideoDefaultSortKey, defaultValue = LocalVideoSortMode.DATE.name)
+    var decoderModeKey by rememberPreference(VideoDecoderModeKey, defaultValue = VideoDecoderMode.AUTO.key)
+    var backgroundAudio by rememberPreference(VideoBackgroundAudioKey, defaultValue = false)
+    var autoPip by rememberPreference(VideoAutoPipKey, defaultValue = true)
+    var subtitleAutoActivate by rememberPreference(SubtitleAutoActivateKey, defaultValue = true)
+    var subtitlePreferredLang by rememberPreference(SubtitlePreferredLanguageKey, defaultValue = "en")
+    var openSubtitlesKey by rememberPreference(SubtitleOpenSubtitlesApiKey, defaultValue = "")
+    val ffmpegAvailable = remember { DeviceCodecCapabilities.isFfmpegAvailable() }
 
     val excludedFolders by viewModel.excludedFolders.collectAsState()
     val playlists by viewModel.playlists.collectAsState()
@@ -298,6 +313,119 @@ fun VideoSettingsScreen(
                                 label = { Text(mode.label) },
                             )
                         }
+                    }
+                }
+            }
+
+            // Universal Video Engine & Decoder Fallback
+            MatrixGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "Universal Video Engine",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = if (ffmpegAvailable) {
+                            "FFmpeg Software Extension: Active (HW + SW automatic fallback enabled)"
+                        } else {
+                            "System MediaCodec engine active"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(VideoDecoderMode.entries) { mode ->
+                            FilterChip(
+                                selected = decoderModeKey == mode.key,
+                                onClick = { decoderModeKey = mode.key },
+                                label = { Text(mode.label) },
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Background Audio Playback", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "Keep playing video audio when app goes to background",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = backgroundAudio, onCheckedChange = { backgroundAudio = it })
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Auto Picture-in-Picture", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "Automatically enter PiP when leaving while playing",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = autoPip, onCheckedChange = { autoPip = it })
+                    }
+                }
+            }
+
+            // Subtitle Discovery & AI Settings
+            MatrixGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "Subtitles & AI Discovery",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Auto-Activate Local Subtitles", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "Automatically match sidecar & cached subtitles when opening videos",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = subtitleAutoActivate, onCheckedChange = { subtitleAutoActivate = it })
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(listOf("en" to "English", "bn" to "Bengali", "hi" to "Hindi", "es" to "Spanish", "ar" to "Arabic")) { (code, name) ->
+                            FilterChip(
+                                selected = subtitlePreferredLang == code,
+                                onClick = { subtitlePreferredLang = code },
+                                label = { Text(name) },
+                            )
+                        }
+                    }
+                    androidx.compose.material3.OutlinedTextField(
+                        value = openSubtitlesKey,
+                        onValueChange = { openSubtitlesKey = it.trim() },
+                        label = { Text("OpenSubtitles API Key (Optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedButton(
+                        onClick = { navController.navigate("settings/ai") },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Configure AI Translation & Whisper STT")
                     }
                 }
             }

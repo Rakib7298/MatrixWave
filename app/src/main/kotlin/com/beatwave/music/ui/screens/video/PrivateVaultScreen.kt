@@ -7,7 +7,11 @@ package com.beatwave.music.ui.screens.video
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -58,14 +62,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Lock
@@ -94,6 +102,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -171,12 +180,51 @@ fun PrivateVaultScreen(
     val vaultItems by viewModel.vaultItems.collectAsState()
     val customCategories by viewModel.vaultCategories.collectAsState()
     val hasPin by viewModel.vaultHasPin.collectAsState()
+    val pinLength by viewModel.vaultPinLength.collectAsState()
     val autoLock by viewModel.vaultAutoLock.collectAsState()
     val publicLocalVideos by viewModel.publicLocalVideos.collectAsState()
     val visibleChannels by viewModel.visibleChannels.collectAsState()
     val statusBanner by viewModel.statusBanner.collectAsState()
+    val pendingDeleteIntent by viewModel.pendingSystemDeleteIntent.collectAsState()
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     var isUnlocked by rememberSaveable { mutableStateOf(false) }
+
+    // Keep VaultSessionUnlockGuard synchronized and auto-lock on background when enabled
+    LaunchedEffect(isUnlocked) {
+        if (isUnlocked) {
+            com.beatwave.music.video.vault.VaultSessionUnlockGuard.unlock()
+        } else {
+            com.beatwave.music.video.vault.VaultSessionUnlockGuard.lock()
+        }
+    }
+    DisposableEffect(lifecycleOwner, autoLock) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && autoLock) {
+                isUnlocked = false
+                com.beatwave.music.video.vault.VaultSessionUnlockGuard.lock()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    val systemDeleteLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) {
+        viewModel.clearPendingSystemDeleteIntent()
+        viewModel.scanLocalVideos()
+    }
+    LaunchedEffect(pendingDeleteIntent) {
+        val intent = pendingDeleteIntent ?: return@LaunchedEffect
+        runCatching {
+            systemDeleteLauncher.launch(IntentSenderRequest.Builder(intent).build())
+        }.onFailure {
+            viewModel.clearPendingSystemDeleteIntent()
+        }
+    }
     var activeTabName by rememberSaveable { mutableStateOf(VaultTab.OVERVIEW.name) }
     val activeTab = remember(activeTabName) {
         VaultTab.entries.firstOrNull { it.name == activeTabName } ?: VaultTab.OVERVIEW
@@ -197,14 +245,28 @@ fun PrivateVaultScreen(
     var showChangePinDialog by remember { mutableStateOf(false) }
     var optionsItem by remember { mutableStateOf<PrivateVaultItemEntity?>(null) }
     var moveCategoryItem by remember { mutableStateOf<PrivateVaultItemEntity?>(null) }
+    var renameItemTarget by remember { mutableStateOf<PrivateVaultItemEntity?>(null) }
+    var onlyFavoritesFilter by rememberSaveable { mutableStateOf(false) }
     var safImportCategory by remember { mutableStateOf("Personal") }
 
     val safImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            viewModel.importSafVideosToVault(context, uris, safImportCategory)
+        }
+    }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) viewModel.exportVaultBackup(context, uri)
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        if (uri != null) {
-            viewModel.importSafVideoToVault(context, uri, safImportCategory)
-        }
+        if (uri != null) viewModel.importVaultBackup(context, uri)
     }
 
     // Ensure local videos are loaded when user wants to pick videos for the vault
@@ -214,36 +276,44 @@ fun PrivateVaultScreen(
         }
     }
 
-    // Merge built-in + custom + item-derived categories separately for Videos vs TV
+    // Merge built-in + custom + item-derived categories separately for Videos vs TV (case-insensitive distinct)
     val videoCategories = remember(customCategories, vaultItems) {
         (DEFAULT_VIDEO_VAULT_CATEGORIES +
             customCategories.filter { it.mediaType == VaultMediaTypes.VIDEO }.map { it.name } +
             vaultItems.filter { it.mediaType == VaultMediaTypes.VIDEO }.map { it.category })
-            .distinct()
+            .distinctBy { it.lowercase() }
     }
     val tvCategories = remember(customCategories, vaultItems) {
         (DEFAULT_TV_VAULT_CATEGORIES +
             customCategories.filter { it.mediaType == VaultMediaTypes.IPTV_CHANNEL }.map { it.name } +
             vaultItems.filter { it.mediaType == VaultMediaTypes.IPTV_CHANNEL }.map { it.category })
-            .distinct()
+            .distinctBy { it.lowercase() }
     }
 
-    val privateVideos = remember(vaultItems, selectedVideoCategory, searchQuery) {
+    val privateVideos = remember(vaultItems, selectedVideoCategory, searchQuery, onlyFavoritesFilter) {
         vaultItems.filter { it.mediaType == VaultMediaTypes.VIDEO }
+            .filter { !onlyFavoritesFilter || it.isFavorite }
             .filter { selectedVideoCategory == null || it.category.equals(selectedVideoCategory, ignoreCase = true) }
             .filter {
+                val numMatch = searchQuery.trim().removePrefix("#").toIntOrNull()?.let { n -> it.itemNumber == n } == true
                 searchQuery.isBlank() ||
+                    numMatch ||
                     it.title.contains(searchQuery, ignoreCase = true) ||
-                    it.category.contains(searchQuery, ignoreCase = true)
+                    it.category.contains(searchQuery, ignoreCase = true) ||
+                    (it.notes?.contains(searchQuery, ignoreCase = true) == true)
             }
     }
-    val privateChannels = remember(vaultItems, selectedTvCategory, searchQuery) {
+    val privateChannels = remember(vaultItems, selectedTvCategory, searchQuery, onlyFavoritesFilter) {
         vaultItems.filter { it.mediaType == VaultMediaTypes.IPTV_CHANNEL }
+            .filter { !onlyFavoritesFilter || it.isFavorite }
             .filter { selectedTvCategory == null || it.category.equals(selectedTvCategory, ignoreCase = true) }
             .filter {
+                val numMatch = searchQuery.trim().removePrefix("#").toIntOrNull()?.let { n -> it.itemNumber == n } == true
                 searchQuery.isBlank() ||
+                    numMatch ||
                     it.title.contains(searchQuery, ignoreCase = true) ||
-                    it.category.contains(searchQuery, ignoreCase = true)
+                    it.category.contains(searchQuery, ignoreCase = true) ||
+                    (it.notes?.contains(searchQuery, ignoreCase = true) == true)
             }
     }
     val totalVideoCount = remember(vaultItems) { vaultItems.count { it.mediaType == VaultMediaTypes.VIDEO } }
@@ -279,6 +349,7 @@ fun PrivateVaultScreen(
     if (!isUnlocked) {
         VaultPinLockGate(
             hasPin = hasPin,
+            requiredLength = pinLength,
             onVerifyPin = { pin -> viewModel.verifyVaultPin(pin) },
             onSaveNewPin = { pin ->
                 viewModel.setVaultPin(pin)
@@ -576,14 +647,18 @@ fun PrivateVaultScreen(
 
                         // Recently Locked Media
                         val recentItems = vaultItems.filter {
-                            searchQuery.isBlank() ||
-                                it.title.contains(searchQuery, ignoreCase = true) ||
-                                it.category.contains(searchQuery, ignoreCase = true)
+                            (!onlyFavoritesFilter || it.isFavorite) &&
+                                (searchQuery.isBlank() ||
+                                    it.title.contains(searchQuery, ignoreCase = true) ||
+                                    it.category.contains(searchQuery, ignoreCase = true) ||
+                                    (it.notes?.contains(searchQuery, ignoreCase = true) == true))
                         }
                         item(key = "vault_recent_hdr", span = { GridItemSpan(maxLineSpan) }) {
                             GlassSectionHeader(
                                 icon = Icons.Rounded.Lock,
                                 title = "Locked Media (${recentItems.size})",
+                                actionLabel = if (onlyFavoritesFilter) "Favorites Only" else "All Items",
+                                onActionClick = { onlyFavoritesFilter = !onlyFavoritesFilter },
                             )
                         }
                         if (recentItems.isEmpty()) {
@@ -1238,6 +1313,47 @@ fun PrivateVaultScreen(
                     },
                 )
                 VaultSheetActionRow(
+                    icon = Icons.Rounded.Edit,
+                    title = "Rename & Notes",
+                    subtitle = "Edit title or private notes",
+                    accent = tokens.cyanAccent,
+                    onClick = {
+                        renameItemTarget = item
+                        optionsItem = null
+                    },
+                )
+                val currentIdx = vaultItems.indexOfFirst { it.id == item.id }
+                if (currentIdx > 0) {
+                    VaultSheetActionRow(
+                        icon = Icons.Rounded.KeyboardArrowUp,
+                        title = "Move Up in Order",
+                        subtitle = "Move item earlier in custom vault order",
+                        accent = tokens.cyanAccent,
+                        onClick = {
+                            val ids = vaultItems.map { it.id }.toMutableList()
+                            ids.removeAt(currentIdx)
+                            ids.add(currentIdx - 1, item.id)
+                            viewModel.reorderVaultItems(ids)
+                            optionsItem = null
+                        },
+                    )
+                }
+                if (currentIdx in 0 until vaultItems.lastIndex) {
+                    VaultSheetActionRow(
+                        icon = Icons.Rounded.KeyboardArrowDown,
+                        title = "Move Down in Order",
+                        subtitle = "Move item later in custom vault order",
+                        accent = tokens.cyanAccent,
+                        onClick = {
+                            val ids = vaultItems.map { it.id }.toMutableList()
+                            ids.removeAt(currentIdx)
+                            ids.add(currentIdx + 1, item.id)
+                            viewModel.reorderVaultItems(ids)
+                            optionsItem = null
+                        },
+                    )
+                }
+                VaultSheetActionRow(
                     icon = Icons.Rounded.FolderSpecial,
                     title = "Move to Another Category",
                     subtitle = "Current: ${item.category}",
@@ -1249,11 +1365,21 @@ fun PrivateVaultScreen(
                 )
                 VaultSheetActionRow(
                     icon = Icons.Rounded.LockOpen,
-                    title = "Unlock & Restore to Public Library",
-                    subtitle = "Makes this item visible in Video / IPTV again",
+                    title = "Unlock & Restore to Device",
+                    subtitle = "Decrypts and restores media back to Gallery / Public Library",
                     accent = tokens.mintAccent,
                     onClick = {
                         viewModel.unlockVaultItem(item)
+                        optionsItem = null
+                    },
+                )
+                VaultSheetActionRow(
+                    icon = Icons.Rounded.DeleteForever,
+                    title = "Delete Permanently",
+                    subtitle = "Erases encrypted vault copy permanently",
+                    accent = Color(0xFFF87171),
+                    onClick = {
+                        viewModel.deleteVaultItemPermanently(item)
                         optionsItem = null
                     },
                 )
@@ -1375,11 +1501,31 @@ fun PrivateVaultScreen(
                 VaultSheetActionRow(
                     icon = Icons.Rounded.Key,
                     title = "Change Vault PIN",
-                    subtitle = "Set a new 4-digit access PIN",
+                    subtitle = "Current PIN length: $pinLength digits (4–6 supported)",
                     accent = tokens.cyanAccent,
                     onClick = {
                         showSecuritySheet = false
                         showChangePinDialog = true
+                    },
+                )
+                VaultSheetActionRow(
+                    icon = Icons.Rounded.Backup,
+                    title = "Export Vault Catalog (JSON)",
+                    subtitle = "Save categories, titles, numbers & metadata",
+                    accent = tokens.mintAccent,
+                    onClick = {
+                        showSecuritySheet = false
+                        exportBackupLauncher.launch("matrix_wave_vault_backup.json")
+                    },
+                )
+                VaultSheetActionRow(
+                    icon = Icons.Rounded.FolderOpen,
+                    title = "Import Vault Catalog (JSON)",
+                    subtitle = "Restore backed-up vault metadata & categories",
+                    accent = tokens.indigoAccent,
+                    onClick = {
+                        showSecuritySheet = false
+                        importBackupLauncher.launch(arrayOf("application/json", "*/*"))
                     },
                 )
                 VaultSheetActionRow(
@@ -1395,6 +1541,45 @@ fun PrivateVaultScreen(
                 Spacer(Modifier.height(18.dp))
             }
         }
+    }
+
+    renameItemTarget?.let { target ->
+        var newTitle by remember(target.id) { mutableStateOf(target.title) }
+        var newNotes by remember(target.id) { mutableStateOf(target.notes.orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { renameItemTarget = null },
+            title = { Text("Rename Vault Item") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = newTitle,
+                        onValueChange = { newTitle = it },
+                        label = { Text("Title") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = newNotes,
+                        onValueChange = { newNotes = it },
+                        label = { Text("Private Notes (optional)") },
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = newTitle.trim().isNotEmpty(),
+                    onClick = {
+                        viewModel.renameVaultItem(target.id, newTitle, newNotes)
+                        renameItemTarget = null
+                    },
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameItemTarget = null }) { Text("Cancel") }
+            },
+        )
     }
 
     if (showChangePinDialog) {
@@ -1445,6 +1630,7 @@ fun PrivateVaultScreen(
 @Composable
 private fun VaultPinLockGate(
     hasPin: Boolean,
+    requiredLength: Int = 4,
     onVerifyPin: (String) -> Boolean,
     onSaveNewPin: (String) -> Unit,
     onUnlocked: () -> Unit,
@@ -1452,6 +1638,7 @@ private fun VaultPinLockGate(
 ) {
     val tokens = rememberGlassThemeTokens()
     val scope = rememberCoroutineScope()
+    val activePinLength = if (hasPin) requiredLength.coerceIn(4, 6) else 4
 
     var enteredPin by remember { mutableStateOf("") }
     var firstSetupPin by remember { mutableStateOf<String?>(null) }
@@ -1470,11 +1657,11 @@ private fun VaultPinLockGate(
     }
 
     fun onDigitPressed(digit: String) {
-        if (enteredPin.length >= 4) return
+        if (enteredPin.length >= activePinLength) return
         errorMsg = null
         val updated = enteredPin + digit
         enteredPin = updated
-        if (updated.length == 4) {
+        if (updated.length == activePinLength) {
             if (!hasPin) {
                 if (firstSetupPin == null) {
                     firstSetupPin = updated
@@ -1483,7 +1670,7 @@ private fun VaultPinLockGate(
                     onSaveNewPin(updated)
                 } else {
                     firstSetupPin = null
-                    triggerError("PINs didn't match. Create your 4-digit PIN again.")
+                    triggerError("PINs didn't match. Create your ${activePinLength}-digit PIN again.")
                 }
             } else {
                 if (onVerifyPin(updated)) {
@@ -1563,8 +1750,8 @@ private fun VaultPinLockGate(
             Text(
                 text = when {
                     !hasPin && firstSetupPin == null -> "Protect your hidden videos & private IPTV channels"
-                    !hasPin -> "Re-enter your 4-digit PIN to confirm"
-                    else -> "Enter your 4-digit PIN to access private media"
+                    !hasPin -> "Re-enter your ${activePinLength}-digit PIN to confirm"
+                    else -> "Enter your ${activePinLength}-digit PIN to access device-locked media"
                 },
                 color = tokens.textSecondary,
                 style = MaterialTheme.typography.bodySmall,
@@ -1579,7 +1766,7 @@ private fun VaultPinLockGate(
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                repeat(4) { idx ->
+                repeat(activePinLength) { idx ->
                     val filled = idx < enteredPin.length
                     val dotColor by animateColorAsState(
                         targetValue = if (filled) tokens.cyanAccent else tokens.textSecondary.copy(alpha = 0.25f),
@@ -1862,7 +2049,7 @@ private fun VaultMediaItemCard(
                         )
                     }
 
-                    // Category badge top-left
+                    // Category + item number badge top-left
                     Surface(
                         shape = RoundedCornerShape(999.dp),
                         color = Color(0xB80B1020),
@@ -1870,12 +2057,25 @@ private fun VaultMediaItemCard(
                             .align(Alignment.TopStart)
                             .padding(8.dp),
                     ) {
+                        val numPrefix = item.itemNumber.takeIf { it > 0 }?.let { "#$it · " } ?: ""
                         Text(
-                            text = item.category,
+                            text = "$numPrefix${item.category}",
                             color = Color.White,
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+
+                    if (item.isFavorite) {
+                        Icon(
+                            imageVector = Icons.Rounded.Favorite,
+                            contentDescription = "Favorite",
+                            tint = tokens.pinkAccent,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp)
+                                .size(16.dp),
                         )
                     }
 

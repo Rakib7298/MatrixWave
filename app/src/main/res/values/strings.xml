@@ -604,7 +604,7 @@
     <string name="diy_rotation">Rotation</string>
     <string name="diy_size">Size</string>
     <string name="recommended_because_listened">Because you listened to</string>
-    <string name="beatwave_sync">Matrix Wave Sync</string>
+    <string name="beatwave_sync">Matrix Wave Player Sync</string>
     <string name="beatwave_sync_desc">Collaborative live rooms, shared playlists &amp; real-time chat with friends</string>
     <string name="share_sync_link">Share Sync Link</string>
     <string name="save_as_playlist">Save as Playlist</string>
@@ -625,11 +625,11 @@
     <string name="theme_preset_bordeaux_crimson">Bordeaux Crimson</string>
     <string name="theme_preset_tokyo_monolith">Tokyo Monolith</string>
     <string name="theme_preset_material_you">Dynamic Material You</string>
-    <string name="export_audio">Export audio file</string>
-    <string name="export_audio_in_progress">Exporting…</string>
-    <string name="export_audio_saved">Saved. Cached tracks export without using data.</string>
-    <string name="export_audio_failed">Export failed: %1$s</string>
-    <string name="export_audio_desc">Save this track to your device storage</string>
+    <string name="export_audio">Download</string>
+    <string name="export_audio_in_progress">Downloading…</string>
+    <string name="export_audio_saved">Downloaded. Cached tracks save without extra data.</string>
+    <string name="export_audio_failed">Download failed: %1$s</string>
+    <string name="export_audio_desc">Download this track to your device storage</string>
     <string name="eight_d_audio">8D Audio</string>
     <string name="eight_d_audio_desc">Rotate the sound around you</string>
     <string name="eight_d_audio_on">On — tap to adjust speed</string>

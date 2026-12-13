@@ -37,13 +37,30 @@ object LocalVideoThumbnailLoader {
         return withContext(Dispatchers.IO) {
             cache.get(uriString)?.let { return@withContext it }
             val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return@withContext null
-            val bitmap: Bitmap? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                runCatching {
-                    context.contentResolver.loadThumbnail(uri, Size(widthPx, heightPx), null)
-                }.getOrNull()
+            val bitmap: Bitmap? = if (com.beatwave.music.video.vault.VaultMediaLocker.isVaultUri(uriString)) {
+                val mds = com.beatwave.music.video.vault.VaultMediaLocker.createAndroidMediaDataSource(context, uriString)
+                if (mds != null) {
+                    val retriever = MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(mds)
+                        retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                            ?: retriever.getFrameAtTime(0L)
+                    } catch (_: Throwable) {
+                        null
+                    } finally {
+                        runCatching { retriever.release() }
+                        runCatching { mds.close() }
+                    }
+                } else null
             } else {
-                null
-            } ?: extractFrameFallback(context, uri)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    runCatching {
+                        context.contentResolver.loadThumbnail(uri, Size(widthPx, heightPx), null)
+                    }.getOrNull()
+                } else {
+                    null
+                } ?: extractFrameFallback(context, uri)
+            }
 
             if (bitmap != null) {
                 cache.put(uriString, bitmap)

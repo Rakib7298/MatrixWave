@@ -2338,6 +2338,16 @@ fun BottomSheetPlayer(
 
                     Spacer(modifier = Modifier.size(12.dp))
 
+                    com.beatwave.music.ui.component.TrackDownloadActionButton(
+                        mediaMetadata = mediaMetadata,
+                        tint = LocalContentColor.current,
+                        size = 44.dp,
+                        iconSize = 22.dp,
+                        showCircleFrame = true,
+                    )
+
+                    Spacer(modifier = Modifier.size(10.dp))
+
                     AnimatedContent(targetState = showInlineLyrics, label = "LikeButton") { showLyrics ->
                         if (showLyrics) {
                             val currentLyrics by playerConnection.currentLyrics.collectAsStateWithLifecycle(initialValue =null)
@@ -2686,47 +2696,15 @@ fun BottomSheetPlayer(
                                             }
                                     )
                                     Text(
-                                        text = run {
-                                            val format = playerFormat ?: currentFormat?.let {
-                                                // Fallback to DB info if live format not yet available
-                                                androidx.media3.common.Format.Builder()
-                                                    .setSampleMimeType(it.mimeType)
-                                                    .setCodecs(it.codecs)
-                                                    .setAverageBitrate(it.bitrate ?: 0)
-                                                    .setSampleRate(it.sampleRate ?: 0)
-                                                    .build()
-                                            }
-                                            
-                                            val codecLabel = format?.let { f ->
-                                                val mime = f.sampleMimeType?.lowercase() ?: ""
-                                                val codecs = f.codecs?.lowercase() ?: ""
-                                                when {
-                                                    mime.contains("flac") || codecs.contains("flac") -> "FLAC"
-                                                    mime.contains("opus") || codecs.contains("opus") -> "OPUS"
-                                                    mime.contains("mp4a") || mime.contains("aac") || codecs.contains("mp4a") || codecs.contains("aac") -> "AAC"
-                                                    mime.contains("mp3") || mime.contains("mpeg") || codecs.contains("mp3") || codecs.contains("mpeg") -> "MP3"
-                                                    mime.contains("vorbis") || codecs.contains("vorbis") -> "OGG"
-                                                    mime.contains("webm") || codecs.contains("webm") -> "WEBM"
-                                                    else -> null
-                                                }
-                                            }
-                                            
-                                            val bitrate = format?.bitrate?.takeIf { it > 0 } ?: format?.averageBitrate?.takeIf { it > 0 }
-                                            val bitrateLabel = bitrate?.let { "${it / 1000}kbps" }
-                                            
-                                            val sampleRate = format?.sampleRate?.takeIf { it > 0 }
-                                            val sampleRateLabel = sampleRate?.let { "${it / 1000}.${(it % 1000) / 100}kHz" }
-
-                                            buildString {
-                                                append(codecLabel ?: if (isLosslessStream) "LOSSLESS" else "AUTO")
-                                                if (bitrateLabel != null) append(" • $bitrateLabel")
-                                                if (sampleRateLabel != null) append(" • $sampleRateLabel")
-                                            }
-                                        },
+                                        text = formatRealTimeAudioMetadata(
+                                            playerFormat = playerFormat,
+                                            dbFormat = currentFormat,
+                                            localProps = null,
+                                        ),
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold,
-                                            letterSpacing = 1.0.sp
+                                            letterSpacing = 0.6.sp
                                         ),
                                         color = TextBackgroundColor.copy(alpha = 0.8f),
                                         maxLines = 1,

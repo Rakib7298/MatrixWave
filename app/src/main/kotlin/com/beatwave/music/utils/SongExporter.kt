@@ -56,8 +56,10 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
+import java.net.HttpURLConnection
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.security.MessageDigest
 
 enum class ExportAudioFormat(
     val extension: String,
@@ -121,7 +123,12 @@ object SongExporter {
     )
 
     sealed interface Result {
-        data class Success(val savedLocationLabel: String = DEFAULT_DISPLAY_PATH) : Result
+        data class Success(
+            val savedLocationLabel: String = DEFAULT_DISPLAY_PATH,
+            val savedUri: String? = null,
+            val fileSizeBytes: Long = 0L,
+            val sha256Checksum: String? = null,
+        ) : Result
         data class Failure(val message: String) : Result
     }
 
@@ -153,8 +160,10 @@ object SongExporter {
         val safeBitrate = bitrateKbps.coerceIn(96, 320)
         val badgeFormat = formatLabel(format, safeBitrate)
         val workDir = File(context.cacheDir, "export").apply { mkdirs() }
-        val sourceFile = File(workDir, "src_${songId}_${System.currentTimeMillis()}")
-        val convertedFile = File(workDir, "out_${songId}_${System.currentTimeMillis()}.${format.extension}")
+        val safeIdHash = songId.hashCode().toUInt().toString(16)
+        val sourceFile = File(workDir, "src_${safeIdHash}.part")
+        val convertedFile = File(workDir, "out_${safeIdHash}_${System.currentTimeMillis()}.${format.extension}")
+        var keepPartForResume = false
 
         fun emit(
             fraction: Float,
@@ -182,7 +191,26 @@ object SongExporter {
             currentCoroutineContext().ensureActive()
             emit(0.03f, "Locating audio stream…")
 
-            val gotFromCache = readFromCache(songId, playerCache, downloadCache, sourceFile) { written, total, speed ->
+            val lowerId = songId.lowercase()
+            if (lowerId.contains(".wvm") || lowerId.contains("widevine") || lowerId.contains("playready")) {
+                return@withContext Result.Failure("DRM-protected stream cannot be downloaded")
+            }
+
+            val isLocalUri = songId.startsWith("content://") || songId.startsWith("file://")
+            val gotFromLocal = if (isLocalUri) {
+                readFromLocalUri(context, songId, sourceFile) { written, total, speed ->
+                    val frac = if (total > 0L) (written.toFloat() / total).coerceIn(0f, 1f) else 0.5f
+                    emit(
+                        fraction = 0.04f + frac * 0.42f,
+                        stage = "Reading local track…",
+                        bytesProcessed = written,
+                        totalBytes = total,
+                        speedBytesPerSec = speed,
+                    )
+                }
+            } else false
+
+            val gotFromCache = !gotFromLocal && readFromCache(songId, playerCache, downloadCache, sourceFile) { written, total, speed ->
                 val frac = if (total > 0L) (written.toFloat() / total).coerceIn(0f, 1f) else 0.5f
                 emit(
                     fraction = 0.04f + frac * 0.42f,
@@ -192,7 +220,7 @@ object SongExporter {
                     speedBytesPerSec = speed,
                 )
             }
-            val gotBytes = gotFromCache ||
+            val gotBytes = gotFromLocal || gotFromCache ||
                 downloadSource(context, songId, sourceFile) { written, total, speed ->
                     val frac = if (total > 0L) (written.toFloat() / total).coerceIn(0f, 1f) else 0.35f
                     emit(
@@ -274,9 +302,10 @@ object SongExporter {
                 else -> DEFAULT_DISPLAY_PATH
             }
 
-            emit(0.92f, "Saving to $targetDisplayPath…", bytesProcessed = outBytes, totalBytes = outBytes)
+            emit(0.92f, "Verifying & saving to $targetDisplayPath…", bytesProcessed = outBytes, totalBytes = outBytes)
+            val sha256 = computeSha256(convertedFile)
 
-            val savedLabel = saveOutputFile(
+            val savedResult = saveOutputFile(
                 context = context,
                 convertedFile = convertedFile,
                 fileName = fileName,
@@ -286,15 +315,23 @@ object SongExporter {
                 customFolderLabel = customFolderLabel,
             ) ?: return@withContext Result.Failure("Could not write file to $targetDisplayPath")
 
-            emit(1f, "Saved to $savedLabel", bytesProcessed = outBytes, totalBytes = outBytes)
-            Result.Success(savedLabel)
+            emit(1f, "Downloaded to ${savedResult.first}", bytesProcessed = outBytes, totalBytes = outBytes)
+            Result.Success(
+                savedLocationLabel = savedResult.first,
+                savedUri = savedResult.second,
+                fileSizeBytes = outBytes,
+                sha256Checksum = sha256,
+            )
         } catch (ce: CancellationException) {
+            keepPartForResume = true
             throw ce
         } catch (e: Exception) {
-            Timber.e(e, "Export failed for %s", songId)
-            Result.Failure(e.message ?: "Export failed")
+            Timber.e(e, "Download failed for %s", songId)
+            Result.Failure(e.message ?: "Download failed")
         } finally {
-            sourceFile.delete()
+            if (!keepPartForResume) {
+                sourceFile.delete()
+            }
             convertedFile.delete()
         }
     }
@@ -307,17 +344,18 @@ object SongExporter {
         explicitDestinationUri: Uri?,
         customTreeUri: Uri?,
         customFolderLabel: String?,
-    ): String? {
+    ): Pair<String, String?>? {
         if (explicitDestinationUri != null) {
             context.contentResolver.openFileDescriptor(explicitDestinationUri, "w")?.use { pfd ->
                 writeTruncated(pfd, convertedFile)
-                return "Selected location"
+                return "Selected location" to explicitDestinationUri.toString()
             }
             return null
         }
 
         // User-selected custom SAF folder
         if (customTreeUri != null) {
+            var createdUriStr: String? = null
             val savedCustom = runCatching {
                 val treeDocId = DocumentsContract.getTreeDocumentId(customTreeUri)
                 val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(customTreeUri, treeDocId)
@@ -330,6 +368,7 @@ object SongExporter {
 
                 context.contentResolver.openFileDescriptor(docUri, "w")?.use { pfd ->
                     writeTruncated(pfd, convertedFile)
+                    createdUriStr = docUri.toString()
                     true
                 } ?: false
             }.onFailure {
@@ -337,7 +376,8 @@ object SongExporter {
             }.getOrDefault(false)
 
             if (savedCustom) {
-                return customFolderLabel?.takeIf { it.isNotBlank() } ?: readableTreeLabel(customTreeUri)
+                val label = customFolderLabel?.takeIf { it.isNotBlank() } ?: readableTreeLabel(customTreeUri)
+                return label to createdUriStr
             }
         }
 
@@ -350,7 +390,7 @@ object SongExporter {
         convertedFile: File,
         fileName: String,
         format: ExportAudioFormat,
-    ): String? {
+    ): Pair<String, String?>? {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val resolver = context.contentResolver
             val relativePath = "${Environment.DIRECTORY_MUSIC}/$DEFAULT_SUBFOLDER"
@@ -372,7 +412,7 @@ object SongExporter {
                     put(MediaStore.Audio.Media.IS_PENDING, 0)
                 }
                 resolver.update(itemUri, doneValues, null, null)
-                DEFAULT_DISPLAY_PATH
+                DEFAULT_DISPLAY_PATH to itemUri.toString()
             } catch (e: Exception) {
                 runCatching { resolver.delete(itemUri, null, null) }
                 Timber.e(e, "MediaStore save failed for %s", fileName)
@@ -392,7 +432,7 @@ object SongExporter {
                     arrayOf(format.mimeType),
                     null,
                 )
-                DEFAULT_DISPLAY_PATH
+                DEFAULT_DISPLAY_PATH to Uri.fromFile(outFile).toString()
             }.onFailure {
                 Timber.e(it, "Legacy file save failed for %s", fileName)
             }.getOrNull()
@@ -419,6 +459,63 @@ object SongExporter {
             out.channel.truncate(0)
             source.inputStream().use { it.copyTo(out) }
         }
+    }
+
+    private fun readFromLocalUri(
+        context: Context,
+        uriString: String,
+        destination: File,
+        onByteProgress: (written: Long, total: Long, speedBytesPerSec: Long) -> Unit,
+    ): Boolean {
+        val uri = Uri.parse(uriString)
+        val total = runCatching {
+            context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: 0L
+        }.getOrDefault(0L)
+        return runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                destination.outputStream().use { out ->
+                    val buffer = ByteArray(64 * 1024)
+                    var written = 0L
+                    val startedAt = System.currentTimeMillis()
+                    var lastEmit = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read == -1) break
+                        out.write(buffer, 0, read)
+                        written += read
+                        val now = System.currentTimeMillis()
+                        if (now - lastEmit >= 120L || (total > 0L && written >= total)) {
+                            lastEmit = now
+                            val elapsedMs = (now - startedAt).coerceAtLeast(1L)
+                            onByteProgress(written, total.coerceAtLeast(written), (written * 1000L) / elapsedMs)
+                        }
+                    }
+                }
+            } ?: return false
+            destination.length() > 0L
+        }.onFailure {
+            Timber.w(it, "Local URI read failed for %s", uriString)
+            destination.delete()
+        }.getOrDefault(false)
+    }
+
+    private fun computeSha256(file: File): String? = runCatching {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buf = ByteArray(64 * 1024)
+        file.inputStream().use { input ->
+            while (true) {
+                val read = input.read(buf)
+                if (read <= 0) break
+                digest.update(buf, 0, read)
+            }
+        }
+        digest.digest().joinToString("") { "%02x".format(it) }
+    }.getOrNull()
+
+    fun deletePartialDownload(context: Context, songId: String) {
+        val workDir = File(context.cacheDir, "export")
+        val safeIdHash = songId.hashCode().toUInt().toString(16)
+        File(workDir, "src_${safeIdHash}.part").delete()
     }
 
     private fun readFromCache(
@@ -495,15 +592,28 @@ object SongExporter {
         }.getOrNull() ?: return false
 
         return runCatching {
-            val connection = java.net.URL(streamUrl).openConnection()
-            connection.connect()
-            val total = connection.contentLengthLong
-            connection.getInputStream().use { input ->
-                destination.outputStream().use { out ->
+            val existingBytes = if (destination.exists()) destination.length() else 0L
+            val conn = (java.net.URL(streamUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15_000
+                readTimeout = 25_000
+                instanceFollowRedirects = true
+                if (existingBytes > 0L) {
+                    setRequestProperty("Range", "bytes=$existingBytes-")
+                }
+            }
+            conn.connect()
+            val responseCode = conn.responseCode
+            val isPartial = responseCode == HttpURLConnection.HTTP_PARTIAL && existingBytes > 0L
+            val baseBytes = if (isPartial) existingBytes else 0L
+            val contentLen = conn.contentLengthLong
+            val total = if (contentLen > 0L) baseBytes + contentLen else 0L
+
+            conn.inputStream.use { input ->
+                FileOutputStream(destination, isPartial).use { out ->
                     val buffer = ByteArray(64 * 1024)
-                    var written = 0L
+                    var written = baseBytes
                     var lastEmit = System.currentTimeMillis()
-                    var lastBytes = 0L
+                    var lastBytes = baseBytes
                     var smoothedSpeed = 0L
                     while (true) {
                         currentCoroutineContext().ensureActive()

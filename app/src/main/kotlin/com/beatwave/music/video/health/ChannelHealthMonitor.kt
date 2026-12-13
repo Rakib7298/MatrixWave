@@ -26,12 +26,13 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 enum class ChannelSortMode(val label: String) {
-    BEST_CONNECTION("Best Connection"),
-    RECENTLY_ACTIVE("Recently Active"),
+    CUSTOM_ORDER("Persistent Order"),
+    PERSISTENT_NUMBER("Channel Number"),
+    FAVORITES("Favorites"),
     NAME("Channel Name"),
     RECENTLY_ADDED("Recently Added"),
-    FAVORITES("Favorites"),
-    CUSTOM_ORDER("Custom Order"),
+    RECENTLY_ACTIVE("Recently Active"),
+    BEST_CONNECTION("Best Connection"),
 }
 
 data class ChannelProbeResult(
@@ -165,44 +166,68 @@ object HlsManifestInspector {
 }
 
 /**
- * Pure, unit-testable channel sorting engine operating strictly on real measured telemetry.
- * Never fabricates latency values or fake scores for untested channels.
+ * Dictionary-based channel ordering engine.
+ *
+ * Guarantees:
+ * - Favorite channels are ALWAYS pinned to the top across every view/mode.
+ * - Ordering inside both Favorites and Non-Favorites stays completely stable regardless
+ *   of background health checks, ping fluctuations, or playback events.
+ * - Persistent channel numbers & user-defined positions are never altered by probes.
  */
 object ChannelRanking {
 
     fun sort(
         channels: List<IptvChannelEntity>,
         mode: ChannelSortMode,
-    ): List<IptvChannelEntity> = when (mode) {
-        ChannelSortMode.BEST_CONNECTION -> channels.sortedWith(
-            compareBy<IptvChannelEntity> { healthTier(it.healthStatus) }
-                .thenByDescending { it.isFavorite }
+    ): List<IptvChannelEntity> {
+        val baseComparator: Comparator<IptvChannelEntity> = when (mode) {
+            ChannelSortMode.CUSTOM_ORDER -> compareByDescending<IptvChannelEntity> { it.isFavorite }
+                .thenBy { if (it.isFavorite) (it.favoriteOrder ?: Int.MAX_VALUE) else it.customOrder }
+                .thenBy { effectiveNumber(it) }
+                .thenBy { it.customOrder }
+                .thenBy { it.name.lowercase() }
+
+            ChannelSortMode.PERSISTENT_NUMBER -> compareByDescending<IptvChannelEntity> { it.isFavorite }
+                .thenBy { if (it.isFavorite) (it.favoriteOrder ?: Int.MAX_VALUE) else Int.MAX_VALUE }
+                .thenBy { effectiveNumber(it) }
+                .thenBy { it.customOrder }
+                .thenBy { it.name.lowercase() }
+
+            ChannelSortMode.FAVORITES -> compareByDescending<IptvChannelEntity> { it.isFavorite }
+                .thenBy { if (it.isFavorite) (it.favoriteOrder ?: Int.MAX_VALUE) else it.customOrder }
+                .thenBy { effectiveNumber(it) }
+                .thenBy { it.name.lowercase() }
+
+            ChannelSortMode.NAME -> compareByDescending<IptvChannelEntity> { it.isFavorite }
+                .thenBy { if (it.isFavorite) (it.favoriteOrder ?: Int.MAX_VALUE) else Int.MAX_VALUE }
+                .thenBy { it.name.lowercase() }
+                .thenBy { effectiveNumber(it) }
+
+            ChannelSortMode.RECENTLY_ADDED -> compareByDescending<IptvChannelEntity> { it.isFavorite }
+                .thenBy { if (it.isFavorite) (it.favoriteOrder ?: Int.MAX_VALUE) else Int.MAX_VALUE }
+                .thenByDescending { it.addedAt }
+                .thenBy { effectiveNumber(it) }
+
+            ChannelSortMode.RECENTLY_ACTIVE -> compareByDescending<IptvChannelEntity> { it.isFavorite }
+                .thenByDescending { it.lastPlayedAt ?: 0L }
+                .thenBy { effectiveNumber(it) }
+                .thenBy { it.name.lowercase() }
+
+            ChannelSortMode.BEST_CONNECTION -> compareByDescending<IptvChannelEntity> { it.isFavorite }
+                .thenBy { healthTier(it.healthStatus) }
                 .thenBy { effectiveResponseMs(it) }
                 .thenByDescending { reliabilityRatio(it) }
-                .thenBy { it.name.lowercase() },
-        )
-
-        ChannelSortMode.RECENTLY_ACTIVE -> channels.sortedWith(
-            compareByDescending<IptvChannelEntity> { it.lastPlayedAt ?: 0L }
-                .thenBy { healthTier(it.healthStatus) }
-                .thenBy { it.name.lowercase() },
-        )
-
-        ChannelSortMode.NAME -> channels.sortedBy { it.name.lowercase() }
-
-        ChannelSortMode.RECENTLY_ADDED -> channels.sortedByDescending { it.addedAt }
-
-        ChannelSortMode.FAVORITES -> channels.sortedWith(
-            compareByDescending<IptvChannelEntity> { it.isFavorite }
-                .thenBy { healthTier(it.healthStatus) }
-                .thenBy { it.name.lowercase() },
-        )
-
-        ChannelSortMode.CUSTOM_ORDER -> channels.sortedWith(
-            compareBy<IptvChannelEntity> { it.customOrder }
-                .thenBy { it.name.lowercase() },
-        )
+                .thenBy { effectiveNumber(it) }
+        }
+        return channels.sortedWith(baseComparator)
     }
+
+    private fun effectiveNumber(ch: IptvChannelEntity): Int =
+        when {
+            ch.persistentNumber > 0 -> ch.persistentNumber
+            ch.channelNumber != null && ch.channelNumber > 0 -> ch.channelNumber
+            else -> Int.MAX_VALUE
+        }
 
     private fun healthTier(status: String): Int = when (status) {
         ChannelHealthStates.ONLINE -> 0

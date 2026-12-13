@@ -9,6 +9,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -242,6 +243,22 @@ fun VideoHomeScreen(
         }
     }
 
+    val pendingDeleteIntent by viewModel.pendingSystemDeleteIntent.collectAsState()
+    val systemDeleteLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) {
+        viewModel.clearPendingSystemDeleteIntent()
+        viewModel.scanLocalVideos()
+    }
+    LaunchedEffect(pendingDeleteIntent) {
+        val intent = pendingDeleteIntent ?: return@LaunchedEffect
+        runCatching {
+            systemDeleteLauncher.launch(IntentSenderRequest.Builder(intent).build())
+        }.onFailure {
+            viewModel.clearPendingSystemDeleteIntent()
+        }
+    }
+
     LaunchedEffect(hasVideoPermission) {
         if (hasVideoPermission && allLocalVideos.isEmpty()) {
             viewModel.scanLocalVideos()
@@ -252,7 +269,7 @@ fun VideoHomeScreen(
 
     val statusTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val topBarClearance = statusTopPadding + 62.dp
+    val topBarClearance = statusTopPadding + 70.dp
     val bottomClearance = navBarBottom + 96.dp
 
     val displayVideos = remember(browsingFolders, activeFolderPath, localVideos) {
@@ -819,10 +836,7 @@ fun VideoHomeScreen(
                 },
                 onToggleLayoutClick = { isGridLayout = !isGridLayout },
                 onAddClick = { showAddSheet = true },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                modifier = Modifier.align(Alignment.TopCenter),
             )
 
             // Section-Aware Floating Liquid Glass Video Bottom Navigation (Video · IPTV · Library · Favorites + Search)

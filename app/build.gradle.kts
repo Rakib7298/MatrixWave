@@ -45,7 +45,7 @@ android {
         val configuredAppId = (project.findProperty("MATRIX_APP_ID") as String?)
             ?.takeIf { it.isNotBlank() } ?: "com.matrixwave.music"
         val configuredAppName = (project.findProperty("MATRIX_APP_NAME") as String?)
-            ?.takeIf { it.isNotBlank() } ?: "Matrix Wave"
+            ?.takeIf { it.isNotBlank() } ?: "Matrix Wave Player"
 
         applicationId = configuredAppId
         minSdk = 26
@@ -350,8 +350,13 @@ dependencies {
     implementation(libs.media3)
     implementation(libs.media3.session)
     implementation(libs.media3.hls)
+    implementation(libs.media3.dash)
+    implementation(libs.media3.rtsp)
+    implementation(libs.media3.smoothstreaming)
+    implementation(libs.media3.rtmp)
     implementation(libs.media3.ui)
     implementation(libs.media3.okhttp)
+    implementation(libs.nextlib.media3ext)
 
     // Google Cast & Credential Manager Play Services provider - GMS flavor only (FOSS remains Play-Services-free)
     "gmsImplementation"(libs.media3.cast)

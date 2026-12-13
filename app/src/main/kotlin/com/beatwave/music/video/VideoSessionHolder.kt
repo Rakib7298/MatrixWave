@@ -27,6 +27,9 @@ data class PlayableVideoEntry(
     val durationMs: Long = 0L,
     val resumePositionMs: Long = 0L,
     val isPrivateVault: Boolean = false,
+    val persistentNumber: Int? = null,
+    val httpHeadersJson: String? = null,
+    val vaultItemId: String? = null,
 )
 
 data class ActiveVideoSession(
@@ -46,6 +49,37 @@ data class ActiveVideoSession(
 class VideoSessionHolder @Inject constructor() {
     private val _session = MutableStateFlow(ActiveVideoSession())
     val session: StateFlow<ActiveVideoSession> = _session.asStateFlow()
+
+    private val _isInPipMode = MutableStateFlow(false)
+    val isInPipMode: StateFlow<Boolean> = _isInPipMode.asStateFlow()
+
+    private val _isVideoPlayerActive = MutableStateFlow(false)
+    val isVideoPlayerActive: StateFlow<Boolean> = _isVideoPlayerActive.asStateFlow()
+
+    private val _isVideoActivelyPlaying = MutableStateFlow(false)
+    val isVideoActivelyPlaying: StateFlow<Boolean> = _isVideoActivelyPlaying.asStateFlow()
+
+    private val _videoDimensions = MutableStateFlow(16 to 9)
+    val videoDimensions: StateFlow<Pair<Int, Int>> = _videoDimensions.asStateFlow()
+
+    fun setInPipMode(inPip: Boolean) {
+        _isInPipMode.value = inPip
+    }
+
+    fun setVideoPlayerActive(active: Boolean) {
+        _isVideoPlayerActive.value = active
+        if (!active) _isVideoActivelyPlaying.value = false
+    }
+
+    fun setVideoActivelyPlaying(playing: Boolean) {
+        _isVideoActivelyPlaying.value = playing
+    }
+
+    fun updateVideoDimensions(width: Int, height: Int) {
+        if (width > 0 && height > 0) {
+            _videoDimensions.value = width to height
+        }
+    }
 
     fun openLocalVideos(
         videos: List<LocalVideoItem>,
@@ -82,6 +116,8 @@ class VideoSessionHolder @Inject constructor() {
                 logoUrl = ch.logoUrl,
                 isLiveIptv = ch.isLiveStream,
                 channelId = ch.id,
+                persistentNumber = ch.persistentNumber.takeIf { it > 0 } ?: ch.channelNumber,
+                httpHeadersJson = ch.httpHeadersJson,
             )
         }
         _session.value = ActiveVideoSession(

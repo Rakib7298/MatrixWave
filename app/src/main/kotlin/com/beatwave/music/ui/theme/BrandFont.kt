@@ -15,7 +15,7 @@ import com.beatwave.music.constants.BrandFontEnabledKey
 import com.beatwave.music.utils.rememberPreference
 
 /** The product wordmark. */
-const val BrandName = "Matrix Wave"
+const val BrandName = "Matrix Wave Player"
 
 /** Chillax — display face for artist titles. */
 val ChillaxFontFamily: FontFamily by lazy {

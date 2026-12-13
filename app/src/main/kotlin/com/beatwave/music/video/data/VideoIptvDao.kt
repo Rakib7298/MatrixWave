@@ -44,23 +44,61 @@ interface VideoIptvDao {
 
     // ===== IPTV Channels =====
 
-    @Query("SELECT * FROM iptv_channels ORDER BY customOrder ASC, name COLLATE NOCASE ASC")
+    @Query("SELECT * FROM iptv_channels ORDER BY isFavorite DESC, COALESCE(favoriteOrder, 2147483647) ASC, customOrder ASC, persistentNumber ASC, name COLLATE NOCASE ASC")
     fun observeAllChannels(): Flow<List<IptvChannelEntity>>
 
-    @Query("SELECT * FROM iptv_channels ORDER BY customOrder ASC, name COLLATE NOCASE ASC")
+    @Query("SELECT * FROM iptv_channels ORDER BY isFavorite DESC, COALESCE(favoriteOrder, 2147483647) ASC, customOrder ASC, persistentNumber ASC, name COLLATE NOCASE ASC")
     suspend fun getAllChannelsSnapshot(): List<IptvChannelEntity>
 
-    @Query("SELECT * FROM iptv_channels WHERE playlistId = :playlistId ORDER BY customOrder ASC, name COLLATE NOCASE ASC")
+    @Query("SELECT * FROM iptv_channels WHERE playlistId = :playlistId ORDER BY isFavorite DESC, COALESCE(favoriteOrder, 2147483647) ASC, customOrder ASC, persistentNumber ASC, name COLLATE NOCASE ASC")
     fun observeChannelsForPlaylist(playlistId: String): Flow<List<IptvChannelEntity>>
 
-    @Query("SELECT * FROM iptv_channels WHERE playlistId = :playlistId ORDER BY customOrder ASC")
+    @Query("SELECT * FROM iptv_channels WHERE playlistId = :playlistId ORDER BY customOrder ASC, persistentNumber ASC")
     suspend fun getChannelsForPlaylist(playlistId: String): List<IptvChannelEntity>
 
     @Query("SELECT * FROM iptv_channels WHERE id = :channelId LIMIT 1")
     suspend fun getChannelById(channelId: String): IptvChannelEntity?
 
-    @Query("SELECT * FROM iptv_channels WHERE isFavorite = 1 ORDER BY customOrder ASC, name COLLATE NOCASE ASC")
+    @Query("SELECT * FROM iptv_channels WHERE isFavorite = 1 ORDER BY COALESCE(favoriteOrder, 2147483647) ASC, persistentNumber ASC, customOrder ASC, name COLLATE NOCASE ASC")
     fun observeFavoriteChannels(): Flow<List<IptvChannelEntity>>
+
+    @Query("SELECT COALESCE(MAX(persistentNumber), 0) FROM iptv_channels")
+    suspend fun getMaxPersistentChannelNumber(): Int
+
+    @Query("SELECT COALESCE(MAX(customOrder), -1) FROM iptv_channels")
+    suspend fun getMaxChannelCustomOrder(): Int
+
+    @Query("SELECT COALESCE(MAX(favoriteOrder), -1) FROM iptv_channels WHERE isFavorite = 1")
+    suspend fun getMaxChannelFavoriteOrder(): Int
+
+    @Query("UPDATE iptv_channels SET favoriteOrder = :favoriteOrder WHERE id = :channelId")
+    suspend fun setChannelFavoriteOrder(channelId: String, favoriteOrder: Int?)
+
+    @Query("UPDATE iptv_channels SET isFavorite = :favorite, favoriteOrder = :favoriteOrder, lastUpdatedAt = :updatedAt WHERE id = :channelId")
+    suspend fun setChannelFavoriteWithOrder(channelId: String, favorite: Boolean, favoriteOrder: Int?, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE iptv_channels SET persistentNumber = :number, channelNumber = :number, lastUpdatedAt = :updatedAt WHERE id = :channelId")
+    suspend fun setChannelPersistentNumber(channelId: String, number: Int, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE iptv_channels SET isEnabled = :enabled, lastUpdatedAt = :updatedAt WHERE id = :channelId")
+    suspend fun setChannelEnabled(channelId: String, enabled: Boolean, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM iptv_channels WHERE isMissing = 1")
+    suspend fun deleteAllMissingChannels()
+
+    @Transaction
+    suspend fun reorderFavoriteChannelsTransaction(orderedChannelIds: List<String>) {
+        orderedChannelIds.forEachIndexed { index, id ->
+            setChannelFavoriteOrder(id, index)
+        }
+    }
+
+    @Transaction
+    suspend fun reorderChannelsTransaction(orderedChannelIds: List<String>) {
+        orderedChannelIds.forEachIndexed { index, id ->
+            setChannelOrder(id, index)
+        }
+    }
 
     @Query("SELECT DISTINCT groupTitle FROM iptv_channels ORDER BY groupTitle COLLATE NOCASE ASC")
     fun observeChannelGroups(): Flow<List<String>>
@@ -208,8 +246,29 @@ interface VideoIptvDao {
 
     // ===== Private Channel & Video Vault =====
 
-    @Query("SELECT * FROM private_vault_items ORDER BY addedAt DESC")
+    @Query("SELECT * FROM private_vault_items ORDER BY isFavorite DESC, COALESCE(favoriteOrder, 2147483647) ASC, customOrder ASC, itemNumber ASC, addedAt DESC")
     fun observeVaultItems(): Flow<List<PrivateVaultItemEntity>>
+
+    @Query("SELECT * FROM private_vault_items ORDER BY isFavorite DESC, COALESCE(favoriteOrder, 2147483647) ASC, customOrder ASC, itemNumber ASC, addedAt DESC")
+    suspend fun getAllVaultItemsSnapshot(): List<PrivateVaultItemEntity>
+
+    @Query("SELECT * FROM private_vault_items WHERE uri = :uri LIMIT 1")
+    suspend fun findVaultItemByUri(uri: String): PrivateVaultItemEntity?
+
+    @Query("SELECT * FROM private_vault_items WHERE channelId = :channelId LIMIT 1")
+    suspend fun findVaultItemByChannelId(channelId: String): PrivateVaultItemEntity?
+
+    @Query("SELECT * FROM private_vault_items WHERE contentHash = :contentHash LIMIT 1")
+    suspend fun findVaultItemByContentHash(contentHash: String): PrivateVaultItemEntity?
+
+    @Query("SELECT COALESCE(MAX(itemNumber), 0) FROM private_vault_items")
+    suspend fun getMaxVaultItemNumber(): Int
+
+    @Query("SELECT COALESCE(MAX(customOrder), -1) FROM private_vault_items")
+    suspend fun getMaxVaultCustomOrder(): Int
+
+    @Query("SELECT COALESCE(MAX(favoriteOrder), -1) FROM private_vault_items WHERE isFavorite = 1")
+    suspend fun getMaxVaultFavoriteOrder(): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertVaultItem(item: PrivateVaultItemEntity)
@@ -226,8 +285,20 @@ interface VideoIptvDao {
     @Query("UPDATE private_vault_items SET category = :category WHERE id = :itemId")
     suspend fun updateVaultItemCategory(itemId: String, category: String)
 
+    @Query("UPDATE private_vault_items SET title = :title, notes = :notes WHERE id = :itemId")
+    suspend fun updateVaultItemTitleAndNotes(itemId: String, title: String, notes: String?)
+
     @Query("UPDATE private_vault_items SET isFavorite = :favorite WHERE id = :itemId")
     suspend fun setVaultItemFavorite(itemId: String, favorite: Boolean)
+
+    @Query("UPDATE private_vault_items SET isFavorite = :favorite, favoriteOrder = :favoriteOrder WHERE id = :itemId")
+    suspend fun setVaultItemFavoriteWithOrder(itemId: String, favorite: Boolean, favoriteOrder: Int?)
+
+    @Query("UPDATE private_vault_items SET customOrder = :customOrder WHERE id = :itemId")
+    suspend fun setVaultItemOrder(itemId: String, customOrder: Int)
+
+    @Query("UPDATE private_vault_items SET resumePositionMs = :positionMs, lastPlayedAt = :playedAt WHERE id = :itemId")
+    suspend fun updateVaultItemResume(itemId: String, positionMs: Long, playedAt: Long)
 
     @Query("UPDATE private_vault_items SET lastPlayedAt = :playedAt WHERE id = :itemId")
     suspend fun touchVaultItemPlayed(itemId: String, playedAt: Long)
@@ -235,8 +306,24 @@ interface VideoIptvDao {
     @Query("UPDATE private_vault_items SET category = :fallbackCategory WHERE mediaType = :mediaType AND category = :oldCategory")
     suspend fun reassignVaultItemsCategory(mediaType: String, oldCategory: String, fallbackCategory: String)
 
+    @Transaction
+    suspend fun reorderVaultItemsTransaction(orderedItemIds: List<String>) {
+        orderedItemIds.forEachIndexed { index, id ->
+            setVaultItemOrder(id, index)
+        }
+    }
+
     @Query("SELECT * FROM private_vault_categories ORDER BY createdAt ASC")
     fun observeVaultCategories(): Flow<List<PrivateVaultCategoryEntity>>
+
+    @Query("SELECT * FROM private_vault_categories ORDER BY createdAt ASC")
+    suspend fun getAllVaultCategoriesSnapshot(): List<PrivateVaultCategoryEntity>
+
+    @Query("SELECT * FROM private_vault_categories WHERE mediaType = :mediaType AND LOWER(name) = LOWER(:name) LIMIT 1")
+    suspend fun findVaultCategoryByName(mediaType: String, name: String): PrivateVaultCategoryEntity?
+
+    @Query("UPDATE private_vault_categories SET name = :newName WHERE id = :categoryId")
+    suspend fun renameVaultCategory(categoryId: String, newName: String)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertVaultCategory(category: PrivateVaultCategoryEntity)

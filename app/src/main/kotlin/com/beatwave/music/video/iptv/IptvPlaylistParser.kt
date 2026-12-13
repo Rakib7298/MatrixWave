@@ -43,6 +43,7 @@ object IptvPlaylistParser {
         val channelNumber: Int? = null,
         val tvgId: String? = null,
         val isLiveStream: Boolean = true,
+        val httpHeaders: Map<String, String> = emptyMap(),
     )
 
     data class ParseReport(
@@ -147,6 +148,8 @@ object IptvPlaylistParser {
         var pendingName: String? = null
         var pendingDuration: Int = -1
         var pendingGroup: String? = null
+        val pendingHeaders = mutableMapOf<String, String>()
+        val seenUrls = hashSetOf<String>()
 
         for (rawLine in content.lineSequence()) {
             if (channels.size >= MAX_CHANNELS) break
@@ -170,8 +173,32 @@ object IptvPlaylistParser {
                     pendingGroup = line.substringAfter(":").trim().takeIf { it.isNotEmpty() }
                 }
 
+                line.startsWith("#EXTVLCOPT:", ignoreCase = true) -> {
+                    val opt = line.substringAfter(":").trim()
+                    val k = opt.substringBefore('=', "").trim().lowercase()
+                    val v = opt.substringAfter('=', "").trim()
+                    if (v.isNotEmpty()) {
+                        when (k) {
+                            "http-user-agent" -> pendingHeaders["User-Agent"] = v
+                            "http-referrer", "http-referer" -> pendingHeaders["Referer"] = v
+                            "http-origin" -> pendingHeaders["Origin"] = v
+                        }
+                    }
+                }
+
+                line.startsWith("#KODIPROP:", ignoreCase = true) -> {
+                    val prop = line.substringAfter(":").trim()
+                    if (prop.startsWith("inputstream.adaptive.stream_headers=", ignoreCase = true)) {
+                        prop.substringAfter('=').split('&').forEach { pair ->
+                            val hk = pair.substringBefore('=', "").trim()
+                            val hv = pair.substringAfter('=', "").trim()
+                            if (hk.isNotEmpty() && hv.isNotEmpty()) pendingHeaders[hk] = hv
+                        }
+                    }
+                }
+
                 line.startsWith("#") -> {
-                    // Ignore comments, #EXTM3U, #EXTVLCOPT, #KODIPROP, etc.
+                    // Ignore remaining comments / tags safely
                 }
 
                 else -> {
@@ -180,7 +207,7 @@ object IptvPlaylistParser {
                     if (validUrl == null) {
                         invalidCount++
                         if (invalidSamples.size < 10) invalidSamples.add(line.take(120))
-                    } else {
+                    } else if (seenUrls.add(validUrl.lowercase())) {
                         val group = pendingAttrs["group-title"]?.takeIf { it.isNotBlank() }
                             ?: pendingGroup
                             ?: "General"
@@ -202,6 +229,7 @@ object IptvPlaylistParser {
                                 channelNumber = chNo,
                                 tvgId = pendingAttrs["tvg-id"]?.takeIf { it.isNotBlank() },
                                 isLiveStream = pendingDuration <= 0,
+                                httpHeaders = pendingHeaders.toMap(),
                             ),
                         )
                     }
@@ -209,6 +237,7 @@ object IptvPlaylistParser {
                     pendingName = null
                     pendingDuration = -1
                     pendingGroup = null
+                    pendingHeaders.clear()
                 }
             }
         }

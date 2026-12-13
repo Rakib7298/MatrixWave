@@ -174,44 +174,106 @@ class PlaylistSyncEngine @Inject constructor() {
     }
 
     companion object {
+        fun buildStableChannelKey(
+            tvgId: String?,
+            name: String,
+            groupTitle: String,
+            streamUrl: String,
+        ): String = when {
+            !tvgId.isNullOrBlank() -> "tvg:${tvgId.trim().lowercase()}"
+            name.isNotBlank() -> "name:${name.trim().lowercase()}|${groupTitle.trim().lowercase()}"
+            else -> "url:${streamUrl.trim().lowercase()}"
+        }
+
         /**
-         * Smart diff between previously stored channels and freshly parsed channels.
-         * Preserves user favorites, custom ordering, playback stats, and measured telemetry.
+         * Dictionary-based diff between stored channels and freshly parsed channels.
+         *
+         * Guarantees:
+         * - Matches existing channels stably by stream URL or canonical `stableKey`.
+         * - Preserves persistent channel numbers, user-defined positions, favorites, favoriteOrder,
+         *   and playback/health telemetry without ever rearranging existing channels.
+         * - Appends brand-new channels sequentially after the existing highest number/order.
+         * - Marks missing channels (`isMissing = true`) before removal so user data is never lost unexpectedly.
          */
         fun computeChannelDiff(
             playlist: IptvPlaylistEntity,
             existingChannels: List<IptvChannelEntity>,
             parsedChannels: List<IptvPlaylistParser.ParsedChannel>,
+            globalMaxPersistentNumber: Int = existingChannels.maxOfOrNull { it.persistentNumber } ?: 0,
+            globalMaxCustomOrder: Int = existingChannels.maxOfOrNull { it.customOrder } ?: -1,
         ): PlaylistSyncDiff {
-            val existingByUrl = existingChannels.associateBy { it.streamUrl }
+            val now = System.currentTimeMillis()
+            val existingByUrl = linkedMapOf<String, IptvChannelEntity>()
+            val existingByStableKey = linkedMapOf<String, IptvChannelEntity>()
+            val usedNumbers = hashSetOf<Int>()
+
+            for (ch in existingChannels) {
+                existingByUrl.putIfAbsent(ch.streamUrl, ch)
+                val key = ch.stableKey.ifBlank {
+                    buildStableChannelKey(ch.tvgId, ch.name, ch.groupTitle, ch.streamUrl)
+                }
+                existingByStableKey.putIfAbsent(key, ch)
+                if (ch.persistentNumber > 0) usedNumbers.add(ch.persistentNumber)
+            }
+
             val seenIds = hashSetOf<String>()
             val toUpsert = mutableListOf<IptvChannelEntity>()
 
             var added = 0
             var updated = 0
             var preservedFavorites = 0
-            var nextCustomOrder = (existingChannels.maxOfOrNull { it.customOrder } ?: -1) + 1
+            var nextCustomOrder = maxOf(globalMaxCustomOrder, existingChannels.maxOfOrNull { it.customOrder } ?: -1) + 1
+            var nextNumber = maxOf(globalMaxPersistentNumber, usedNumbers.maxOrNull() ?: 0) + 1
 
             for ((index, parsed) in parsedChannels.withIndex()) {
-                val prev = existingByUrl[parsed.streamUrl]
+                val parsedKey = buildStableChannelKey(parsed.tvgId, parsed.name, parsed.groupTitle, parsed.streamUrl)
+                val prev = existingByUrl[parsed.streamUrl]?.takeIf { it.id !in seenIds }
+                    ?: existingByStableKey[parsedKey]?.takeIf { it.id !in seenIds }
+
+                val headersJson = com.beatwave.music.video.engine.UniversalVideoPlayerFactory.encodeHeadersJson(parsed.httpHeaders)
+
                 if (prev != null) {
                     seenIds.add(prev.id)
                     if (prev.isFavorite) preservedFavorites++
+                    val preservedNum = when {
+                        prev.persistentNumber > 0 -> prev.persistentNumber
+                        prev.channelNumber != null && prev.channelNumber > 0 -> prev.channelNumber
+                        parsed.channelNumber != null && parsed.channelNumber > 0 && usedNumbers.add(parsed.channelNumber) -> parsed.channelNumber
+                        else -> {
+                            while (usedNumbers.contains(nextNumber)) nextNumber++
+                            usedNumbers.add(nextNumber)
+                            nextNumber++
+                        }
+                    }
                     val merged = prev.copy(
                         name = parsed.name,
+                        streamUrl = parsed.streamUrl,
                         logoUrl = parsed.logoUrl ?: prev.logoUrl,
                         groupTitle = parsed.groupTitle,
                         country = parsed.country ?: prev.country,
                         language = parsed.language ?: prev.language,
-                        channelNumber = parsed.channelNumber ?: prev.channelNumber,
+                        channelNumber = preservedNum,
+                        persistentNumber = preservedNum,
+                        stableKey = prev.stableKey.ifBlank { parsedKey },
                         tvgId = parsed.tvgId ?: prev.tvgId,
                         isLiveStream = parsed.isLiveStream,
+                        isMissing = false,
+                        missingSince = null,
+                        lastUpdatedAt = now,
+                        httpHeadersJson = headersJson ?: prev.httpHeadersJson,
                     )
                     if (merged != prev) updated++
                     toUpsert.add(merged)
                 } else {
                     added++
-                    val order = if (existingChannels.isEmpty()) index else nextCustomOrder++
+                    val order = if (existingChannels.isEmpty() && globalMaxCustomOrder < 0) index else nextCustomOrder++
+                    val assignedNum = if (parsed.channelNumber != null && parsed.channelNumber > 0 && usedNumbers.add(parsed.channelNumber)) {
+                        parsed.channelNumber
+                    } else {
+                        while (usedNumbers.contains(nextNumber)) nextNumber++
+                        usedNumbers.add(nextNumber)
+                        nextNumber++
+                    }
                     toUpsert.add(
                         IptvChannelEntity(
                             playlistId = playlist.id,
@@ -221,26 +283,47 @@ class PlaylistSyncEngine @Inject constructor() {
                             groupTitle = parsed.groupTitle,
                             country = parsed.country,
                             language = parsed.language,
-                            channelNumber = parsed.channelNumber,
+                            channelNumber = assignedNum,
                             tvgId = parsed.tvgId,
                             isLiveStream = parsed.isLiveStream,
                             customOrder = order,
+                            addedAt = now,
+                            stableKey = parsedKey,
+                            persistentNumber = assignedNum,
+                            favoriteOrder = null,
+                            isEnabled = true,
+                            isMissing = false,
+                            missingSince = null,
+                            lastUpdatedAt = now,
+                            httpHeadersJson = headersJson,
                         ),
                     )
                 }
             }
 
-            // Never delete channels that were explicitly favorited by the user even if temporarily dropped upstream
-            val toRemove = existingChannels
-                .filter { it.id !in seenIds && !it.isFavorite }
-                .map { it.id }
+            // Mark missing channels rather than unexpectedly deleting them during sync
+            var markedMissing = 0
+            for (ch in existingChannels) {
+                if (ch.id !in seenIds) {
+                    if (!ch.isMissing) {
+                        toUpsert.add(
+                            ch.copy(
+                                isMissing = true,
+                                missingSince = ch.missingSince ?: now,
+                                lastUpdatedAt = now,
+                            ),
+                        )
+                    }
+                    markedMissing++
+                }
+            }
 
             return PlaylistSyncDiff(
                 channelsToUpsert = toUpsert,
-                channelIdsToRemove = toRemove,
+                channelIdsToRemove = emptyList(),
                 addedCount = added,
                 updatedCount = updated,
-                removedCount = toRemove.size,
+                removedCount = markedMissing,
                 preservedFavoritesCount = preservedFavorites,
             )
         }

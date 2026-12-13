@@ -257,7 +257,7 @@ fun AppFloatingSideBar(
                         text = "Matrix ",
                         fontFamily = rememberBrandFontFamily(),
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         letterSpacing = (-0.2).sp,
                         color = glassConfig.textColor,
                         maxLines = 1,
@@ -266,9 +266,17 @@ fun AppFloatingSideBar(
                         text = "Wave",
                         fontFamily = rememberBrandFontFamily(),
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         letterSpacing = (-0.2).sp,
                         color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = " Player",
+                        fontFamily = rememberBrandFontFamily(),
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 11.sp,
+                        color = glassConfig.textColor.copy(alpha = 0.7f),
                         maxLines = 1,
                     )
                 }

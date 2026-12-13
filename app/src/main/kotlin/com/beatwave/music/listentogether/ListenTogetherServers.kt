@@ -20,16 +20,16 @@ object ListenTogetherServers {
     private const val ServersJson = """
         [
           {
-            "name": "BeatWave Sync (Global)",
+            "name": "Matrix Wave Player Sync (Global)",
             "url": "wss://devilmi-vivi-music-listen-together.hf.space",
             "location": "Global",
-            "operator": "BeatWave"
+            "operator": "Matrix Wave Player"
           },
           {
-            "name": "BeatWave Sync (USA)",
+            "name": "Matrix Wave Player Sync (USA)",
             "url": "wss://vivimusic-listen-together.onrender.com",
             "location": "USA",
-            "operator": "BeatWave"
+            "operator": "Matrix Wave Player"
           }
         ]
     """
