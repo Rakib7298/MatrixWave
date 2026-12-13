@@ -9,9 +9,11 @@ import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.compose.runtime.Immutable
+import com.beatwave.music.db.entities.LyricsEntity
 import com.beatwave.music.di.LyricsHelperEntryPoint
 import com.beatwave.music.di.MediaSystemV2EntryPoint
 import com.beatwave.music.lyrics.LyricsUtils
+import com.beatwave.music.models.MediaMetadata
 import com.beatwave.music.ui.screens.video.MatrixSubtitleParser
 import com.beatwave.music.video.data.SubtitleCacheEntity
 import com.beatwave.music.video.data.SubtitleSourceTypes
@@ -399,15 +401,20 @@ object SubtitleDiscoveryManager {
             EntryPointAccessors.fromApplication(context.applicationContext, LyricsHelperEntryPoint::class.java)
         }.getOrNull() ?: return@withContext emptyList()
 
+        val meta = MediaMetadata(
+            id = songId,
+            title = title,
+            artists = listOf(MediaMetadata.Artist(id = null, name = artist)),
+            duration = durationSec,
+            album = album?.takeIf { it.isNotBlank() }?.let { MediaMetadata.Album(id = "", title = it) },
+        )
         val rawLyrics = runCatching {
-            ep.lyricsHelper().getLyrics(
-                id = songId,
-                title = title,
-                artist = artist,
-                duration = durationSec,
-                album = album,
-            )
+            ep.lyricsHelper().getLyrics(meta).lyrics
         }.getOrNull() ?: return@withContext emptyList()
+
+        if (rawLyrics == LyricsEntity.LYRICS_NOT_FOUND || rawLyrics.isBlank()) {
+            return@withContext emptyList()
+        }
 
         val entries = LyricsUtils.parseLyrics(rawLyrics)
         if (entries.isEmpty()) return@withContext emptyList()

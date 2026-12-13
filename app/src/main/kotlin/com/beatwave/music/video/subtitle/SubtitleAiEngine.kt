@@ -459,9 +459,8 @@ object SubtitleAiEngine {
                     )
                 }.getOrThrow()
 
-                val lines = res.lines()
                 for (i in chunk.indices) {
-                    val trLine = lines.getOrNull(i)?.replace(" | ", "\n")?.trim()
+                    val trLine = res.getOrNull(i)?.replace(" | ", "\n")?.trim()
                         ?.takeIf { it.isNotEmpty() } ?: chunk[i].text
                     translatedTexts.add(trLine)
                 }
