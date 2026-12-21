@@ -13,6 +13,7 @@ import androidx.media3.common.Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM
 import androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM
 import androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM
 import androidx.media3.common.Player.REPEAT_MODE_OFF
+import androidx.media3.common.Player.REPEAT_MODE_ONE
 import androidx.media3.common.Player.STATE_ENDED
 import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.ExoPlayer
@@ -549,6 +550,62 @@ class PlayerConnection(
         }
     }
 
+    fun toggleShuffle() {
+        if (playbackLockedByRoom) {
+            playbackBlockedByRoom.value = true
+            return
+        }
+        val nextShuffle = !player.shuffleModeEnabled
+        if (nextShuffle && player.repeatMode == Player.REPEAT_MODE_ONE) {
+            player.repeatMode = Player.REPEAT_MODE_OFF
+            repeatMode.value = Player.REPEAT_MODE_OFF
+        }
+        player.shuffleModeEnabled = nextShuffle
+        shuffleModeEnabled.value = player.shuffleModeEnabled
+        queueWindows.value = player.getQueueWindows()
+        currentWindowIndex.value = player.getCurrentQueueIndex()
+        updateCanSkipPreviousAndNext()
+    }
+
+    /**
+     * Cycles Repeat Mode intuitively:
+     * OFF -> REPEAT_MODE_ONE (repeat current song) -> REPEAT_MODE_ALL (repeat playlist) -> OFF.
+     */
+    fun cycleRepeatMode() {
+        if (playbackLockedByRoom) {
+            playbackBlockedByRoom.value = true
+            return
+        }
+        val nextRepeat = when (player.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ONE
+            Player.REPEAT_MODE_ONE -> Player.REPEAT_MODE_ALL
+            else -> Player.REPEAT_MODE_OFF
+        }
+        if (nextRepeat == Player.REPEAT_MODE_ONE && player.shuffleModeEnabled) {
+            player.shuffleModeEnabled = false
+            shuffleModeEnabled.value = false
+        }
+        player.repeatMode = nextRepeat
+        repeatMode.value = player.repeatMode
+        queueWindows.value = player.getQueueWindows()
+        currentWindowIndex.value = player.getCurrentQueueIndex()
+        updateCanSkipPreviousAndNext()
+    }
+
+    fun resetPlaybackModeToNormal() {
+        if (playbackLockedByRoom) {
+            playbackBlockedByRoom.value = true
+            return
+        }
+        player.shuffleModeEnabled = false
+        player.repeatMode = Player.REPEAT_MODE_OFF
+        shuffleModeEnabled.value = false
+        repeatMode.value = Player.REPEAT_MODE_OFF
+        queueWindows.value = player.getQueueWindows()
+        currentWindowIndex.value = player.getCurrentQueueIndex()
+        updateCanSkipPreviousAndNext()
+    }
+
     fun dispose() {
         try {
             attachedPlayer?.removeListener(this)
@@ -596,9 +653,9 @@ class CrossfadeForwardingPlayer(
     }
 
     override fun seekToNext() {
-        if (service.manualCrossfadeEnabled) {
+        if (service.manualCrossfadeEnabled && repeatMode != REPEAT_MODE_ONE) {
             val targetIndex = nextMediaItemIndex
-            if (targetIndex != -1) {
+            if (targetIndex != -1 && targetIndex != currentMediaItemIndex) {
                 service.startManualTrackTransition(targetIndex)
                 return
             }
@@ -607,9 +664,9 @@ class CrossfadeForwardingPlayer(
     }
 
     override fun seekToNextMediaItem() {
-        if (service.manualCrossfadeEnabled) {
+        if (service.manualCrossfadeEnabled && repeatMode != REPEAT_MODE_ONE) {
             val targetIndex = nextMediaItemIndex
-            if (targetIndex != -1) {
+            if (targetIndex != -1 && targetIndex != currentMediaItemIndex) {
                 service.startManualTrackTransition(targetIndex)
                 return
             }

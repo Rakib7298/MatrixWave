@@ -2346,15 +2346,19 @@ class MusicService :
                 "prevTrackedIndex=$previousMediaItemIndex mediaItemCount=${player.mediaItemCount} " +
                 "repeatMode=${player.repeatMode} shuffle=${player.shuffleModeEnabled}"
         )
-        // Force Repeat One if the player ignored it and auto-advanced
+        // Force Repeat One if the player ignored it and auto-advanced (use live player.repeatMode,
+        // not a potentially stale DataStore snapshot).
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
-            val repeatMode = runBlocking { dataStore.get(RepeatModeKey, REPEAT_MODE_OFF) }
-            if (repeatMode == REPEAT_MODE_ONE &&
+            val liveRepeatMode = player.repeatMode
+            if (liveRepeatMode == REPEAT_MODE_ONE &&
                 previousMediaItemIndex != C.INDEX_UNSET &&
+                previousMediaItemIndex in 0 until player.mediaItemCount &&
                 previousMediaItemIndex != player.currentMediaItemIndex) {
 
                 Timber.tag(TAG).d("SKIP_DEBUG onMediaItemTransition: forcing repeat-one seekTo($previousMediaItemIndex)")
-                player.seekTo(previousMediaItemIndex, 0)
+                player.seekTo(previousMediaItemIndex, 0L)
+                player.playWhenReady = true
+                return
             }
         }
         previousMediaItemIndex = player.currentMediaItemIndex
@@ -2401,9 +2405,10 @@ class MusicService :
             }
         }
 
-        // Auto load more songs from queue
+        // Auto load more songs from queue (never mutate queue while Repeat One is looping a track)
         if (dataStore.get(AutoLoadMoreKey, true) &&
             reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT &&
+            player.repeatMode != REPEAT_MODE_ONE &&
             !(dataStore.get(DisableLoadMoreWhenRepeatAllKey, false) && player.repeatMode == REPEAT_MODE_ALL)
         ) {
             if (player.mediaItemCount - player.currentMediaItemIndex <= 5 && currentQueue.hasNextPage()) {
@@ -2447,15 +2452,24 @@ class MusicService :
             }
         }
 
-        // Force Repeat All if the player ignored it and ended playback, or auto-continue with similar songs
+        // Force Repeat One / Repeat All if the player ignored it and ended playback, or auto-continue
         if (playbackState == Player.STATE_ENDED) {
-            val repeatMode = runBlocking { dataStore.get(RepeatModeKey, REPEAT_MODE_OFF) }
-            if (repeatMode == REPEAT_MODE_ALL && player.mediaItemCount > 0) {
-                player.seekTo(0, 0)
-                player.prepare()
-                player.play()
-            } else if (repeatMode == REPEAT_MODE_OFF && dataStore.get(AutoLoadMoreKey, true)) {
-                startRadioSeamlessly()
+            val liveRepeatMode = player.repeatMode
+            when {
+                liveRepeatMode == REPEAT_MODE_ONE && player.mediaItemCount > 0 -> {
+                    val idx = player.currentMediaItemIndex.takeIf { it in 0 until player.mediaItemCount } ?: 0
+                    player.seekTo(idx, 0L)
+                    player.prepare()
+                    player.play()
+                }
+                liveRepeatMode == REPEAT_MODE_ALL && player.mediaItemCount > 0 -> {
+                    player.seekTo(0, 0L)
+                    player.prepare()
+                    player.play()
+                }
+                liveRepeatMode == REPEAT_MODE_OFF && dataStore.get(AutoLoadMoreKey, true) -> {
+                    startRadioSeamlessly()
+                }
             }
         }
 
@@ -2616,6 +2630,8 @@ class MusicService :
 
     override fun onRepeatModeChanged(repeatMode: Int) {
         updateNotification()
+        // Cancel any previously scheduled crossfade into the next song and reschedule for the new mode
+        scheduleCrossfade()
         scope.launch {
             dataStore.edit { settings ->
                 settings[RepeatModeKey] = repeatMode
@@ -2637,18 +2653,30 @@ class MusicService :
         totalCount: Int,
         shufflePlaylistFirst: Boolean
     ) {
-        if (totalCount == 0) return
+        if (totalCount <= 1) return
+        val safeCurrentIndex = currentIndex.takeIf { it in 0 until totalCount } ?: 0
+        val sequentialNext = (safeCurrentIndex + 1) % totalCount
+
+        fun ensureDistinctNext(list: MutableList<Int>) {
+            if (list.size >= 2 && list.first() == sequentialNext) {
+                val swapIdx = (1 until list.size).random()
+                val tmp = list[0]
+                list[0] = list[swapIdx]
+                list[swapIdx] = tmp
+            }
+        }
 
         if (shufflePlaylistFirst && originalQueueSize > 0 && originalQueueSize < totalCount) {
             // Shuffle original items and added items separately
-            val originalIndices = (0 until originalQueueSize).filter { it != currentIndex }.shuffled()
-            val addedIndices = (originalQueueSize until totalCount).filter { it != currentIndex }.shuffled()
+            val originalIndices = (0 until originalQueueSize).filter { it != safeCurrentIndex }.shuffled().toMutableList()
+            val addedIndices = (originalQueueSize until totalCount).filter { it != safeCurrentIndex }.shuffled().toMutableList()
+            ensureDistinctNext(originalIndices)
 
             val shuffledIndices = IntArray(totalCount)
             var pos = 0
-            shuffledIndices[pos++] = currentIndex
+            shuffledIndices[pos++] = safeCurrentIndex
 
-            if (currentIndex < originalQueueSize) {
+            if (safeCurrentIndex < originalQueueSize) {
                 originalIndices.forEach { shuffledIndices[pos++] = it }
                 addedIndices.forEach { shuffledIndices[pos++] = it }
             } else {
@@ -2657,9 +2685,10 @@ class MusicService :
             }
             player.setShuffleOrder(DefaultShuffleOrder(shuffledIndices, System.currentTimeMillis()))
         } else {
-            val otherIndices = (0 until totalCount).filter { it != currentIndex }.shuffled()
+            val otherIndices = (0 until totalCount).filter { it != safeCurrentIndex }.shuffled().toMutableList()
+            ensureDistinctNext(otherIndices)
             val shuffledIndices = IntArray(totalCount)
-            shuffledIndices[0] = currentIndex
+            shuffledIndices[0] = safeCurrentIndex
             for (i in otherIndices.indices) {
                 shuffledIndices[i + 1] = otherIndices[i]
             }
@@ -4164,8 +4193,11 @@ class MusicService :
         crossfadeTriggerJob = null
         djEngine.releaseProbe()
         if (!crossfadeEnabled || player.duration == C.TIME_UNSET || player.duration <= crossfadeDuration) return
+        // When Repeat One is active, let ExoPlayer loop the exact same track natively from 0:00
+        // without creating a secondary player or risking an unwanted jump to the next track.
+        if (player.repeatMode == REPEAT_MODE_ONE) return
         if (crossfadeGapless && isNextItemGapless()) return
-        if (!player.hasNextMediaItem() && player.repeatMode != REPEAT_MODE_ONE) return
+        if (!player.hasNextMediaItem()) return
 
         val targetMediaId = player.currentMediaItem?.mediaId
         // With DJ mixing on this is snapped to a phrase boundary, and pulled to

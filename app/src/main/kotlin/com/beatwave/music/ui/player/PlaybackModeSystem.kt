@@ -87,11 +87,11 @@ enum class AudioPlaybackMode(
     ;
 
     fun nextCycleMode(): AudioPlaybackMode = when (this) {
-        NORMAL -> SHUFFLE
-        SHUFFLE -> REPEAT_ALL
-        REPEAT_ALL -> REPEAT_ONE
-        REPEAT_ONE -> NORMAL
-        SHUFFLE_REPEAT_ALL -> REPEAT_ONE
+        NORMAL -> REPEAT_ONE
+        REPEAT_ONE -> REPEAT_ALL
+        REPEAT_ALL -> SHUFFLE
+        SHUFFLE -> NORMAL
+        SHUFFLE_REPEAT_ALL -> NORMAL
     }
 
     fun applyToPlayer(player: Player) {
@@ -108,9 +108,13 @@ enum class AudioPlaybackMode(
             else -> NORMAL
         }
 
+        /**
+         * First tap immediately activates Repeat One (loop current track), second tap switches
+         * to Repeat All (loop playlist), third tap returns to Normal (Off).
+         */
         fun nextRepeatMode(currentRepeatMode: Int): Int = when (currentRepeatMode) {
-            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ONE
+            Player.REPEAT_MODE_ONE -> Player.REPEAT_MODE_ALL
             else -> Player.REPEAT_MODE_OFF
         }
 
@@ -335,11 +339,12 @@ fun PlayerShuffleDeckButton(
             )
         }
         Spacer(modifier = Modifier.height(3.dp))
-        Box(
-            modifier = Modifier
-                .size(4.dp)
-                .clip(CircleShape)
-                .background(if (shuffleEnabled) Color(0xFF38BDF8) else Color.Transparent),
+        Text(
+            text = if (shuffleEnabled) "Shuffle" else " ",
+            color = if (shuffleEnabled) Color(0xFF38BDF8) else Color.Transparent,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
         )
     }
 }
@@ -386,7 +391,7 @@ fun PlayerRepeatDeckButton(
                 .size(42.dp)
                 .playerCrystalGlass(
                     shape = CircleShape,
-                    accentColor = Color(0xFF818CF8),
+                    accentColor = if (repeatMode == Player.REPEAT_MODE_ONE) Color(0xFF38BDF8) else Color(0xFF818CF8),
                     isActive = isActive,
                     highlightAlpha = if (isActive) 0.52f else 0.36f,
                 )
@@ -411,11 +416,21 @@ fun PlayerRepeatDeckButton(
             )
         }
         Spacer(modifier = Modifier.height(3.dp))
-        Box(
-            modifier = Modifier
-                .size(4.dp)
-                .clip(CircleShape)
-                .background(if (isActive) Color(0xFF818CF8) else Color.Transparent),
+        val modeCaption = when (repeatMode) {
+            Player.REPEAT_MODE_ONE -> "1×"
+            Player.REPEAT_MODE_ALL -> "All"
+            else -> " "
+        }
+        Text(
+            text = modeCaption,
+            color = when (repeatMode) {
+                Player.REPEAT_MODE_ONE -> Color(0xFF38BDF8)
+                Player.REPEAT_MODE_ALL -> Color(0xFF818CF8)
+                else -> Color.Transparent
+            },
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
         )
     }
 }

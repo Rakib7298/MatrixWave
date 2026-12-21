@@ -42,19 +42,19 @@ class PlaybackModeSystemTest {
     }
 
     @Test
-    fun `nextCycleMode cycles cleanly through Normal Shuffle RepeatAll RepeatOne and back to Normal`() {
-        assertEquals(AudioPlaybackMode.SHUFFLE, AudioPlaybackMode.NORMAL.nextCycleMode())
-        assertEquals(AudioPlaybackMode.REPEAT_ALL, AudioPlaybackMode.SHUFFLE.nextCycleMode())
-        assertEquals(AudioPlaybackMode.REPEAT_ONE, AudioPlaybackMode.REPEAT_ALL.nextCycleMode())
-        assertEquals(AudioPlaybackMode.NORMAL, AudioPlaybackMode.REPEAT_ONE.nextCycleMode())
-        assertEquals(AudioPlaybackMode.REPEAT_ONE, AudioPlaybackMode.SHUFFLE_REPEAT_ALL.nextCycleMode())
+    fun `nextCycleMode cycles cleanly through Normal RepeatOne RepeatAll Shuffle and back to Normal`() {
+        assertEquals(AudioPlaybackMode.REPEAT_ONE, AudioPlaybackMode.NORMAL.nextCycleMode())
+        assertEquals(AudioPlaybackMode.REPEAT_ALL, AudioPlaybackMode.REPEAT_ONE.nextCycleMode())
+        assertEquals(AudioPlaybackMode.SHUFFLE, AudioPlaybackMode.REPEAT_ALL.nextCycleMode())
+        assertEquals(AudioPlaybackMode.NORMAL, AudioPlaybackMode.SHUFFLE.nextCycleMode())
+        assertEquals(AudioPlaybackMode.NORMAL, AudioPlaybackMode.SHUFFLE_REPEAT_ALL.nextCycleMode())
     }
 
     @Test
-    fun `nextRepeatMode cycles Off to All to One and back to Off`() {
-        assertEquals(Player.REPEAT_MODE_ALL, AudioPlaybackMode.nextRepeatMode(Player.REPEAT_MODE_OFF))
-        assertEquals(Player.REPEAT_MODE_ONE, AudioPlaybackMode.nextRepeatMode(Player.REPEAT_MODE_ALL))
-        assertEquals(Player.REPEAT_MODE_OFF, AudioPlaybackMode.nextRepeatMode(Player.REPEAT_MODE_ONE))
+    fun `nextRepeatMode activates Repeat One first then Repeat All then Off`() {
+        assertEquals(Player.REPEAT_MODE_ONE, AudioPlaybackMode.nextRepeatMode(Player.REPEAT_MODE_OFF))
+        assertEquals(Player.REPEAT_MODE_ALL, AudioPlaybackMode.nextRepeatMode(Player.REPEAT_MODE_ONE))
+        assertEquals(Player.REPEAT_MODE_OFF, AudioPlaybackMode.nextRepeatMode(Player.REPEAT_MODE_ALL))
     }
 
     @Test

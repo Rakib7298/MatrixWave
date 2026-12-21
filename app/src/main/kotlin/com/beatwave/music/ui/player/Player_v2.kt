@@ -1200,14 +1200,10 @@ fun PlayerV2(
                             primaryColor = adaptivePrimary,
                             secondaryColor = adaptiveSecondary,
                             onToggle = {
-                                val nextShuffle = !shuffleModeEnabled
-                                if (nextShuffle && repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) {
-                                    playerConnection.player.repeatMode = androidx.media3.common.Player.REPEAT_MODE_OFF
-                                }
-                                playerConnection.player.shuffleModeEnabled = nextShuffle
+                                playerConnection.toggleShuffle()
                             },
                             onResetNormal = {
-                                AudioPlaybackMode.resetToNormal(playerConnection.player)
+                                playerConnection.resetPlaybackModeToNormal()
                             },
                         )
 
@@ -1219,7 +1215,7 @@ fun PlayerV2(
                             contentAlignment = Alignment.Center,
                         ) {
                             IconButton(
-                                onClick = { playerConnection.player.seekToPrevious() },
+                                onClick = { playerConnection.seekToPrevious() },
                                 enabled = !isListenTogetherGuest && canSkipPrevious,
                                 modifier = Modifier.size(48.dp),
                             ) {
@@ -1281,7 +1277,7 @@ fun PlayerV2(
                             contentAlignment = Alignment.Center,
                         ) {
                             IconButton(
-                                onClick = { playerConnection.player.seekToNext() },
+                                onClick = { playerConnection.seekToNext() },
                                 enabled = !isListenTogetherGuest && canSkipNext,
                                 modifier = Modifier.size(48.dp),
                             ) {
@@ -1301,14 +1297,10 @@ fun PlayerV2(
                             primaryColor = adaptivePrimary,
                             secondaryColor = adaptiveSecondary,
                             onCycleRepeat = {
-                                val nextRepeat = AudioPlaybackMode.nextRepeatMode(repeatMode)
-                                if (nextRepeat == androidx.media3.common.Player.REPEAT_MODE_ONE) {
-                                    playerConnection.player.shuffleModeEnabled = false
-                                }
-                                playerConnection.player.repeatMode = nextRepeat
+                                playerConnection.cycleRepeatMode()
                             },
                             onResetNormal = {
-                                AudioPlaybackMode.resetToNormal(playerConnection.player)
+                                playerConnection.resetPlaybackModeToNormal()
                             },
                         )
                     }
