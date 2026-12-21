@@ -1864,7 +1864,9 @@ fun BottomSheetPlayer(
         },
     ) {
         if (useAppleMusicPlayer) {
-            PlayerV2(state = state, navController = navController, modifier = Modifier)
+            CompositionLocalProvider(LocalAppBackdrop provides playerBackdrop) {
+                PlayerV2(state = state, navController = navController, modifier = Modifier)
+            }
             return@BottomSheet
         }
         val controlsContent: @Composable ColumnScope.(MediaMetadata) -> Unit = { mediaMetadata ->

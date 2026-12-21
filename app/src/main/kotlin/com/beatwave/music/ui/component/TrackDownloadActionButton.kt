@@ -8,8 +8,6 @@
 package com.beatwave.music.ui.component
 
 import android.widget.Toast
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -28,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
@@ -37,6 +34,7 @@ import com.beatwave.music.LocalDownloadUtil
 import com.beatwave.music.models.MediaMetadata
 import com.beatwave.music.playback.AudioExportCoordinator
 import com.beatwave.music.playback.TransferStatus
+import com.beatwave.music.ui.player.playerCrystalGlass
 
 /**
  * Dedicated Download button placed immediately beside the Favorite button.
@@ -94,20 +92,15 @@ fun TrackDownloadActionButton(
         val accent = when {
             isActiveForSong -> Color(0xFF38BDF8)
             isAlreadyDownloaded -> Color(0xFF34D399)
-            else -> tint
+            else -> Color.Unspecified
         }
         Modifier
             .size(size)
-            .clip(CircleShape)
-            .background(
-                if (isActiveForSong || isAlreadyDownloaded) accent.copy(alpha = 0.20f)
-                else tint.copy(alpha = 0.12f),
-            )
-            .border(
-                width = 0.8.dp,
-                color = if (isActiveForSong || isAlreadyDownloaded) accent.copy(alpha = 0.55f)
-                else tint.copy(alpha = 0.20f),
+            .playerCrystalGlass(
                 shape = CircleShape,
+                accentColor = accent,
+                isActive = isActiveForSong || isAlreadyDownloaded,
+                highlightAlpha = if (isActiveForSong || isAlreadyDownloaded) 0.50f else 0.38f,
             )
     } else {
         Modifier.size(size)

@@ -295,13 +295,8 @@ fun PlayerShuffleDeckButton(
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
-    val bg by animateColorAsState(
-        targetValue = if (shuffleEnabled) primaryColor.copy(alpha = 0.18f) else Color.Transparent,
-        animationSpec = tween(180),
-        label = "shuffleDeckBg",
-    )
     val tint by animateColorAsState(
-        targetValue = if (shuffleEnabled) primaryColor else secondaryColor.copy(alpha = 0.72f),
+        targetValue = if (shuffleEnabled) Color.White else secondaryColor.copy(alpha = 0.84f),
         animationSpec = tween(180),
         label = "shuffleDeckTint",
     )
@@ -312,9 +307,13 @@ fun PlayerShuffleDeckButton(
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(bg)
+                .size(42.dp)
+                .playerCrystalGlass(
+                    shape = CircleShape,
+                    accentColor = Color(0xFF38BDF8),
+                    isActive = shuffleEnabled,
+                    highlightAlpha = if (shuffleEnabled) 0.52f else 0.36f,
+                )
                 .combinedClickable(
                     enabled = enabled,
                     onClick = {
@@ -332,15 +331,15 @@ fun PlayerShuffleDeckButton(
                 painter = painterResource(if (shuffleEnabled) R.drawable.shuffle_on else R.drawable.shuffle),
                 contentDescription = if (shuffleEnabled) "Shuffle On" else "Shuffle Off",
                 tint = tint,
-                modifier = Modifier.size(21.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
-        Spacer(modifier = Modifier.height(2.dp))
+        Spacer(modifier = Modifier.height(3.dp))
         Box(
             modifier = Modifier
                 .size(4.dp)
                 .clip(CircleShape)
-                .background(if (shuffleEnabled) primaryColor else Color.Transparent),
+                .background(if (shuffleEnabled) Color(0xFF38BDF8) else Color.Transparent),
         )
     }
 }
@@ -362,13 +361,8 @@ fun PlayerRepeatDeckButton(
 ) {
     val view = LocalView.current
     val isActive = repeatMode != Player.REPEAT_MODE_OFF
-    val bg by animateColorAsState(
-        targetValue = if (isActive) primaryColor.copy(alpha = 0.18f) else Color.Transparent,
-        animationSpec = tween(180),
-        label = "repeatDeckBg",
-    )
     val tint by animateColorAsState(
-        targetValue = if (isActive) primaryColor else secondaryColor.copy(alpha = 0.72f),
+        targetValue = if (isActive) Color.White else secondaryColor.copy(alpha = 0.84f),
         animationSpec = tween(180),
         label = "repeatDeckTint",
     )
@@ -389,9 +383,13 @@ fun PlayerRepeatDeckButton(
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(bg)
+                .size(42.dp)
+                .playerCrystalGlass(
+                    shape = CircleShape,
+                    accentColor = Color(0xFF818CF8),
+                    isActive = isActive,
+                    highlightAlpha = if (isActive) 0.52f else 0.36f,
+                )
                 .combinedClickable(
                     enabled = enabled,
                     onClick = {
@@ -409,15 +407,15 @@ fun PlayerRepeatDeckButton(
                 painter = painterResource(iconRes),
                 contentDescription = desc,
                 tint = tint,
-                modifier = Modifier.size(21.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
-        Spacer(modifier = Modifier.height(2.dp))
+        Spacer(modifier = Modifier.height(3.dp))
         Box(
             modifier = Modifier
                 .size(4.dp)
                 .clip(CircleShape)
-                .background(if (isActive) primaryColor else Color.Transparent),
+                .background(if (isActive) Color(0xFF818CF8) else Color.Transparent),
         )
     }
 }

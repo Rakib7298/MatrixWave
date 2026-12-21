@@ -62,7 +62,12 @@ import com.beatwave.music.constants.PlayerBackgroundStyle
 import com.beatwave.music.constants.PlayerBackgroundStyleKey
 import com.beatwave.music.constants.ShowPlayerThumbnailShadowKey
 import com.beatwave.music.constants.PlayerThumbnailShadowElevationKey
+import com.beatwave.music.constants.EightDDepthKey
+import com.beatwave.music.constants.EightDEnabledKey
+import com.beatwave.music.constants.EightDRotationHzKey
 import com.beatwave.music.constants.EnableGoogleCastKey
+import com.beatwave.music.playback.audio.EightDAudioProcessor
+import com.beatwave.music.ui.component.EightDDialog
 import com.beatwave.music.models.MediaMetadata
 import com.beatwave.music.ui.component.BottomSheetState
 import com.beatwave.music.ui.component.PlayerSliderTrack
@@ -250,6 +255,10 @@ fun PlayerV2(
 
     val ambientEdgeGlowEnabled by rememberPreference(AmbientEdgeGlowEnabledKey, defaultValue = true)
     val ambientEdgeGlowIntensity by rememberPreference(AmbientEdgeGlowIntensityKey, defaultValue = 0.85f)
+    val (eightDEnabled, onEightDEnabledChange) = rememberPreference(EightDEnabledKey, defaultValue = false)
+    val (eightDRotationHz, onEightDRotationHzChange) = rememberPreference(EightDRotationHzKey, defaultValue = 0.125f)
+    val (eightDDepth, onEightDDepthChange) = rememberPreference(EightDDepthKey, defaultValue = EightDAudioProcessor.DEFAULT_DEPTH)
+    var showEightDDialog by remember { mutableStateOf(false) }
     var gradientColors by remember { mutableStateOf<List<Color>>(emptyList()) }
     val gradientColorsCache = remember { mutableMapOf<String, List<Color>>() }
 
@@ -458,27 +467,29 @@ fun PlayerV2(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Left: Collapse down button
-                IconButton(
-                    onClick = { state.collapseSoft() },
+                // Left: Collapse down button (Apple-grade Crystal Liquid Glass)
+                Box(
                     modifier = Modifier
                         .size(38.dp)
-                        .background(adaptivePrimary.copy(alpha = 0.10f), CircleShape)
+                        .playerCrystalGlass(shape = CircleShape, highlightAlpha = 0.42f),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.KeyboardArrowDown,
-                        contentDescription = "Collapse Player",
-                        tint = adaptivePrimary,
-                        modifier = Modifier.size(24.dp)
-                    )
+                    IconButton(onClick = { state.collapseSoft() }) {
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = "Collapse Player",
+                            tint = adaptivePrimary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
 
-                // Center: 3-Way Modern Segmented Switcher [ Cover | Lyrics | Queue ]
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = adaptivePrimary.copy(alpha = 0.08f),
-                    border = BorderStroke(1.dp, adaptivePrimary.copy(alpha = 0.14f)),
-                    modifier = Modifier.height(36.dp)
+                // Center: 3-Way Modern Segmented Switcher [ Cover | Lyrics | Queue ] (Crystal Liquid Glass)
+                Box(
+                    modifier = Modifier
+                        .height(38.dp)
+                        .playerCrystalGlass(shape = RoundedCornerShape(22.dp), highlightAlpha = 0.44f),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -489,9 +500,9 @@ fun PlayerV2(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(18.dp))
-                                .background(if (isCoverSelected) adaptivePrimary.copy(alpha = 0.22f) else Color.Transparent)
+                                .background(if (isCoverSelected) adaptivePrimary.copy(alpha = 0.24f) else Color.Transparent)
                                 .clickable { playerState = PlayerInternalState.COVER }
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -516,9 +527,9 @@ fun PlayerV2(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(18.dp))
-                                .background(if (isLyricsSelected) adaptivePrimary.copy(alpha = 0.22f) else Color.Transparent)
+                                .background(if (isLyricsSelected) adaptivePrimary.copy(alpha = 0.24f) else Color.Transparent)
                                 .clickable { playerState = PlayerInternalState.LYRICS }
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -543,9 +554,9 @@ fun PlayerV2(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(18.dp))
-                                .background(if (isQueueSelected) adaptivePrimary.copy(alpha = 0.22f) else Color.Transparent)
+                                .background(if (isQueueSelected) adaptivePrimary.copy(alpha = 0.24f) else Color.Transparent)
                                 .clickable { playerState = PlayerInternalState.QUEUE }
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -567,36 +578,40 @@ fun PlayerV2(
                     }
                 }
 
-                // Right: Player Menu Action
-                IconButton(
-                    onClick = {
-                        menuState.show {
-                            PlayerMenu(
-                                mediaMetadata = mediaMetadata,
-                                navController = navController,
-                                playerBottomSheetState = state,
-                                onShowDetailsDialog = {
-                                    mediaMetadata?.id?.let {
-                                        bottomSheetPageState.show {
-                                            ShowMediaInfo(it)
-                                        }
-                                    }
-                                },
-                                onDismiss = menuState::dismiss
-                            )
-                        }
-                    },
+                // Right: Player Menu Action (Apple-grade Crystal Liquid Glass)
+                Box(
                     modifier = Modifier
                         .size(38.dp)
-                        .background(adaptivePrimary.copy(alpha = 0.10f), CircleShape)
+                        .playerCrystalGlass(shape = CircleShape, highlightAlpha = 0.42f),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    PlayerGlyph(
-                        slot = PlayerIconSlot.V2_MORE,
-                        fallback = R.drawable.more_horiz,
-                        tint = adaptivePrimary,
-                        modifier = Modifier.size(20.dp),
-                        contentDescription = "Menu"
-                    )
+                    IconButton(
+                        onClick = {
+                            menuState.show {
+                                PlayerMenu(
+                                    mediaMetadata = mediaMetadata,
+                                    navController = navController,
+                                    playerBottomSheetState = state,
+                                    onShowDetailsDialog = {
+                                        mediaMetadata?.id?.let {
+                                            bottomSheetPageState.show {
+                                                ShowMediaInfo(it)
+                                            }
+                                        }
+                                    },
+                                    onDismiss = menuState::dismiss
+                                )
+                            }
+                        },
+                    ) {
+                        PlayerGlyph(
+                            slot = PlayerIconSlot.V2_MORE,
+                            fallback = R.drawable.more_horiz,
+                            tint = adaptivePrimary,
+                            modifier = Modifier.size(20.dp),
+                            contentDescription = "Menu"
+                        )
+                    }
                 }
             }
 
@@ -804,28 +819,25 @@ fun PlayerV2(
                                                 animatedVisibilityScope = this@AnimatedContent,
                                             ),
                                         ) {
-                                            com.beatwave.music.ui.component.TrackDownloadActionButton(
-                                                mediaMetadata = mediaMetadata,
-                                                tint = adaptivePrimary,
+                                            // 1. 8D Audio Active Crystal Button (tap toggle, long-press settings)
+                                            EightDCrystalButton(
+                                                enabled = eightDEnabled,
+                                                primaryColor = adaptivePrimary,
+                                                onToggle = { onEightDEnabledChange(!eightDEnabled) },
+                                                onOpenSettings = { showEightDDialog = true },
                                                 size = 38.dp,
-                                                iconSize = 20.dp,
-                                                showCircleFrame = true,
                                             )
 
+                                            // 2. Favorite Crystal Button
                                             val isLiked = currentSong?.song?.liked == true
                                             Box(
                                                 modifier = Modifier
                                                     .size(38.dp)
-                                                    .clip(CircleShape)
-                                                    .background(
-                                                        if (isLiked) Color(0xFFF43F5E).copy(alpha = 0.22f)
-                                                        else adaptivePrimary.copy(alpha = 0.12f),
-                                                    )
-                                                    .border(
-                                                        width = 0.8.dp,
-                                                        color = if (isLiked) Color(0xFFF43F5E).copy(alpha = 0.55f)
-                                                        else adaptivePrimary.copy(alpha = 0.20f),
+                                                    .playerCrystalGlass(
                                                         shape = CircleShape,
+                                                        accentColor = Color(0xFFF43F5E),
+                                                        isActive = isLiked,
+                                                        highlightAlpha = if (isLiked) 0.50f else 0.38f,
                                                     ),
                                                 contentAlignment = Alignment.Center,
                                             ) {
@@ -840,6 +852,15 @@ fun PlayerV2(
                                                     )
                                                 }
                                             }
+
+                                            // 3. Download Crystal Button
+                                            com.beatwave.music.ui.component.TrackDownloadActionButton(
+                                                mediaMetadata = mediaMetadata,
+                                                tint = adaptivePrimary,
+                                                size = 38.dp,
+                                                iconSize = 20.dp,
+                                                showCircleFrame = true,
+                                            )
                                         }
                                     }
                                 }
@@ -922,32 +943,52 @@ fun PlayerV2(
 
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                                         modifier = Modifier.sharedBounds(
                                             rememberSharedContentState(key = "actionButtons"),
                                             animatedVisibilityScope = this@AnimatedContent,
                                         ),
                                     ) {
-                                        com.beatwave.music.ui.component.TrackDownloadActionButton(
-                                            mediaMetadata = mediaMetadata,
-                                            tint = adaptivePrimary,
-                                            size = 36.dp,
-                                            iconSize = 20.dp,
-                                            showCircleFrame = false,
+                                        EightDCrystalButton(
+                                            enabled = eightDEnabled,
+                                            primaryColor = adaptivePrimary,
+                                            onToggle = { onEightDEnabledChange(!eightDEnabled) },
+                                            onOpenSettings = { showEightDDialog = true },
+                                            size = 32.dp,
                                         )
 
                                         val isLiked = currentSong?.song?.liked == true
-
-                                        IconButton(
-                                            onClick = playerConnection::toggleLike,
-                                            modifier = Modifier.size(36.dp),
+                                        Box(
+                                            modifier = Modifier
+                                                .size(32.dp)
+                                                .playerCrystalGlass(
+                                                    shape = CircleShape,
+                                                    accentColor = Color(0xFFF43F5E),
+                                                    isActive = isLiked,
+                                                    highlightAlpha = if (isLiked) 0.48f else 0.36f,
+                                                ),
+                                            contentAlignment = Alignment.Center,
                                         ) {
-                                            Icon(
-                                                painter = painterResource(if (isLiked) R.drawable.favorite else R.drawable.favorite_border),
-                                                contentDescription = "Like",
-                                                tint = if (isLiked) Color(0xFFFF4D6D) else adaptivePrimary,
-                                                modifier = Modifier.size(20.dp),
-                                            )
+                                            IconButton(
+                                                onClick = playerConnection::toggleLike,
+                                                modifier = Modifier.size(32.dp),
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(if (isLiked) R.drawable.favorite else R.drawable.favorite_border),
+                                                    contentDescription = "Like",
+                                                    tint = if (isLiked) Color(0xFFFF4D6D) else adaptivePrimary,
+                                                    modifier = Modifier.size(17.dp),
+                                                )
+                                            }
                                         }
+
+                                        com.beatwave.music.ui.component.TrackDownloadActionButton(
+                                            mediaMetadata = mediaMetadata,
+                                            tint = adaptivePrimary,
+                                            size = 32.dp,
+                                            iconSize = 17.dp,
+                                            showCircleFrame = true,
+                                        )
 
                                         if (targetState == PlayerInternalState.QUEUE) {
                                             IconButton(
@@ -1170,64 +1211,88 @@ fun PlayerV2(
                             },
                         )
 
-                        IconButton(
-                            onClick = { playerConnection.player.seekToPrevious() },
-                            enabled = !isListenTogetherGuest && canSkipPrevious,
+                        Box(
                             modifier = Modifier
-                                .size(50.dp)
+                                .size(48.dp)
                                 .alpha(if (isListenTogetherGuest || !canSkipPrevious) 0.35f else 1f)
+                                .playerCrystalGlass(shape = CircleShape, highlightAlpha = 0.40f),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            PlayerGlyph(
-                                slot = PlayerIconSlot.V2_PREVIOUS,
-                                fallback = R.drawable.apple_skip_previous,
-                                tint = adaptivePrimary,
-                                modifier = Modifier.size(32.dp),
-                                contentDescription = "Previous",
-                            )
-                        }
-
-                        IconButton(
-                            onClick = {
-                                if (isListenTogetherGuest) {
-                                    playerConnection.toggleMute()
-                                } else {
-                                    playerConnection.player.togglePlayPause()
-                                }
-                            },
-                            modifier = Modifier.size(66.dp)
-                        ) {
-                            if (isListenTogetherGuest) {
-                                Icon(
-                                    imageVector = if (isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
-                                    contentDescription = if (isMuted) "Unmute" else "Mute",
-                                    modifier = Modifier.size(42.dp),
-                                    tint = adaptivePrimary
-                                )
-                            } else {
+                            IconButton(
+                                onClick = { playerConnection.player.seekToPrevious() },
+                                enabled = !isListenTogetherGuest && canSkipPrevious,
+                                modifier = Modifier.size(48.dp),
+                            ) {
                                 PlayerGlyph(
-                                    slot = if (isPlaying) PlayerIconSlot.V2_PAUSE else PlayerIconSlot.V2_PLAY,
-                                    fallback = if (isPlaying) R.drawable.pause_applemusic else R.drawable.play_applemusic,
+                                    slot = PlayerIconSlot.V2_PREVIOUS,
+                                    fallback = R.drawable.apple_skip_previous,
                                     tint = adaptivePrimary,
-                                    modifier = Modifier.size(46.dp),
-                                    contentDescription = if (isPlaying) "Pause" else "Play",
+                                    modifier = Modifier.size(28.dp),
+                                    contentDescription = "Previous",
                                 )
                             }
                         }
 
-                        IconButton(
-                            onClick = { playerConnection.player.seekToNext() },
-                            enabled = !isListenTogetherGuest && canSkipNext,
+                        Box(
                             modifier = Modifier
-                                .size(50.dp)
-                                .alpha(if (isListenTogetherGuest || !canSkipNext) 0.35f else 1f)
+                                .size(64.dp)
+                                .playerCrystalGlass(
+                                    shape = CircleShape,
+                                    isActive = true,
+                                    highlightAlpha = 0.54f,
+                                    borderWidth = 1.dp,
+                                ),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            PlayerGlyph(
-                                slot = PlayerIconSlot.V2_NEXT,
-                                fallback = R.drawable.apple_skip_next,
-                                tint = adaptivePrimary,
-                                modifier = Modifier.size(32.dp),
-                                contentDescription = "Next",
-                            )
+                            IconButton(
+                                onClick = {
+                                    if (isListenTogetherGuest) {
+                                        playerConnection.toggleMute()
+                                    } else {
+                                        playerConnection.player.togglePlayPause()
+                                    }
+                                },
+                                modifier = Modifier.size(64.dp),
+                            ) {
+                                if (isListenTogetherGuest) {
+                                    Icon(
+                                        imageVector = if (isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                                        contentDescription = if (isMuted) "Unmute" else "Mute",
+                                        modifier = Modifier.size(34.dp),
+                                        tint = adaptivePrimary
+                                    )
+                                } else {
+                                    PlayerGlyph(
+                                        slot = if (isPlaying) PlayerIconSlot.V2_PAUSE else PlayerIconSlot.V2_PLAY,
+                                        fallback = if (isPlaying) R.drawable.pause_applemusic else R.drawable.play_applemusic,
+                                        tint = adaptivePrimary,
+                                        modifier = Modifier.size(36.dp),
+                                        contentDescription = if (isPlaying) "Pause" else "Play",
+                                    )
+                                }
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .alpha(if (isListenTogetherGuest || !canSkipNext) 0.35f else 1f)
+                                .playerCrystalGlass(shape = CircleShape, highlightAlpha = 0.40f),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            IconButton(
+                                onClick = { playerConnection.player.seekToNext() },
+                                enabled = !isListenTogetherGuest && canSkipNext,
+                                modifier = Modifier.size(48.dp),
+                            ) {
+                                PlayerGlyph(
+                                    slot = PlayerIconSlot.V2_NEXT,
+                                    fallback = R.drawable.apple_skip_next,
+                                    tint = adaptivePrimary,
+                                    modifier = Modifier.size(28.dp),
+                                    contentDescription = "Next",
+                                )
+                            }
                         }
 
                         PlayerRepeatDeckButton(
@@ -1248,40 +1313,16 @@ fun PlayerV2(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
-                    // Advanced 1-Tap Playback Mode Bar: Normal | Shuffle | Repeat | 1× Loop
-                    PlaybackModeSelectorBar(
-                        shuffleEnabled = shuffleModeEnabled,
+                    // Auto-Scrolling Crystal Liquid Glass Upcoming Songs Bar
+                    AutoScrollingUpcomingSongsBar(
+                        playerConnection = playerConnection,
                         repeatMode = repeatMode,
-                        enabled = !isListenTogetherGuest,
+                        isListenTogetherGuest = isListenTogetherGuest,
                         primaryColor = adaptivePrimary,
                         secondaryColor = adaptiveSecondary,
-                        onSelectNormal = {
-                            AudioPlaybackMode.NORMAL.applyToPlayer(playerConnection.player)
-                        },
-                        onToggleShuffle = {
-                            val nextShuffle = !shuffleModeEnabled
-                            if (nextShuffle && repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) {
-                                playerConnection.player.repeatMode = androidx.media3.common.Player.REPEAT_MODE_OFF
-                            }
-                            playerConnection.player.shuffleModeEnabled = nextShuffle
-                        },
-                        onSelectRepeatAll = {
-                            playerConnection.player.repeatMode =
-                                if (repeatMode == androidx.media3.common.Player.REPEAT_MODE_ALL) {
-                                    androidx.media3.common.Player.REPEAT_MODE_OFF
-                                } else {
-                                    androidx.media3.common.Player.REPEAT_MODE_ALL
-                                }
-                        },
-                        onSelectRepeatOne = {
-                            if (repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) {
-                                playerConnection.player.repeatMode = androidx.media3.common.Player.REPEAT_MODE_OFF
-                            } else {
-                                AudioPlaybackMode.REPEAT_ONE.applyToPlayer(playerConnection.player)
-                            }
-                        },
+                        onOpenQueue = { playerState = PlayerInternalState.QUEUE },
                     )
 
                     Spacer(modifier = Modifier.height(8.dp))
@@ -1350,96 +1391,112 @@ fun PlayerV2(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val isLyricsActive = playerState == PlayerInternalState.LYRICS
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (isLyricsActive) adaptivePrimary.copy(alpha = 0.20f) else Color.Transparent,
-                        modifier = Modifier.clickable {
-                            playerState = if (isLyricsActive) PlayerInternalState.COVER else PlayerInternalState.LYRICS
-                        }
+                    Box(
+                        modifier = Modifier
+                            .playerCrystalGlass(
+                                shape = RoundedCornerShape(20.dp),
+                                accentColor = Color(0xFF38BDF8),
+                                isActive = isLyricsActive,
+                                highlightAlpha = if (isLyricsActive) 0.50f else 0.38f,
+                            )
+                            .clickable {
+                                playerState = if (isLyricsActive) PlayerInternalState.COVER else PlayerInternalState.LYRICS
+                            },
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                         ) {
                             PlayerGlyph(
                                 slot = PlayerIconSlot.V2_LYRICS,
                                 fallback = R.drawable.apple_lyrics,
-                                tint = if (isLyricsActive) adaptivePrimary else adaptiveSecondary,
-                                modifier = Modifier.size(24.dp),
+                                tint = if (isLyricsActive) Color.White else adaptivePrimary,
+                                modifier = Modifier.size(20.dp),
                                 contentDescription = "Lyrics",
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "Lyrics",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (isLyricsActive) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isLyricsActive) adaptivePrimary else adaptiveSecondary
+                                fontWeight = if (isLyricsActive) FontWeight.Bold else FontWeight.SemiBold,
+                                color = if (isLyricsActive) Color.White else adaptivePrimary
                             )
                         }
                     }
 
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                    Box(
                         modifier = Modifier
+                            .playerCrystalGlass(
+                                shape = RoundedCornerShape(20.dp),
+                                highlightAlpha = 0.40f,
+                            )
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
                                 onClick = { showAudioDeviceBottomSheet = true }
                             )
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        if (BuildConfig.CAST_AVAILABLE && enableGoogleCast && bluetoothDeviceName == null) {
-                            CastButton(
-                                modifier = Modifier.size(26.dp),
-                                tintColor = adaptiveSecondary,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = if (bluetoothDeviceName != null) Icons.Default.Headphones else Icons.Default.VolumeUp,
-                                contentDescription = "Audio Device",
-                                tint = adaptiveSecondary,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                        if (bluetoothDeviceName != null) {
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = bluetoothDeviceName!!,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                color = adaptiveSecondary.copy(alpha = 0.85f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.widthIn(max = 130.dp)
-                            )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (BuildConfig.CAST_AVAILABLE && enableGoogleCast && bluetoothDeviceName == null) {
+                                CastButton(
+                                    modifier = Modifier.size(22.dp),
+                                    tintColor = adaptivePrimary,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (bluetoothDeviceName != null) Icons.Default.Headphones else Icons.Default.VolumeUp,
+                                    contentDescription = "Audio Device",
+                                    tint = adaptivePrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            if (bluetoothDeviceName != null) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = bluetoothDeviceName!!,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    color = adaptivePrimary.copy(alpha = 0.88f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.widthIn(max = 110.dp)
+                                )
+                            }
                         }
                     }
 
                     val isQueueActive = playerState == PlayerInternalState.QUEUE
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (isQueueActive) adaptivePrimary.copy(alpha = 0.20f) else Color.Transparent,
-                        modifier = Modifier.clickable {
-                            playerState = if (isQueueActive) PlayerInternalState.COVER else PlayerInternalState.QUEUE
-                        }
+                    Box(
+                        modifier = Modifier
+                            .playerCrystalGlass(
+                                shape = RoundedCornerShape(20.dp),
+                                accentColor = Color(0xFF818CF8),
+                                isActive = isQueueActive,
+                                highlightAlpha = if (isQueueActive) 0.50f else 0.38f,
+                            )
+                            .clickable {
+                                playerState = if (isQueueActive) PlayerInternalState.COVER else PlayerInternalState.QUEUE
+                            },
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                         ) {
                             PlayerGlyph(
                                 slot = PlayerIconSlot.V2_QUEUE,
                                 fallback = R.drawable.apple_queue,
-                                tint = if (isQueueActive) adaptivePrimary else adaptiveSecondary,
-                                modifier = Modifier.size(24.dp),
+                                tint = if (isQueueActive) Color.White else adaptivePrimary,
+                                modifier = Modifier.size(20.dp),
                                 contentDescription = "Queue",
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "Queue",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (isQueueActive) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isQueueActive) adaptivePrimary else adaptiveSecondary
+                                fontWeight = if (isQueueActive) FontWeight.Bold else FontWeight.SemiBold,
+                                color = if (isQueueActive) Color.White else adaptivePrimary
                             )
                         }
                     }
@@ -1449,6 +1506,18 @@ fun PlayerV2(
         
         if (showAudioDeviceBottomSheet) {
             AudioDeviceBottomSheet(onDismiss = { showAudioDeviceBottomSheet = false })
+        }
+
+        if (showEightDDialog) {
+            EightDDialog(
+                enabled = eightDEnabled,
+                rotationHz = eightDRotationHz,
+                depth = eightDDepth,
+                onEnabledChange = onEightDEnabledChange,
+                onRotationHzChange = onEightDRotationHzChange,
+                onDepthChange = onEightDDepthChange,
+                onDismiss = { showEightDDialog = false },
+            )
         }
     }
 }

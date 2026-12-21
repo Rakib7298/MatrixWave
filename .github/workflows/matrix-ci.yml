@@ -76,6 +76,7 @@ jobs:
           --tests "com.beatwave.music.ui.component.AlphabetScrollBarTest"
           --tests "com.beatwave.music.playback.DownloadAcceleratorEngineTest"
           --tests "com.beatwave.music.ui.player.PlaybackModeSystemTest"
+          --tests "com.beatwave.music.ui.player.UpcomingSongsTickerTest"
           --no-configuration-cache --console=plain --warning-mode summary
 
       - name: Run Full Upstream + Matrix Unit Test Suite (Report)
