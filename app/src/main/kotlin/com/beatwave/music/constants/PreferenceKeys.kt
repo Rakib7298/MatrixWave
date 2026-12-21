@@ -238,6 +238,13 @@ val ExportAudioBitrateKbpsKey = intPreferencesKey("exportAudioBitrateKbps")
 val ExportAudioCustomTreeUriKey = stringPreferencesKey("exportAudioCustomTreeUri")
 val ExportAudioCustomFolderLabelKey = stringPreferencesKey("exportAudioCustomFolderLabel")
 
+// Advanced Download Speed Accelerator (Matrix Turbo Download Engine)
+val DownloadSpeedProfileKey = stringPreferencesKey("downloadSpeedProfile")
+val DownloadTurboSegmentsKey = intPreferencesKey("downloadTurboSegments")
+val DownloadParallelTracksKey = intPreferencesKey("downloadParallelTracks")
+val DownloadChunkedThrottleBypassKey = booleanPreferencesKey("downloadChunkedThrottleBypass")
+val DownloadFastTranscodeKey = booleanPreferencesKey("downloadFastTranscode")
+
 enum class AudioQuality {
     AUTO,
     HIGH,

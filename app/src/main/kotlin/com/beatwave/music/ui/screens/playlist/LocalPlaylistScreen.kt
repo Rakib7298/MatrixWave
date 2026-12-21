@@ -940,7 +940,10 @@ fun LocalPlaylistScreen(
                         }
                     }
 
-                else -> null
+                else ->
+                    remember(filteredSongs) {
+                        buildAlphabetSectionIndex(filteredSongs) { it.song.song.title }
+                    }
             },
         )
 

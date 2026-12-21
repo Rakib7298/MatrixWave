@@ -463,6 +463,7 @@ fun BottomSheetPlayer(
     val currentSong by playerConnection.currentSong.collectAsStateWithLifecycle(initialValue =null)
     val automix by playerConnection.service.automixItems.collectAsStateWithLifecycle()
     val repeatMode by playerConnection.repeatMode.collectAsStateWithLifecycle()
+    val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsStateWithLifecycle()
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsStateWithLifecycle()
     val canSkipNext by playerConnection.canSkipNext.collectAsStateWithLifecycle()
     val isMuted by playerConnection.isMuted.collectAsStateWithLifecycle()
@@ -3034,6 +3035,42 @@ fun BottomSheetPlayer(
 //                                )
 //                            }
                         }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        PlaybackModeSelectorBar(
+                            shuffleEnabled = shuffleModeEnabled,
+                            repeatMode = repeatMode,
+                            enabled = !isListenTogetherGuest,
+                            primaryColor = TextBackgroundColor,
+                            secondaryColor = TextBackgroundColor.copy(alpha = 0.72f),
+                            onSelectNormal = {
+                                AudioPlaybackMode.NORMAL.applyToPlayer(playerConnection.player)
+                            },
+                            onToggleShuffle = {
+                                val nextShuffle = !shuffleModeEnabled
+                                if (nextShuffle && repeatMode == Player.REPEAT_MODE_ONE) {
+                                    playerConnection.player.repeatMode = Player.REPEAT_MODE_OFF
+                                }
+                                playerConnection.player.shuffleModeEnabled = nextShuffle
+                            },
+                            onSelectRepeatAll = {
+                                playerConnection.player.repeatMode =
+                                    if (repeatMode == Player.REPEAT_MODE_ALL) {
+                                        Player.REPEAT_MODE_OFF
+                                    } else {
+                                        Player.REPEAT_MODE_ALL
+                                    }
+                            },
+                            onSelectRepeatOne = {
+                                if (repeatMode == Player.REPEAT_MODE_ONE) {
+                                    playerConnection.player.repeatMode = Player.REPEAT_MODE_OFF
+                                } else {
+                                    AudioPlaybackMode.REPEAT_ONE.applyToPlayer(playerConnection.player)
+                                }
+                            },
+                            modifier = Modifier.padding(horizontal = PlayerHorizontalPadding),
+                        )
 
                         Spacer(modifier = Modifier.height(8.dp)) //space between play and audio
 

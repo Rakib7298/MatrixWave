@@ -5,129 +5,86 @@
 
 package com.beatwave.music.ui.screens.settings
 
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.animation.core.animateFloatAsState
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.padding
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.foundation.rememberScrollState
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.material3.AlertDialog
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.material3.ExperimentalMaterial3Api
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.material3.Icon
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.material3.LinearProgressIndicator
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.material3.MaterialTheme
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.material3.Slider
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.material3.TextButton
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.material3.TopAppBar
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.material3.TopAppBarScrollBehavior
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.runtime.Composable
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.runtime.LaunchedEffect
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.runtime.getValue
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.runtime.mutableLongStateOf
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.runtime.mutableStateOf
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.runtime.remember
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.runtime.rememberCoroutineScope
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.runtime.setValue
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.Modifier
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.platform.LocalContext
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.res.painterResource
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import androidx.compose.ui.res.stringResource
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
+import androidx.compose.ui.unit.sp
 import androidx.media3.exoplayer.offline.DownloadService
 import androidx.navigation.NavController
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
-import com.beatwave.music.playback.ExoDownloadService
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import coil3.SingletonImageLoader
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import coil3.annotation.DelicateCoilApi
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import coil3.annotation.ExperimentalCoilApi
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import coil3.imageLoader
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.LocalDatabase
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.LocalPlayerAwareWindowInsets
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.LocalPlayerConnection
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.R
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
+import com.beatwave.music.constants.DownloadChunkedThrottleBypassKey
+import com.beatwave.music.constants.DownloadFastTranscodeKey
+import com.beatwave.music.constants.DownloadParallelTracksKey
+import com.beatwave.music.constants.DownloadSpeedProfileKey
+import com.beatwave.music.constants.DownloadTurboSegmentsKey
 import com.beatwave.music.constants.MaxImageCacheSizeKey
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.constants.MaxSongCacheSizeKey
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.extensions.tryOrNull
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
+import com.beatwave.music.playback.DownloadSpeedProfile
+import com.beatwave.music.playback.ExoDownloadService
 import com.beatwave.music.ui.component.ActionPromptDialog
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.ui.component.IconButton
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.ui.component.Material3SettingsGroup
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.ui.component.Material3SettingsItem
 import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.ui.utils.backToMain
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.ui.utils.formatFileSize
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import com.beatwave.music.utils.rememberPreference
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import kotlinx.coroutines.Dispatchers
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import kotlinx.coroutines.delay
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import kotlinx.coroutines.flow.first
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import kotlinx.coroutines.isActive
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import kotlinx.coroutines.launch
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import okio.ByteString.Companion.encodeUtf8
-import com.beatwave.music.ui.utils.appTopBarWindowInsets
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalCoilApi::class, ExperimentalMaterial3Api::class, DelicateCoilApi::class)
@@ -153,6 +110,27 @@ fun StorageSettings(
         key = MaxSongCacheSizeKey,
         defaultValue = 1024
     )
+    val (storedSpeedProfile, onSpeedProfileChange) = rememberPreference(
+        key = DownloadSpeedProfileKey,
+        defaultValue = DownloadSpeedProfile.TURBO.name,
+    )
+    val (customParallelTracks, onCustomParallelTracksChange) = rememberPreference(
+        key = DownloadParallelTracksKey,
+        defaultValue = 0,
+    )
+    val (customTurboSegments, onCustomTurboSegmentsChange) = rememberPreference(
+        key = DownloadTurboSegmentsKey,
+        defaultValue = 0,
+    )
+    val (chunkedBypassEnabled, onChunkedBypassChange) = rememberPreference(
+        key = DownloadChunkedThrottleBypassKey,
+        defaultValue = true,
+    )
+    val (fastTranscodeEnabled, onFastTranscodeChange) = rememberPreference(
+        key = DownloadFastTranscodeKey,
+        defaultValue = true,
+    )
+    val activeSpeedProfile = DownloadSpeedProfile.fromStored(storedSpeedProfile)
 
     var clearDownloads by remember { mutableStateOf(false) }
     var clearCacheDialog by remember { mutableStateOf(false) }
@@ -354,6 +332,152 @@ fun StorageSettings(
                     WindowInsetsSides.Top
                 )
             )
+        )
+        Material3SettingsGroup(
+            title = "Download Speed Accelerator",
+            items = listOf(
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.speed),
+                    title = { Text("Turbo Speed Engine") },
+                    description = {
+                        Column {
+                            Text(
+                                text = activeSpeedProfile.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                DownloadSpeedProfile.entries.forEach { profile ->
+                                    val selected = profile == activeSpeedProfile
+                                    Surface(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable {
+                                                onSpeedProfileChange(profile.name)
+                                                onCustomParallelTracksChange(0)
+                                                onCustomTurboSegmentsChange(0)
+                                            },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerHighest
+                                        },
+                                        border = BorderStroke(
+                                            width = if (selected) 1.dp else 0.6.dp,
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.outlineVariant
+                                            },
+                                        ),
+                                    ) {
+                                        Text(
+                                            text = profile.displayName,
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.onPrimary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
+                                            fontSize = 11.5.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.download),
+                    title = { Text("Parallel Track Downloads") },
+                    description = {
+                        val effectiveParallel = if (customParallelTracks in 1..8) {
+                            customParallelTracks
+                        } else {
+                            activeSpeedProfile.defaultParallelTracks
+                        }
+                        Column {
+                            Text(
+                                text = if (customParallelTracks == 0) {
+                                    "Auto (${effectiveParallel} tracks at once)"
+                                } else {
+                                    "$effectiveParallel concurrent tracks"
+                                },
+                            )
+                            Slider(
+                                value = effectiveParallel.toFloat(),
+                                onValueChange = { onCustomParallelTracksChange(it.roundToInt().coerceIn(1, 8)) },
+                                valueRange = 1f..8f,
+                                steps = 6,
+                            )
+                        }
+                    },
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.network_node),
+                    title = { Text("Multi-Connection Segments") },
+                    description = {
+                        val effectiveSegments = if (customTurboSegments in 1..8) {
+                            customTurboSegments
+                        } else {
+                            activeSpeedProfile.defaultSegmentsPerFile
+                        }
+                        Column {
+                            Text(
+                                text = if (customTurboSegments == 0) {
+                                    "Auto (${effectiveSegments}× parallel chunks per file)"
+                                } else {
+                                    "${effectiveSegments}× parallel chunks per file"
+                                },
+                            )
+                            Slider(
+                                value = effectiveSegments.toFloat(),
+                                onValueChange = { onCustomTurboSegmentsChange(it.roundToInt().coerceIn(1, 8)) },
+                                valueRange = 1f..8f,
+                                steps = 6,
+                            )
+                        }
+                    },
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.tune),
+                    title = { Text("CDN Throttle Bypass & Prefetch") },
+                    description = {
+                        Text("Chunked HTTP Range reads + async read-ahead to bypass slow CDN limits")
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = chunkedBypassEnabled,
+                            onCheckedChange = onChunkedBypassChange,
+                        )
+                    },
+                    onClick = { onChunkedBypassChange(!chunkedBypassEnabled) },
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.speed),
+                    title = { Text("Fast MP3 Encoding") },
+                    description = {
+                        Text("2.5× faster LAME encoding with 256 KB buffered writes")
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = fastTranscodeEnabled,
+                            onCheckedChange = onFastTranscodeChange,
+                        )
+                    },
+                    onClick = { onFastTranscodeChange(!fastTranscodeEnabled) },
+                ),
+            ),
         )
         Material3SettingsGroup(
             title = stringResource(R.string.storage),

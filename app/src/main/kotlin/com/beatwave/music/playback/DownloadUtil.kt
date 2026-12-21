@@ -29,15 +29,21 @@ import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadNotificationHelper
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
-import com.music.innertube.YouTube
 import com.beatwave.music.constants.AudioQuality
 import com.beatwave.music.constants.AudioQualityKey
+import com.beatwave.music.constants.DownloadChunkedThrottleBypassKey
+import com.beatwave.music.constants.DownloadFastTranscodeKey
+import com.beatwave.music.constants.DownloadParallelTracksKey
+import com.beatwave.music.constants.DownloadSpeedProfileKey
+import com.beatwave.music.constants.DownloadTurboSegmentsKey
 import com.beatwave.music.constants.IpVersionKey
 import com.music.innertube.models.IpVersion
-import okhttp3.Dns
-import java.net.InetAddress
-import java.net.Inet4Address
-import java.net.Inet6Address
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.ThreadFactory
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import com.beatwave.music.db.MusicDatabase
 import com.beatwave.music.db.entities.FormatEntity
 import com.beatwave.music.db.entities.SongEntity
@@ -53,7 +59,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -61,6 +66,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -80,7 +86,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import java.time.LocalDateTime
-import java.util.concurrent.Executor
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -108,6 +113,7 @@ data class DownloadBatchSnapshot(
     val status: TransferStatus = TransferStatus.RUNNING,
     val summaryTitle: String = "",
     val errorMessage: String? = null,
+    val speedBadge: String = "",
 )
 
 @UnstableApi
@@ -124,11 +130,31 @@ constructor(
     private val connectivityManager = context.getSystemService<ConnectivityManager>()!!
     private val audioQuality by enumPreference(context, AudioQualityKey, AudioQuality.AUTO)
     private val ipVersion by enumPreference(context, IpVersionKey, IpVersion.AUTO)
-    private val songUrlCache = HashMap<String, Pair<String, Long>>()
+    private val songUrlCache = ConcurrentHashMap<String, Pair<String, Long>>()
+    private val prewarmingIds = ConcurrentHashMap.newKeySet<String>()
+    private val prewarmSemaphore = Semaphore(4)
     // Keep a reference to context so we can read DataStore prefs for JioSaavn support
     private val appContext: Context = context
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val _acceleratorConfig = MutableStateFlow(DownloadAcceleratorConfig.resolve(context))
+    val acceleratorConfig: StateFlow<DownloadAcceleratorConfig> = _acceleratorConfig.asStateFlow()
+
+    private val acceleratedHttpClient: OkHttpClient = DownloadAcceleratorEngine.buildHttpClient(
+        ipVersionProvider = { this@DownloadUtil.ipVersion },
+    )
+
+    private val downloadThreadIndex = AtomicInteger(1)
+    private val downloadExecutor = Executors.newFixedThreadPool(
+        DownloadAcceleratorConfig.MAX_PARALLEL_TRACKS,
+        ThreadFactory { runnable ->
+            Thread(runnable, "MatrixDlWorker-${downloadThreadIndex.getAndIncrement()}").apply {
+                isDaemon = true
+                priority = Thread.NORM_PRIORITY
+            }
+        },
+    )
 
     val downloads = MutableStateFlow<Map<String, Download>>(emptyMap())
 
@@ -191,27 +217,11 @@ constructor(
                 .Factory()
                 .setCache(playerCache)
                 .setUpstreamDataSourceFactory(
-                    OkHttpDataSource.Factory(
-                        OkHttpClient.Builder()
-                            .dns(object : Dns {
-                                override fun lookup(hostname: String): List<InetAddress> {
-                                    val addresses = Dns.SYSTEM.lookup(hostname)
-                                    return when (this@DownloadUtil.ipVersion) {
-                                        IpVersion.IPV4 -> addresses.filter { it is Inet4Address }.ifEmpty { addresses }
-                                        IpVersion.IPV6 -> addresses.filter { it is Inet6Address }.ifEmpty { addresses }
-                                        IpVersion.AUTO -> addresses
-                                    }
-                                }
-                            })
-                            .proxy(YouTube.proxy)
-                            .proxyAuthenticator { _, response ->
-                                YouTube.proxyAuth?.let { auth ->
-                                    response.request.newBuilder()
-                                        .header("Proxy-Authorization", auth)
-                                        .build()
-                                } ?: response.request
-                            }
-                            .build(),
+                    ChunkedThrottleBypassDataSource.Factory(
+                        httpClient = acceleratedHttpClient,
+                        fallbackFactory = OkHttpDataSource.Factory(acceleratedHttpClient),
+                        isEnabledProvider = { _acceleratorConfig.value.chunkedThrottleBypass },
+                        chunkSizeBytesProvider = { _acceleratorConfig.value.chunkSizeBytes },
                     ),
                 ),
         ) { dataSpec ->
@@ -356,10 +366,16 @@ constructor(
                 }
             }
 
-            // For YouTube streams: append the &range= param so the download cache can
-            // handle progressive HTTP range requests. For JioSaavn/TIDAL/spine streams
-            // the CDN doesn't need it and contentLength is null, so skip it.
-            val streamUrl = if (playbackData.isSaavnStream || playbackData.isTidalStream || playbackData.isSpineStream) {
+            // When ChunkedThrottleBypass is enabled, keep the raw YouTube stream URL free of
+            // `&range=0-fullLength` so ChunkedThrottleBypassDataSource can slice it into optimal
+            // 1 MB–1.5 MB range chunks with double-buffered prefetch (defeating CDN throttling).
+            val useChunkedBypass = _acceleratorConfig.value.chunkedThrottleBypass
+            val streamUrl = if (
+                useChunkedBypass ||
+                playbackData.isSaavnStream ||
+                playbackData.isTidalStream ||
+                playbackData.isSpineStream
+            ) {
                 playbackData.streamUrl
             } else {
                 "${playbackData.streamUrl}&range=0-${format.contentLength ?: 10_000_000}"
@@ -383,9 +399,9 @@ constructor(
             databaseProvider,
             downloadCache,
             dataSourceFactory,
-            Executor(Runnable::run)
+            downloadExecutor,
         ).apply {
-            maxParallelDownloads = 3
+            maxParallelDownloads = _acceleratorConfig.value.maxParallelTracks
             // Built to post a notification on a failed download but never actually
             // registered anywhere — a failure produced no system notification, no
             // in-app error state (see the STATE_FAILED handling below/in the menus),
@@ -485,6 +501,96 @@ constructor(
         if (hasInFlight) {
             ensureTelemetryPolling()
         }
+
+        // Reactively observe Download Accelerator settings so profile/concurrency changes
+        // take effect immediately without restarting the app.
+        scope.launch {
+            appContext.dataStore.data
+                .map { prefs ->
+                    val profile = DownloadSpeedProfile.fromStored(
+                        prefs[DownloadSpeedProfileKey] ?: DownloadSpeedProfile.TURBO.name,
+                    )
+                    val customParallel = prefs[DownloadParallelTracksKey] ?: 0
+                    val customSegments = prefs[DownloadTurboSegmentsKey] ?: 0
+                    val chunkedBypass = prefs[DownloadChunkedThrottleBypassKey] ?: true
+                    val fastTranscode = prefs[DownloadFastTranscodeKey] ?: true
+                    Tuple5(profile, customParallel, customSegments, chunkedBypass, fastTranscode)
+                }
+                .distinctUntilChanged()
+                .collect {
+                    val resolved = DownloadAcceleratorConfig.resolve(appContext)
+                    _acceleratorConfig.value = resolved
+                    withContext(Dispatchers.Main) {
+                        if (downloadManager.maxParallelDownloads != resolved.maxParallelTracks) {
+                            downloadManager.maxParallelDownloads = resolved.maxParallelTracks
+                        }
+                    }
+                }
+        }
+    }
+
+    private data class Tuple5<A, B, C, D, E>(
+        val first: A,
+        val second: B,
+        val third: C,
+        val fourth: D,
+        val fifth: E,
+    )
+
+    /**
+     * Proactively pre-resolves stream URLs for upcoming queued tracks into [songUrlCache]
+     * in parallel so there is zero API-resolution stall when a download worker slot opens.
+     */
+    private fun prewarmQueuedUrls(activeDownloads: List<Download>) {
+        val lookahead = _acceleratorConfig.value.prewarmLookahead
+        if (lookahead <= 0) return
+        val now = System.currentTimeMillis()
+        val queuedIds = activeDownloads
+            .asSequence()
+            .filter { it.state == Download.STATE_QUEUED }
+            .map { it.request.id }
+            .filter { id ->
+                val cached = songUrlCache[id]
+                (cached == null || cached.second <= now + 30_000L) &&
+                    !playerCache.isCached(id, 0L, 1L) &&
+                    prewarmingIds.add(id)
+            }
+            .take(lookahead)
+            .toList()
+
+        for (mediaId in queuedIds) {
+            scope.launch {
+                try {
+                    prewarmSemaphore.withPermit {
+                        val playbackData = YTPlayerUtils.playerResponseForPlayback(
+                            mediaId,
+                            audioQuality = audioQuality,
+                            connectivityManager = connectivityManager,
+                            context = appContext,
+                            allowLossless = false,
+                        ).getOrNull() ?: return@withPermit
+
+                        val useChunkedBypass = _acceleratorConfig.value.chunkedThrottleBypass
+                        val streamUrl = if (
+                            useChunkedBypass ||
+                            playbackData.isSaavnStream ||
+                            playbackData.isTidalStream ||
+                            playbackData.isSpineStream
+                        ) {
+                            playbackData.streamUrl
+                        } else {
+                            "${playbackData.streamUrl}&range=0-${playbackData.format.contentLength ?: 10_000_000}"
+                        }
+                        songUrlCache[mediaId] =
+                            streamUrl to (System.currentTimeMillis() + playbackData.streamExpiresInSeconds * 1000L)
+                    }
+                } catch (e: Exception) {
+                    Timber.d(e, "Stream URL pre-warm skipped for %s", mediaId)
+                } finally {
+                    prewarmingIds.remove(mediaId)
+                }
+            }
+        }
     }
 
     private fun onTelemetryDownloadEvent(
@@ -562,6 +668,7 @@ constructor(
         if (activeDownloads.isNotEmpty()) {
             summaryDismissJob?.cancel()
             activeDownloads.forEach { batchTrackedIds.add(it.request.id) }
+            prewarmQueuedUrls(activeDownloads)
 
             var aggregateSpeed = 0L
             var totalDownloadedBytes = 0L
@@ -643,6 +750,13 @@ constructor(
                 items.firstOrNull { it.state == Download.STATE_DOWNLOADING }?.etaSeconds
             }
 
+            val cfg = _acceleratorConfig.value
+            val activeBadge = if (cfg.chunkedThrottleBypass) {
+                "${cfg.effectiveProfile.shortBadge} · ${cfg.maxParallelTracks}×"
+            } else {
+                cfg.effectiveProfile.shortBadge
+            }
+
             _transferSnapshot.value = DownloadBatchSnapshot(
                 activeItems = items,
                 totalInBatch = totalBatch,
@@ -655,6 +769,7 @@ constructor(
                 etaSeconds = batchEta,
                 status = TransferStatus.RUNNING,
                 summaryTitle = items.firstOrNull()?.title ?: lastBatchTitle,
+                speedBadge = activeBadge,
             )
             return true
         }
@@ -738,5 +853,6 @@ constructor(
         telemetryPollJob?.cancel()
         summaryDismissJob?.cancel()
         scope.cancel()
+        downloadExecutor.shutdownNow()
     }
 }

@@ -514,7 +514,10 @@ fun AutoPlaylistScreen(
                                 }
                             }
 
-                        else -> null
+                        else ->
+                            remember(filteredSongs) {
+                                buildAlphabetSectionIndex(filteredSongs) { it.title }
+                            }
                     },
                 )
 

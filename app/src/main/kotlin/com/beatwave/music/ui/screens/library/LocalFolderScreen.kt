@@ -7,6 +7,7 @@ package com.beatwave.music.ui.screens.library
 
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.beatwave.music.ui.component.ListScrollRail
+import com.beatwave.music.ui.component.buildAlphabetSectionIndex
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -24,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -178,12 +180,12 @@ fun LocalFolderScreen(
         }
     }
 
-        // The folder keeps MediaStore's own order, which is not alphabetical, so the rail
-        // is a proportional thumb.
         ListScrollRail(
             lazyListState = lazyListState,
             itemCount = songs.size,
-            sectionIndexMap = null,
+            sectionIndexMap = remember(songs) {
+                buildAlphabetSectionIndex(songs) { it.title }
+            },
         )
     }
 }

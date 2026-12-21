@@ -25,6 +25,12 @@ import com.beatwave.music.R
 import com.beatwave.music.di.MediaSystemV2EntryPoint
 import com.beatwave.music.video.data.DownloadTaskStatuses
 import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import timber.log.Timber
 
 class MatrixDownloadWorker(
@@ -44,14 +50,23 @@ class MatrixDownloadWorker(
         }
 
         return try {
+            val config = DownloadAcceleratorConfig.resolve(applicationContext)
             val queued = dao.getActiveDownloadTasks().filter { it.status == DownloadTaskStatuses.QUEUED }
-            for (task in queued) {
-                if (isStopped) break
-                AudioExportCoordinator.processPersistedTask(
-                    context = applicationContext,
-                    taskId = task.id,
-                    downloadUtil = downloadUtil,
-                )
+            val semaphore = Semaphore(config.maxParallelFileTasks.coerceIn(1, 4))
+            coroutineScope {
+                queued.map { task ->
+                    async(Dispatchers.IO) {
+                        if (isStopped) return@async
+                        semaphore.withPermit {
+                            if (isStopped) return@withPermit
+                            AudioExportCoordinator.processPersistedTask(
+                                context = applicationContext,
+                                taskId = task.id,
+                                downloadUtil = downloadUtil,
+                            )
+                        }
+                    }
+                }.awaitAll()
             }
             Result.success()
         } catch (e: Exception) {

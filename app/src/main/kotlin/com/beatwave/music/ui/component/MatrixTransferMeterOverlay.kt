@@ -338,7 +338,11 @@ private fun OnlineDownloadMeterCard(
     }
 
     val badgeLabel = when (snapshot.status) {
-        TransferStatus.RUNNING -> "ONLINE DOWNLOAD"
+        TransferStatus.RUNNING -> if (snapshot.speedBadge.isNotBlank()) {
+            "ONLINE DOWNLOAD · ⚡ ${snapshot.speedBadge}"
+        } else {
+            "ONLINE DOWNLOAD"
+        }
         TransferStatus.COMPLETED -> "DOWNLOAD COMPLETE"
         TransferStatus.FAILED -> "DOWNLOAD FAILED"
     }
@@ -532,7 +536,14 @@ private fun AudioExportMeterCard(
 
     val badgeLabel = when {
         state.status == TransferStatus.RUNNING && state.isPaused -> "PAUSED · ${state.formatDetail.uppercase(Locale.ROOT)}"
-        state.status == TransferStatus.RUNNING -> "DOWNLOAD · ${state.formatDetail.uppercase(Locale.ROOT)}"
+        state.status == TransferStatus.RUNNING -> buildString {
+            append("DOWNLOAD · ")
+            append(state.formatDetail.uppercase(Locale.ROOT))
+            if (state.speedBadge.isNotBlank()) {
+                append(" · ⚡ ")
+                append(state.speedBadge)
+            }
+        }
         state.status == TransferStatus.COMPLETED -> "DOWNLOADED · ${state.formatDetail.uppercase(Locale.ROOT)}"
         else -> "DOWNLOAD FAILED"
     }

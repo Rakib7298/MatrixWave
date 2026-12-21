@@ -56,11 +56,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.beatwave.music.constants.DownloadParallelTracksKey
+import com.beatwave.music.constants.DownloadSpeedProfileKey
+import com.beatwave.music.constants.DownloadTurboSegmentsKey
 import com.beatwave.music.constants.ExportAudioBitrateKbpsKey
 import com.beatwave.music.constants.ExportAudioCustomFolderLabelKey
 import com.beatwave.music.constants.ExportAudioCustomTreeUriKey
 import com.beatwave.music.constants.ExportAudioFormatKey
 import com.beatwave.music.playback.AudioExportCoordinator
+import com.beatwave.music.playback.DownloadSpeedProfile
 import com.beatwave.music.playback.DownloadUtil
 import com.beatwave.music.utils.ExportAudioFormat
 import com.beatwave.music.utils.SongExporter
@@ -81,7 +85,11 @@ fun AudioExportOptionsDialog(
     var selectedBitrate by rememberPreference(ExportAudioBitrateKbpsKey, 320)
     var customTreeUriStr by rememberPreference(ExportAudioCustomTreeUriKey, "")
     var customFolderLabel by rememberPreference(ExportAudioCustomFolderLabelKey, "")
+    var storedSpeedProfile by rememberPreference(DownloadSpeedProfileKey, DownloadSpeedProfile.TURBO.name)
+    var customParallelTracks by rememberPreference(DownloadParallelTracksKey, 0)
+    var customTurboSegments by rememberPreference(DownloadTurboSegmentsKey, 0)
     var allowDuplicate by remember { mutableStateOf(false) }
+    val selectedSpeedProfile = DownloadSpeedProfile.fromStored(storedSpeedProfile)
 
     LaunchedEffect(Unit) {
         AudioExportCoordinator.ensureObserving(context)
@@ -321,6 +329,75 @@ fun AudioExportOptionsDialog(
                                             fontSize = 9.5.sp,
                                         )
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 2.5 Download Speed Engine (Balanced / Turbo / Ultra / Auto)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Download Speed",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = scheme.onSurface,
+                        )
+                        Text(
+                            text = "${selectedSpeedProfile.defaultSegmentsPerFile}× multi-thread",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = scheme.primary,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        DownloadSpeedProfile.entries.forEach { profile ->
+                            val isSelected = profile == selectedSpeedProfile
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        storedSpeedProfile = profile.name
+                                        customParallelTracks = 0
+                                        customTurboSegments = 0
+                                    },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSelected) {
+                                    scheme.primary.copy(alpha = 0.20f)
+                                } else {
+                                    scheme.surfaceContainer
+                                },
+                                border = BorderStroke(
+                                    width = if (isSelected) 1.1.dp else 0.7.dp,
+                                    color = if (isSelected) scheme.primary else scheme.onSurface.copy(alpha = 0.12f),
+                                ),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 7.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Text(
+                                        text = profile.displayName,
+                                        color = if (isSelected) scheme.primary else scheme.onSurface,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        text = if (profile == DownloadSpeedProfile.ADAPTIVE) "Smart" else "${profile.defaultSegmentsPerFile}×",
+                                        color = if (isSelected) scheme.primary.copy(alpha = 0.85f) else scheme.onSurfaceVariant,
+                                        fontSize = 9.5.sp,
+                                    )
                                 }
                             }
                         }

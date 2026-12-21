@@ -138,6 +138,7 @@ import com.beatwave.music.ui.component.HeroBackground
 import com.beatwave.music.ui.component.HeroCardHeader
 import com.beatwave.music.ui.component.IconButton
 import com.beatwave.music.ui.component.ListScrollRail
+import com.beatwave.music.ui.component.buildAlphabetSectionIndex
 import com.beatwave.music.ui.component.LocalAppBackdrop
 import com.beatwave.music.ui.component.LocalGlassEffectConfig
 import com.beatwave.music.ui.component.LocalMenuState
@@ -580,12 +581,13 @@ fun OnlinePlaylistScreen(
         }
         }
 
-        // A YouTube playlist keeps its own track order, so the rail is a proportional
-        // thumb rather than letters.
         ListScrollRail(
             lazyListState = lazyListState,
-            itemCount = songs.size,
-            sectionIndexMap = null,
+            itemCount = filteredSongs.size,
+            sectionIndexMap = remember(filteredSongs) {
+                buildAlphabetSectionIndex(filteredSongs) { it.second.title }
+            },
+            headerCount = 1,
         )
 
         // Floating glass chrome over the tinted background, replacing the

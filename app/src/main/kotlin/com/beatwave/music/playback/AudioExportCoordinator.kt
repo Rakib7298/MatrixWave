@@ -32,8 +32,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
@@ -62,6 +62,8 @@ data class AudioExportUiState(
     val taskId: String? = null,
     val isPaused: Boolean = false,
     val queueCount: Int = 0,
+    val activeConnections: Int = 1,
+    val speedBadge: String = "",
 )
 
 /**
@@ -75,7 +77,7 @@ object AudioExportCoordinator {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeJobs = ConcurrentHashMap<String, Job>()
     private val pauseFlags = ConcurrentHashMap<String, Boolean>()
-    private val queueMutex = Mutex()
+    private val concurrencyPermits = Semaphore(4)
     private var autoDismissJob: Job? = null
 
     private val _state = MutableStateFlow<AudioExportUiState?>(null)
@@ -232,17 +234,16 @@ object AudioExportCoordinator {
 
         pauseFlags.remove(task.id)
         val job = scope.launch {
-            queueMutex.withLock {
-                // Keep up to 2 concurrent jobs; serialize cleanly in coordinator queue
+            concurrencyPermits.withPermit {
+                processPersistedTask(
+                    context = appContext,
+                    taskId = task.id,
+                    downloadUtil = downloadUtil,
+                    overrideCustomTreeUri = customTreeUri,
+                    overrideFolderLabel = customFolderLabel,
+                    overrideExplicitUri = explicitDestinationUri,
+                )
             }
-            processPersistedTask(
-                context = appContext,
-                taskId = task.id,
-                downloadUtil = downloadUtil,
-                overrideCustomTreeUri = customTreeUri,
-                overrideFolderLabel = customFolderLabel,
-                overrideExplicitUri = explicitDestinationUri,
-            )
         }
         activeJobs[task.id] = job
     }
@@ -299,6 +300,8 @@ object AudioExportCoordinator {
                         queueCount = _tasks.value.count {
                             it.status == DownloadTaskStatuses.QUEUED || it.status == DownloadTaskStatuses.RUNNING
                         },
+                        activeConnections = telemetry.activeConnections,
+                        speedBadge = telemetry.speedBadge,
                     )
                     scope.launch {
                         v2Dao.updateDownloadTaskProgress(

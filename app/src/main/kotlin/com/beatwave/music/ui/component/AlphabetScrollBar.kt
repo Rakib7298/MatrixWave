@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -68,10 +69,10 @@ val AlphabetSections: List<String> = listOf("0") + ('A'..'Z').map(Char::toString
 const val AlphabetScrollBarMinItems = 20
 
 /** Wide enough to be a comfortable thumb target, narrow enough not to cover list text. */
-private val RailWidth = 28.dp
+private val RailWidth = 24.dp
 
 /** Rail slot that jumps to index 0 rather than to a section. Drawn above "0". */
-private const val ScrollTopSection = "â†‘"
+private const val ScrollTopSection = "\u2191"
 
 /**
  * Fast-scrub rail pinned to the trailing edge of a long list: drag a finger down it and
@@ -87,7 +88,7 @@ private const val ScrollTopSection = "â†‘"
  *   never drops a section between two sampled pointer events.
  *
  * [sectionIndexMap] maps a section key to the list index where it starts. Sections with
- * no items are not skipped in the rail â€” they resolve to the next populated section
+ * no items are not skipped in the rail — they resolve to the next populated section
  * downward (see [findAlphabetTargetIndex]), which keeps the letters at fixed positions
  * so muscle memory survives a re-sort.
  */
@@ -252,6 +253,9 @@ fun AlphabetScrollBar(
                     AlphabetCell(
                         section = labelOf(section),
                         selected = selectedSection == section,
+                        populated = !showIndicator ||
+                            section == ScrollTopSection ||
+                            sectionIndexMap.containsKey(section),
                         size = cellSize,
                     )
                 }
@@ -264,13 +268,13 @@ fun AlphabetScrollBar(
 private const val ProportionalRailStops = 27
 
 /** Every stop draws the same tick; the rail is a position, not a label. */
-private const val ProportionalRailTick = "Â·"
+private const val ProportionalRailTick = "\u00B7"
 
 /**
  * The one call site every long list uses.
  *
  * Pass [sectionIndexMap] when the list is sorted alphabetically and the rail shows
- * letters. Pass null for any other sort â€” the rail stays, but becomes a proportional
+ * letters. Pass null for any other sort — the rail stays, but becomes a proportional
  * fast-scroll thumb instead of vanishing, which is the whole point: a scrubber that
  * disappears when you change the sort order is a scrubber nobody can rely on.
  *
@@ -341,9 +345,10 @@ fun BoxScope.ListScrollRail(
     itemCount: Int,
     sectionIndexMap: Map<String, Int>?,
     modifier: Modifier = Modifier,
+    headerCount: Int? = null,
 ) {
     val headerOffset = {
-        (lazyListState.layoutInfo.totalItemsCount - itemCount).coerceAtLeast(0)
+        headerCount ?: (lazyListState.layoutInfo.totalItemsCount - itemCount).coerceAtLeast(0)
     }
     ListScrollRail(
         sectionIndexMap = sectionIndexMap,
@@ -356,7 +361,8 @@ fun BoxScope.ListScrollRail(
         modifier = modifier
             .align(Alignment.CenterEnd)
             .fillMaxHeight()
-            .padding(LocalPlayerAwareWindowInsets.current.asPaddingValues()),
+            .padding(LocalPlayerAwareWindowInsets.current.asPaddingValues())
+            .padding(end = 2.dp),
     )
 }
 
@@ -415,7 +421,8 @@ internal fun sectionIndexIsDescending(sectionIndexMap: Map<String, Int>): Boolea
         sectionIndexMap[section]
     }
     if (populated.size < 2) return false
-    return populated.first() > populated.last()
+    return populated.first() > populated.last() &&
+        populated.zipWithNext().all { (prev, next) -> prev >= next }
 }
 
 /** Spread [stops] evenly over [itemCount], keyed the way the rail keys its sections. */
@@ -457,14 +464,19 @@ private fun AlphabetIndicator(section: String?, visible: Boolean) {
 }
 
 @Composable
-private fun AlphabetCell(section: String, selected: Boolean, size: Dp) {
+private fun AlphabetCell(
+    section: String,
+    selected: Boolean,
+    populated: Boolean,
+    size: Dp,
+) {
     // The rail always spans the full available height, so on a short window the cells
     // get small rather than the rail getting shorter. Type steps down to match.
     val fontSize = when {
         size < 8.dp -> 6.sp
         size < 12.dp -> 8.sp
         size < 16.dp -> 10.sp
-        else -> 12.sp
+        else -> 11.sp
     }
     Box(
         // Height from the rail's own division, width from the rail: a tall window would
@@ -476,13 +488,17 @@ private fun AlphabetCell(section: String, selected: Boolean, size: Dp) {
     ) {
         Text(
             text = section,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = fontSize),
-            color = if (selected) {
-                MaterialTheme.colorScheme.onSurface
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = fontSize,
+                lineHeight = fontSize,
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+            ),
+            color = when {
+                selected -> MaterialTheme.colorScheme.primary
+                populated -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.90f)
+                else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
             },
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
             textAlign = TextAlign.Center,
             maxLines = 1,
         )
@@ -518,7 +534,9 @@ fun findAlphabetTargetIndex(
 
 /** Bucket a display title into one of [AlphabetSections]. */
 fun alphabetSectionKey(title: String): String {
-    val first = title.trimStart().firstOrNull() ?: return "#"
+    val first = title.trimStart { ch ->
+        ch.isWhitespace() || ch in "\"'([{\u201C\u201D\u2018\u2019"
+    }.firstOrNull() ?: return "#"
     return when {
         first.isDigit() -> "0"
         first in 'A'..'Z' -> first.toString()

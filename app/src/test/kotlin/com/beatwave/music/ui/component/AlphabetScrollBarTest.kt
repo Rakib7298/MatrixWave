@@ -19,6 +19,8 @@ class AlphabetScrollBarTest {
         assertEquals("0", alphabetSectionKey("2Pac"))
         assertEquals("A", alphabetSectionKey("Abba"))
         assertEquals("A", alphabetSectionKey("  abba"))
+        assertEquals("T", alphabetSectionKey("\"Tum Ho Paas Mere\""))
+        assertEquals("J", alphabetSectionKey("(Jo bhi main)"))
         assertEquals("#", alphabetSectionKey("Ã“lafur"))
         assertEquals("#", alphabetSectionKey(""))
     }
@@ -52,6 +54,13 @@ class AlphabetScrollBarTest {
     @Test
     fun `a single populated section is not descending`() {
         val map = buildAlphabetSectionIndex(listOf("Abba", "Air")) { it }
+        assertFalse(sectionIndexIsDescending(map))
+    }
+
+    @Test
+    fun `unsorted playlist order is not treated as descending`() {
+        val mixed = listOf("Tere Bina", "Ay Hairathe", "Rockstar", "Zara Zara", "1942")
+        val map = buildAlphabetSectionIndex(mixed) { it }
         assertFalse(sectionIndexIsDescending(map))
     }
 

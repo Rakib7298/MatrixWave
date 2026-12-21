@@ -466,7 +466,10 @@ fun CachePlaylistScreen(
                             }
                         }
 
-                    else -> null
+                    else ->
+                        remember(filteredSongs) {
+                            buildAlphabetSectionIndex(filteredSongs) { it.title }
+                        }
                 },
             )
 

@@ -163,6 +163,8 @@ fun PlayerV2(
     val isMuted by playerConnection.isMuted.collectAsState()
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
     val canSkipNext by playerConnection.canSkipNext.collectAsState()
+    val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsState()
+    val repeatMode by playerConnection.repeatMode.collectAsState()
     
     androidx.activity.compose.BackHandler(enabled = playerState != PlayerInternalState.COVER) {
         playerState = PlayerInternalState.COVER
@@ -838,43 +840,6 @@ fun PlayerV2(
                                                     )
                                                 }
                                             }
-
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(38.dp)
-                                                    .clip(CircleShape)
-                                                    .background(adaptivePrimary.copy(alpha = 0.12f))
-                                                    .border(0.8.dp, adaptivePrimary.copy(alpha = 0.20f), CircleShape),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                IconButton(
-                                                    onClick = {
-                                                        menuState.show {
-                                                            PlayerMenu(
-                                                                mediaMetadata = mediaMetadata,
-                                                                navController = navController,
-                                                                playerBottomSheetState = state,
-                                                                onShowDetailsDialog = {
-                                                                    mediaMetadata?.id?.let {
-                                                                        bottomSheetPageState.show {
-                                                                            ShowMediaInfo(it)
-                                                                        }
-                                                                    }
-                                                                },
-                                                                onDismiss = menuState::dismiss,
-                                                            )
-                                                        }
-                                                    },
-                                                ) {
-                                                    PlayerGlyph(
-                                                        slot = PlayerIconSlot.V2_MORE,
-                                                        fallback = R.drawable.more_horiz,
-                                                        tint = adaptivePrimary,
-                                                        contentDescription = "Options",
-                                                        modifier = Modifier.size(20.dp),
-                                                    )
-                                                }
-                                            }
                                         }
                                     }
                                 }
@@ -1003,25 +968,9 @@ fun PlayerV2(
                                             }
                                         }
 
-                                        IconButton(
-                                            onClick = {
-                                                if (targetState == PlayerInternalState.QUEUE) {
-                                                    menuState.show {
-                                                        PlayerMenu(
-                                                            mediaMetadata = mediaMetadata,
-                                                            navController = navController,
-                                                            playerBottomSheetState = state,
-                                                            onShowDetailsDialog = {
-                                                                mediaMetadata?.id?.let {
-                                                                    bottomSheetPageState.show {
-                                                                        ShowMediaInfo(it)
-                                                                    }
-                                                                }
-                                                            },
-                                                            onDismiss = menuState::dismiss,
-                                                        )
-                                                    }
-                                                } else {
+                                        if (targetState == PlayerInternalState.LYRICS) {
+                                            IconButton(
+                                                onClick = {
                                                     menuState.show {
                                                         LyricsMenu(
                                                             lyricsProvider = { currentLyrics },
@@ -1037,16 +986,16 @@ fun PlayerV2(
                                                             },
                                                         )
                                                     }
-                                                }
-                                            },
-                                            modifier = Modifier.size(36.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.MoreVert,
-                                                contentDescription = "Options",
-                                                tint = adaptivePrimary,
-                                                modifier = Modifier.size(20.dp),
-                                            )
+                                                },
+                                                modifier = Modifier.size(36.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.MoreVert,
+                                                    contentDescription = "Lyrics Options",
+                                                    tint = adaptivePrimary,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1198,24 +1147,41 @@ fun PlayerV2(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Floating Apple Music Playback Controls Deck (matching convxdemo.mp4)
+                    // Floating Apple Music 5-Control Playback Deck (Shuffle · Prev · Play/Pause · Next · Repeat)
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        PlayerShuffleDeckButton(
+                            shuffleEnabled = shuffleModeEnabled,
+                            enabled = !isListenTogetherGuest,
+                            primaryColor = adaptivePrimary,
+                            secondaryColor = adaptiveSecondary,
+                            onToggle = {
+                                val nextShuffle = !shuffleModeEnabled
+                                if (nextShuffle && repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) {
+                                    playerConnection.player.repeatMode = androidx.media3.common.Player.REPEAT_MODE_OFF
+                                }
+                                playerConnection.player.shuffleModeEnabled = nextShuffle
+                            },
+                            onResetNormal = {
+                                AudioPlaybackMode.resetToNormal(playerConnection.player)
+                            },
+                        )
+
                         IconButton(
                             onClick = { playerConnection.player.seekToPrevious() },
                             enabled = !isListenTogetherGuest && canSkipPrevious,
                             modifier = Modifier
-                                .size(52.dp)
+                                .size(50.dp)
                                 .alpha(if (isListenTogetherGuest || !canSkipPrevious) 0.35f else 1f)
                         ) {
                             PlayerGlyph(
                                 slot = PlayerIconSlot.V2_PREVIOUS,
                                 fallback = R.drawable.apple_skip_previous,
                                 tint = adaptivePrimary,
-                                modifier = Modifier.size(34.dp),
+                                modifier = Modifier.size(32.dp),
                                 contentDescription = "Previous",
                             )
                         }
@@ -1228,7 +1194,7 @@ fun PlayerV2(
                                     playerConnection.player.togglePlayPause()
                                 }
                             },
-                            modifier = Modifier.size(68.dp)
+                            modifier = Modifier.size(66.dp)
                         ) {
                             if (isListenTogetherGuest) {
                                 Icon(
@@ -1242,7 +1208,7 @@ fun PlayerV2(
                                     slot = if (isPlaying) PlayerIconSlot.V2_PAUSE else PlayerIconSlot.V2_PLAY,
                                     fallback = if (isPlaying) R.drawable.pause_applemusic else R.drawable.play_applemusic,
                                     tint = adaptivePrimary,
-                                    modifier = Modifier.size(48.dp),
+                                    modifier = Modifier.size(46.dp),
                                     contentDescription = if (isPlaying) "Pause" else "Play",
                                 )
                             }
@@ -1252,20 +1218,73 @@ fun PlayerV2(
                             onClick = { playerConnection.player.seekToNext() },
                             enabled = !isListenTogetherGuest && canSkipNext,
                             modifier = Modifier
-                                .size(52.dp)
+                                .size(50.dp)
                                 .alpha(if (isListenTogetherGuest || !canSkipNext) 0.35f else 1f)
                         ) {
                             PlayerGlyph(
                                 slot = PlayerIconSlot.V2_NEXT,
                                 fallback = R.drawable.apple_skip_next,
                                 tint = adaptivePrimary,
-                                modifier = Modifier.size(34.dp),
+                                modifier = Modifier.size(32.dp),
                                 contentDescription = "Next",
                             )
                         }
+
+                        PlayerRepeatDeckButton(
+                            repeatMode = repeatMode,
+                            enabled = !isListenTogetherGuest,
+                            primaryColor = adaptivePrimary,
+                            secondaryColor = adaptiveSecondary,
+                            onCycleRepeat = {
+                                val nextRepeat = AudioPlaybackMode.nextRepeatMode(repeatMode)
+                                if (nextRepeat == androidx.media3.common.Player.REPEAT_MODE_ONE) {
+                                    playerConnection.player.shuffleModeEnabled = false
+                                }
+                                playerConnection.player.repeatMode = nextRepeat
+                            },
+                            onResetNormal = {
+                                AudioPlaybackMode.resetToNormal(playerConnection.player)
+                            },
+                        )
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    // Advanced 1-Tap Playback Mode Bar: Normal | Shuffle | Repeat | 1× Loop
+                    PlaybackModeSelectorBar(
+                        shuffleEnabled = shuffleModeEnabled,
+                        repeatMode = repeatMode,
+                        enabled = !isListenTogetherGuest,
+                        primaryColor = adaptivePrimary,
+                        secondaryColor = adaptiveSecondary,
+                        onSelectNormal = {
+                            AudioPlaybackMode.NORMAL.applyToPlayer(playerConnection.player)
+                        },
+                        onToggleShuffle = {
+                            val nextShuffle = !shuffleModeEnabled
+                            if (nextShuffle && repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) {
+                                playerConnection.player.repeatMode = androidx.media3.common.Player.REPEAT_MODE_OFF
+                            }
+                            playerConnection.player.shuffleModeEnabled = nextShuffle
+                        },
+                        onSelectRepeatAll = {
+                            playerConnection.player.repeatMode =
+                                if (repeatMode == androidx.media3.common.Player.REPEAT_MODE_ALL) {
+                                    androidx.media3.common.Player.REPEAT_MODE_OFF
+                                } else {
+                                    androidx.media3.common.Player.REPEAT_MODE_ALL
+                                }
+                        },
+                        onSelectRepeatOne = {
+                            if (repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) {
+                                playerConnection.player.repeatMode = androidx.media3.common.Player.REPEAT_MODE_OFF
+                            } else {
+                                AudioPlaybackMode.REPEAT_ONE.applyToPlayer(playerConnection.player)
+                            }
+                        },
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
                     
                     // Audio Volume Component
                     Row(

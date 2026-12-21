@@ -510,12 +510,12 @@ fun TopPlaylistScreen(
             }
 
 
-            // Ranked by play count, never alphabetically, so the rail is a
-            // proportional thumb rather than letters.
             ListScrollRail(
                 lazyListState = state,
                 itemCount = filteredSongs.size,
-                sectionIndexMap = null,
+                sectionIndexMap = remember(filteredSongs) {
+                    buildAlphabetSectionIndex(filteredSongs) { it.title }
+                },
             )
 
             // Top bar logic

@@ -28,6 +28,9 @@ import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.ContentMetadata
 import com.beatwave.music.constants.AudioQuality
+import com.beatwave.music.playback.DownloadAcceleratorConfig
+import com.beatwave.music.playback.DownloadAcceleratorEngine
+import java.io.BufferedOutputStream
 import de.sciss.jump3r.mp3.BitStream
 import de.sciss.jump3r.mp3.GainAnalysis
 import de.sciss.jump3r.mp3.GetAudio
@@ -56,7 +59,6 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
-import java.net.HttpURLConnection
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
@@ -120,6 +122,8 @@ object SongExporter {
         val totalBytes: Long = 0L,
         val speedBytesPerSec: Long = 0L,
         val formatDetail: String = "MP3 · 320 kbps",
+        val activeConnections: Int = 1,
+        val speedBadge: String = "",
     )
 
     sealed interface Result {
@@ -159,6 +163,7 @@ object SongExporter {
     ): Result = withContext(Dispatchers.IO) {
         val safeBitrate = bitrateKbps.coerceIn(96, 320)
         val badgeFormat = formatLabel(format, safeBitrate)
+        val accelConfig = DownloadAcceleratorConfig.resolve(context)
         val workDir = File(context.cacheDir, "export").apply { mkdirs() }
         val safeIdHash = songId.hashCode().toUInt().toString(16)
         val sourceFile = File(workDir, "src_${safeIdHash}.part")
@@ -172,6 +177,7 @@ object SongExporter {
             totalBytes: Long = 0L,
             speedBytesPerSec: Long = 0L,
             formatDetail: String = badgeFormat,
+            activeConnections: Int = 1,
         ) {
             val clamped = fraction.coerceIn(0f, 1f)
             onProgress(clamped, stage)
@@ -183,6 +189,8 @@ object SongExporter {
                     totalBytes = totalBytes,
                     speedBytesPerSec = speedBytesPerSec,
                     formatDetail = formatDetail,
+                    activeConnections = activeConnections,
+                    speedBadge = accelConfig.badgeText,
                 ),
             )
         }
@@ -221,14 +229,20 @@ object SongExporter {
                 )
             }
             val gotBytes = gotFromLocal || gotFromCache ||
-                downloadSource(context, songId, sourceFile) { written, total, speed ->
+                downloadSource(context, songId, sourceFile, accelConfig) { written, total, speed, connections ->
                     val frac = if (total > 0L) (written.toFloat() / total).coerceIn(0f, 1f) else 0.35f
+                    val dlStage = if (connections > 1) {
+                        "Turbo downloading (${connections}×)… "
+                    } else {
+                        "Downloading audio…"
+                    }
                     emit(
                         fraction = 0.04f + frac * 0.48f,
-                        stage = "Downloading audio…",
+                        stage = dlStage.trim(),
                         bytesProcessed = written,
                         totalBytes = total,
                         speedBytesPerSec = speed,
+                        activeConnections = connections,
                     )
                 }
 
@@ -247,6 +261,7 @@ object SongExporter {
                         bitrateKbps = safeBitrate,
                         title = title,
                         artist = artist,
+                        fastMode = accelConfig.fastMp3Transcode,
                     ) { frac ->
                         emit(
                             fraction = 0.54f + frac.coerceIn(0f, 1f) * 0.36f,
@@ -331,6 +346,7 @@ object SongExporter {
         } finally {
             if (!keepPartForResume) {
                 sourceFile.delete()
+                DownloadAcceleratorEngine.deleteSidecarMeta(sourceFile)
             }
             convertedFile.delete()
         }
@@ -515,7 +531,9 @@ object SongExporter {
     fun deletePartialDownload(context: Context, songId: String) {
         val workDir = File(context.cacheDir, "export")
         val safeIdHash = songId.hashCode().toUInt().toString(16)
-        File(workDir, "src_${safeIdHash}.part").delete()
+        val partFile = File(workDir, "src_${safeIdHash}.part")
+        partFile.delete()
+        DownloadAcceleratorEngine.deleteSidecarMeta(partFile)
     }
 
     private fun readFromCache(
@@ -577,68 +595,38 @@ object SongExporter {
         context: Context,
         songId: String,
         destination: File,
-        onByteProgress: (written: Long, total: Long, speedBytesPerSec: Long) -> Unit,
+        accelConfig: DownloadAcceleratorConfig,
+        onByteProgress: (written: Long, total: Long, speedBytesPerSec: Long, activeConnections: Int) -> Unit,
     ): Boolean {
         val connectivityManager = context.getSystemService<ConnectivityManager>() ?: return false
 
-        val streamUrl = runCatching {
+        val playbackData = runCatching {
             YTPlayerUtils.playerResponseForPlayback(
                 videoId = songId,
                 audioQuality = AudioQuality.HIGH,
                 connectivityManager = connectivityManager,
                 context = context,
                 allowLossless = false,
-            ).getOrNull()?.streamUrl
+            ).getOrNull()
         }.getOrNull() ?: return false
 
-        return runCatching {
-            val existingBytes = if (destination.exists()) destination.length() else 0L
-            val conn = (java.net.URL(streamUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15_000
-                readTimeout = 25_000
-                instanceFollowRedirects = true
-                if (existingBytes > 0L) {
-                    setRequestProperty("Range", "bytes=$existingBytes-")
-                }
-            }
-            conn.connect()
-            val responseCode = conn.responseCode
-            val isPartial = responseCode == HttpURLConnection.HTTP_PARTIAL && existingBytes > 0L
-            val baseBytes = if (isPartial) existingBytes else 0L
-            val contentLen = conn.contentLengthLong
-            val total = if (contentLen > 0L) baseBytes + contentLen else 0L
+        val streamUrl = playbackData.streamUrl
+        val knownLength = playbackData.format.contentLength ?: -1L
 
-            conn.inputStream.use { input ->
-                FileOutputStream(destination, isPartial).use { out ->
-                    val buffer = ByteArray(64 * 1024)
-                    var written = baseBytes
-                    var lastEmit = System.currentTimeMillis()
-                    var lastBytes = baseBytes
-                    var smoothedSpeed = 0L
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val read = input.read(buffer)
-                        if (read == -1) break
-                        out.write(buffer, 0, read)
-                        written += read
-                        val now = System.currentTimeMillis()
-                        val dt = now - lastEmit
-                        if (dt >= 180L || (total > 0L && written >= total)) {
-                            val instantSpeed = if (dt > 0L) ((written - lastBytes) * 1000L) / dt else 0L
-                            smoothedSpeed = if (smoothedSpeed == 0L) instantSpeed else ((smoothedSpeed * 7 + instantSpeed * 3) / 10)
-                            lastEmit = now
-                            lastBytes = written
-                            onByteProgress(written, total.coerceAtLeast(0L), smoothedSpeed)
-                        }
-                    }
-                }
-            }
-            true
-        }.onFailure {
-            if (it is CancellationException) throw it
-            Timber.w(it, "Stream download failed for %s", songId)
-            destination.delete()
-        }.getOrDefault(false)
+        return DownloadAcceleratorEngine.downloadSegmented(
+            rawStreamUrl = streamUrl,
+            destination = destination,
+            config = accelConfig,
+            knownContentLength = knownLength,
+            onProgress = { progress ->
+                onByteProgress(
+                    progress.bytesDownloaded,
+                    progress.totalBytes,
+                    progress.speedBytesPerSec,
+                    progress.activeConnections,
+                )
+            },
+        )
     }
 
     /**
@@ -651,6 +639,7 @@ object SongExporter {
         bitrateKbps: Int,
         title: String,
         artist: String,
+        fastMode: Boolean = true,
         onProgress: (Float) -> Unit,
     ): Boolean {
         val extractor = MediaExtractor()
@@ -718,7 +707,9 @@ object SongExporter {
                 flags.mode = if (ch == 1) MPEGMode.MONO else MPEGMode.JOINT_STEREO
                 flags.VBR = VbrMode.vbr_off
                 flags.brate = effectiveBitrate
-                flags.quality = 2
+                // quality=5 (fast psychoacoustic) runs ~2.5x faster in pure-Java jump3r with
+                // virtually transparent output at 192–320 kbps; quality=2 preserves archival mode.
+                flags.quality = if (fastMode) 5 else 2
                 id3.id3tag_init(flags)
                 flags.write_id3tag_automatic = false
                 flags.findReplayGain = false
@@ -737,7 +728,7 @@ object SongExporter {
             var rightBuf = IntArray(16 * 1024)
             val mp3Buf = ByteArray(128 * 1024)
 
-            FileOutputStream(destination).use { out ->
+            BufferedOutputStream(FileOutputStream(destination), 256 * 1024).use { out ->
                 // Write ID3v2.3 metadata header first so players show Song Title & Artist cleanly
                 val id3Header = buildId3v2Header(title = title, artist = artist)
                 if (id3Header.isNotEmpty()) {
@@ -953,7 +944,7 @@ object SongExporter {
             var totalPcmBytes = 0L
             var pcmTemp = ByteArray(64 * 1024)
 
-            FileOutputStream(destination).use { out ->
+            BufferedOutputStream(FileOutputStream(destination), 256 * 1024).use { out ->
                 // Reserve 44-byte RIFF/WAVE header, backfilled after PCM write
                 out.write(ByteArray(44))
 
