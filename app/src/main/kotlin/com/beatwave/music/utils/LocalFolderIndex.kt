@@ -93,6 +93,11 @@ object LocalFolderIndex {
             .also { cache = it }
     }
 
+    /** Clears the process-lifetime folder cache after a copy, move, or delete operation. */
+    fun invalidate() {
+        cache = emptyList()
+    }
+
     /** Ids for one folder, loading the index first if this process hasn't yet. */
     suspend fun songIdsFor(context: Context, path: String): List<String> =
         (cache.ifEmpty { load(context) }).firstOrNull { it.path == path }?.songIds.orEmpty()

@@ -6,6 +6,7 @@
 package com.beatwave.music.ui.component
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,24 +23,90 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
+
+/**
+ * Set to true by [OverlayMenu] and [BottomSheetMenu] so menu groups and action grids
+ * adopt the unified Apple-grade translucent crystal liquid glass surface matching the
+ * bottom navigation bar.
+ */
+val LocalAppleGlassMenu = compositionLocalOf { false }
 
 @Composable
 fun Material3MenuGroup(
     items: List<Material3MenuItemData>
 ) {
+    val appleGlass = LocalAppleGlassMenu.current
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(if (appleGlass) 3.dp else 4.dp)
     ) {
         items.forEachIndexed { index, item ->
+            val outerRadius = if (appleGlass) 22.dp else 24.dp
+            val innerRadius = if (appleGlass) 7.dp else 6.dp
             val shape = when {
-                items.size == 1 -> RoundedCornerShape(24.dp)
-                index == 0 -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
-                index == items.size - 1 -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-                else -> RoundedCornerShape(6.dp)
+                items.size == 1 -> RoundedCornerShape(outerRadius)
+                index == 0 -> RoundedCornerShape(
+                    topStart = outerRadius,
+                    topEnd = outerRadius,
+                    bottomStart = innerRadius,
+                    bottomEnd = innerRadius,
+                )
+                index == items.size - 1 -> RoundedCornerShape(
+                    topStart = innerRadius,
+                    topEnd = innerRadius,
+                    bottomStart = outerRadius,
+                    bottomEnd = outerRadius,
+                )
+                else -> RoundedCornerShape(innerRadius)
+            }
+
+            val defaultColors = if (appleGlass) {
+                CardDefaults.cardColors(
+                    containerColor = if (isDark) {
+                        Color.White.copy(alpha = 0.085f)
+                    } else {
+                        Color.White.copy(alpha = 0.68f)
+                    },
+                    contentColor = if (isDark) Color.White else Color(0xFF12141A),
+                )
+            } else {
+                CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                )
+            }
+
+            val glassBorder = if (appleGlass && item.cardColors == null) {
+                BorderStroke(
+                    width = 0.75.dp,
+                    brush = if (isDark) {
+                        Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.24f),
+                                Color.White.copy(alpha = 0.07f),
+                                Color.White.copy(alpha = 0.16f),
+                            ),
+                        )
+                    } else {
+                        Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.90f),
+                                Color.Black.copy(alpha = 0.06f),
+                                Color.White.copy(alpha = 0.72f),
+                            ),
+                        )
+                    },
+                )
+            } else {
+                null
             }
 
             Card(
@@ -47,9 +114,8 @@ fun Material3MenuGroup(
                     .fillMaxWidth()
                     .animateContentSize(),
                 shape = shape,
-                colors = item.cardColors ?: CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                ),
+                colors = item.cardColors ?: defaultColors,
+                border = glassBorder,
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
                 Material3MenuItemRow(item = item)

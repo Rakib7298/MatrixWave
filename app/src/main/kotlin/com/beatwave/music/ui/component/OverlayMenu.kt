@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -21,30 +22,32 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import com.beatwave.music.LocalPlayerAwareWindowInsets
-import com.beatwave.music.ui.component.shapes.ContinuousRoundedRectangle
 
 /**
- * The long-press actions, as an overlay rather than a bottom sheet.
+ * Apple-grade Crystal Liquid Glass floating overlay menu host matching the app's
+ * bottom navigation bar (`FloatingTabBar` / `liquidGlass`).
  *
- * Same [MenuState] and therefore the same call sites: every `menuState.show { â€¦ }` in the
- * app goes through here or through [BottomSheetMenu] depending on one preference, and
- * neither the menus themselves nor the ~30 places that open them know which is in use.
- *
- * A dim rather than a blur behind it. Blurring the whole window every frame a menu is
- * open is real GPU cost for a surface that is about to be covered anyway, and sampling
- * the app backdrop from a root-level overlay is exactly the RenderNode cycle the glass
- * chrome has to avoid elsewhere. The dim reads the same and costs nothing.
+ * Samples the live sibling backdrop (`LocalAppBackdrop`) with real hardware blur,
+ * vibrancy, lens refraction, vertical crystal sheen, and specular rim highlight,
+ * while guaranteeing crisp text/icon legibility in both dark and light themes.
  */
 @Composable
 fun OverlayMenu(
@@ -53,6 +56,11 @@ fun OverlayMenu(
     background: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
 ) {
     val focusManager = LocalFocusManager.current
+    val glassConfig = LocalGlassEffectConfig.current
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val useLiveGlass = glassConfig.isEnabledFor(GlassComponent.NAV_BAR) &&
+        isGlassAllowed() &&
+        LocalAppBackdrop.current != null
 
     fun dismiss() {
         focusManager.clearFocus()
@@ -68,10 +76,7 @@ fun OverlayMenu(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(ScrimColor)
-                // No ripple and no indication: the scrim is a dismiss target, not a
-                // button, and a ripple spreading across the whole window on every
-                // outside tap looks like a bug.
+                .background(if (isDark) ScrimColorDark else ScrimColorLight)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -81,9 +86,6 @@ fun OverlayMenu(
         ) {
             BackHandler(onBack = ::dismiss)
 
-            // The scrim fades (above); the menu itself rises. Two AnimatedVisibilities
-            // rather than one enter spec, because a slide on the outer one would drag the
-            // full-screen scrim up with it.
             AnimatedVisibility(
                 visible = state.isVisible,
                 enter = slideInVertically(
@@ -98,6 +100,84 @@ fun OverlayMenu(
                     targetOffsetY = { it },
                 ) + fadeOut(),
             ) {
+                val menuShape = RoundedCornerShape(30.dp)
+                val menuGlassConfig = remember(glassConfig, isDark) {
+                    glassConfig.copy(
+                        surfaceTintColor = if (isDark) Color(0xFF10131C) else Color(0xFFF6F8FC),
+                        surfaceOpacity = if (isDark) 0.64f else 0.72f,
+                        highlightOpacity = (glassConfig.highlightOpacity).coerceAtLeast(0.50f),
+                    )
+                }
+
+                val glassSurfaceModifier = if (useLiveGlass) {
+                    Modifier.liquidGlass(
+                        config = menuGlassConfig,
+                        shape = menuShape,
+                        applyEdgeEffects = true,
+                        blurRadiusDp = (glassConfig.blurRadius * 4.5f).coerceIn(14f, 28f),
+                        highlightAlpha = 0.52f,
+                    )
+                } else {
+                    Modifier
+                        .clip(menuShape)
+                        .background(
+                            brush = if (isDark) {
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color(0xFF1A1E2B).copy(alpha = 0.90f),
+                                        Color(0xFF0F121B).copy(alpha = 0.95f),
+                                    ),
+                                )
+                            } else {
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color(0xFFFCFDFF).copy(alpha = 0.92f),
+                                        Color(0xFFEFF3FA).copy(alpha = 0.96f),
+                                    ),
+                                )
+                            },
+                            shape = menuShape,
+                        )
+                }
+
+                val sheenBrush = if (isDark) {
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.14f),
+                            Color.White.copy(alpha = 0.03f),
+                            Color.Black.copy(alpha = 0.14f),
+                        ),
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.45f),
+                            Color.White.copy(alpha = 0.12f),
+                            Color.Transparent,
+                        ),
+                    )
+                }
+
+                val rimBrush = if (isDark) {
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.48f),
+                            Color.White.copy(alpha = 0.14f),
+                            Color.White.copy(alpha = 0.30f),
+                        ),
+                    )
+                } else {
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.92f),
+                            Color.Black.copy(alpha = 0.09f),
+                            Color.White.copy(alpha = 0.72f),
+                        ),
+                    )
+                }
+
+                val contentColor = if (isDark) Color.White else Color(0xFF12141A)
+
                 Column(
                     modifier = Modifier
                         .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
@@ -105,29 +185,42 @@ fun OverlayMenu(
                         .padding(horizontal = 12.dp, vertical = 12.dp)
                         .widthIn(max = MenuMaxWidth)
                         .fillMaxWidth()
-                        .background(background, ContinuousRoundedRectangle(28.dp))
-                        // Swallows taps so a press on the menu itself does not reach the
-                        // scrim's dismiss handler underneath.
+                        .then(glassSurfaceModifier)
+                        .clip(menuShape)
+                        .background(sheenBrush)
+                        .border(width = 1.dp, brush = rimBrush, shape = menuShape)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             onClick = {},
                         )
-                        // Deliberately NOT verticalScroll: the menus put a LazyColumn inside
-                        // this Column, and a lazy list measured inside a scrolling parent gets
-                        // an infinite height constraint and throws. The menus scroll
-                        // themselves; this Column only has to stay bounded, which the
-                        // fillMaxSize parent already guarantees.
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                    content = { state.content(this) },
-                )
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                ) {
+                    // Apple-grade glass grabber pill
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(top = 2.dp, bottom = 10.dp)
+                            .size(width = 40.dp, height = 4.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(
+                                if (isDark) Color.White.copy(alpha = 0.32f)
+                                else Color.Black.copy(alpha = 0.18f),
+                            ),
+                    )
+
+                    CompositionLocalProvider(
+                        LocalAppleGlassMenu provides true,
+                        LocalContentColor provides contentColor,
+                    ) {
+                        state.content(this@Column)
+                    }
+                }
             }
         }
     }
 }
 
-/** Heavy enough that the list behind reads as dismissed, light enough to keep context. */
-private val ScrimColor = Color.Black.copy(alpha = 0.55f)
-
-/** Beyond this the action rows stretch into a very wide, hard-to-scan line on a tablet. */
+private val ScrimColorDark = Color.Black.copy(alpha = 0.46f)
+private val ScrimColorLight = Color.Black.copy(alpha = 0.32f)
 private val MenuMaxWidth = 560.dp

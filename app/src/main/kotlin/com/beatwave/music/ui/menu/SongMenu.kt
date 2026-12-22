@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -32,6 +34,11 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.Color
+import com.beatwave.music.utils.LocalArtworkFallback
+import com.beatwave.music.utils.LocalAudioFileInfo
+import com.beatwave.music.utils.LocalFileOperation
+import com.beatwave.music.utils.LocalMusicFileManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -134,6 +141,41 @@ fun SongMenu(
     val exportUiState by com.beatwave.music.playback.AudioExportCoordinator.state.collectAsState()
     val isExporting = exportUiState?.status == com.beatwave.music.playback.TransferStatus.RUNNING
     var showExportOptionsDialog by rememberSaveable { mutableStateOf(false) }
+
+    val isLocalAudio = song.song.isLocal || LocalArtworkFallback.isLocalContentUri(song.id)
+    val localFileInfo by produceState<LocalAudioFileInfo?>(initialValue = null, key1 = song.id, key2 = isLocalAudio) {
+        value = if (isLocalAudio) LocalMusicFileManager.inspectLocalAudioFile(context, song.id) else null
+    }
+    var activeLocalFileOp by remember { mutableStateOf<LocalFileOperation?>(null) }
+
+    when (val op = activeLocalFileOp) {
+        LocalFileOperation.COPY, LocalFileOperation.MOVE -> {
+            LocalMusicFolderTransferDialog(
+                songId = song.id,
+                songTitle = song.song.title,
+                songArtist = song.artists.joinToString(", ") { it.name },
+                operation = op,
+                onCompleted = {
+                    activeLocalFileOp = null
+                    onDismiss()
+                },
+                onDismiss = { activeLocalFileOp = null },
+            )
+        }
+        LocalFileOperation.DELETE -> {
+            LocalMusicDeleteConfirmDialog(
+                songId = song.id,
+                songTitle = song.song.title,
+                songArtist = song.artists.joinToString(", ") { it.name },
+                onCompleted = {
+                    activeLocalFileOp = null
+                    onDismiss()
+                },
+                onDismiss = { activeLocalFileOp = null },
+            )
+        }
+        null -> Unit
+    }
 
     if (showExportOptionsDialog) {
         com.beatwave.music.ui.component.AudioExportOptionsDialog(
@@ -411,10 +453,18 @@ fun SongMenu(
                         text = stringResource(R.string.share),
                         onClick = {
                             onDismiss()
-                            val intent = Intent().apply {
-                                action = Intent.ACTION_SEND
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, "https://music.youtube.com/watch?v=${song.id}")
+                            val intent = if (isLocalAudio) {
+                                Intent(Intent.ACTION_SEND).apply {
+                                    type = localFileInfo?.mimeType ?: "audio/*"
+                                    putExtra(Intent.EXTRA_STREAM, song.id.toUri())
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                            } else {
+                                Intent().apply {
+                                    action = Intent.ACTION_SEND
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, "https://music.youtube.com/watch?v=${song.id}")
+                                }
                             }
                             context.startActivity(Intent.createChooser(intent, null))
                         }
@@ -445,6 +495,78 @@ fun SongMenu(
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp)
             )
         }
+        if (isLocalAudio) {
+            item {
+                val folderLabel = localFileInfo?.folderPath?.takeIf { it.isNotBlank() } ?: "Device Storage"
+                val sizeLabel = localFileInfo?.let { LocalMusicFileManager.formatFileSize(it.sizeBytes) }.orEmpty()
+                Material3MenuGroup(
+                    items = listOf(
+                        Material3MenuItemData(
+                            title = { Text(text = "Move to Folder") },
+                            description = {
+                                Text(
+                                    text = "Move from $folderLabel to another folder",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            icon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.DriveFileMove,
+                                    contentDescription = null,
+                                    tint = Color(0xFF818CF8),
+                                )
+                            },
+                            onClick = { activeLocalFileOp = LocalFileOperation.MOVE },
+                        ),
+                        Material3MenuItemData(
+                            title = { Text(text = "Copy to Folder") },
+                            description = {
+                                Text(
+                                    text = if (sizeLabel.isNotBlank()) "Duplicate ($sizeLabel) to another folder" else "Copy audio file into another folder",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            icon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.content_copy),
+                                    contentDescription = null,
+                                    tint = Color(0xFF38BDF8),
+                                )
+                            },
+                            onClick = { activeLocalFileOp = LocalFileOperation.COPY },
+                        ),
+                        Material3MenuItemData(
+                            title = {
+                                Text(
+                                    text = "Delete File",
+                                    color = Color(0xFFF43F5E),
+                                )
+                            },
+                            description = {
+                                Text(
+                                    text = "Delete permanently from $folderLabel",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            icon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.delete),
+                                    contentDescription = null,
+                                    tint = Color(0xFFF43F5E),
+                                )
+                            },
+                            onClick = { activeLocalFileOp = LocalFileOperation.DELETE },
+                        ),
+                    ),
+                )
+            }
+
+            item { Spacer(modifier = Modifier.height(12.dp)) }
+        }
+
         item {
             Material3MenuGroup(
                 items = listOfNotNull(

@@ -338,7 +338,7 @@ fun AutoPlaylistScreen(
                     contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
                 ) {
                     item(key = "header_title") {
-                        Spacer(Modifier.height(40.dp))
+                        Spacer(Modifier.height(58.dp))
                     }
 
                     if (filteredSongs.isEmpty() && !isSearching) {

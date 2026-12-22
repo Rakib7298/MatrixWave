@@ -666,50 +666,59 @@ fun BottomSheetPlayer(
     LaunchedEffect(mediaMetadata?.id, playerBackground) {
         if (playerBackground == PlayerBackgroundStyle.GRADIENT || playerBackground == PlayerBackgroundStyle.GLOW_ANIMATED) {
             val currentMetadata = mediaMetadata
-            if (currentMetadata != null && currentMetadata.thumbnailUrl != null) {
+            if (currentMetadata != null) {
                 val cachedColors = gradientColorsCache[currentMetadata.id]
                 if (cachedColors != null) {
                     gradientColors = cachedColors
                     return@LaunchedEffect
                 }
-                withContext(Dispatchers.IO) {
-                    val request = ImageRequest.Builder(context)
-                        .data(currentMetadata.thumbnailUrl)
-                        .size(100, 100)
-                        .allowHardware(false)
-                        .memoryCacheKey("gradient_${currentMetadata.id}")
-                        .build()
-
-                    val result = runCatching { context.imageLoader.execute(request) }.getOrNull()
-                    if (result != null) {
-                        val bitmap = result.image?.toBitmap()
-                        if (bitmap != null) {
-                            val palette = withContext(Dispatchers.Default) {
-                                Palette.from(bitmap)
-                                    .maximumColorCount(8)
-                                    .resizeBitmapArea(100 * 100)
-                                    .generate()
-                            }
-                            val extractedColors = if (playerBackground == PlayerBackgroundStyle.GLOW_ANIMATED) {
-                                listOfNotNull(
-                                    palette.getVibrantColor(fallbackColor).let { Color(it) },
-                                    palette.getLightVibrantColor(fallbackColor).let { Color(it) },
-                                    palette.getDarkVibrantColor(fallbackColor).let { Color(it) },
-                                    palette.getMutedColor(fallbackColor).let { Color(it) },
-                                    palette.getLightMutedColor(fallbackColor).let { Color(it) },
-                                    palette.getDarkMutedColor(fallbackColor).let { Color(it) }
-                                ).distinct()
-                            } else {
-                                PlayerColorExtractor.extractGradientColors(
-                                    palette = palette,
-                                    fallbackColor = fallbackColor
-                                )
-                            }
-                            gradientColorsCache[currentMetadata.id] = extractedColors
-                            withContext(Dispatchers.Main) { gradientColors = extractedColors }
+                val extractedColors = withContext(Dispatchers.IO) {
+                    val bitmapFromUrl = currentMetadata.thumbnailUrl?.let { thumbUrl ->
+                        val request = ImageRequest.Builder(context)
+                            .data(thumbUrl)
+                            .size(100, 100)
+                            .allowHardware(false)
+                            .memoryCacheKey("gradient_${currentMetadata.id}")
+                            .build()
+                        runCatching { context.imageLoader.execute(request).image?.toBitmap() }.getOrNull()
+                    }
+                    val bitmap = bitmapFromUrl
+                        ?: com.beatwave.music.utils.LocalArtworkFallback.loadEmbeddedArtworkBitmap(
+                            context = context,
+                            mediaIdOrUri = currentMetadata.id,
+                            maxSidePx = 160,
+                        )
+                    if (bitmap != null) {
+                        val palette = withContext(Dispatchers.Default) {
+                            Palette.from(bitmap)
+                                .maximumColorCount(8)
+                                .resizeBitmapArea(100 * 100)
+                                .generate()
                         }
+                        if (playerBackground == PlayerBackgroundStyle.GLOW_ANIMATED) {
+                            listOfNotNull(
+                                palette.getVibrantColor(fallbackColor).let { Color(it) },
+                                palette.getLightVibrantColor(fallbackColor).let { Color(it) },
+                                palette.getDarkVibrantColor(fallbackColor).let { Color(it) },
+                                palette.getMutedColor(fallbackColor).let { Color(it) },
+                                palette.getLightMutedColor(fallbackColor).let { Color(it) },
+                                palette.getDarkMutedColor(fallbackColor).let { Color(it) }
+                            ).distinct()
+                        } else {
+                            PlayerColorExtractor.extractGradientColors(
+                                palette = palette,
+                                fallbackColor = fallbackColor
+                            )
+                        }
+                    } else {
+                        com.beatwave.music.utils.LocalArtworkFallback.resolveFallbackAtmosphereColors(
+                            seed = "${currentMetadata.id}_${currentMetadata.title}",
+                            isDark = true,
+                        )
                     }
                 }
+                gradientColorsCache[currentMetadata.id] = extractedColors
+                gradientColors = extractedColors
             }
         } else {
             gradientColors = emptyList()
@@ -1206,9 +1215,46 @@ fun BottomSheetPlayer(
             )
         },
         background = {
-            val glassConfig = LocalGlassEffectConfig.current
-            val glassActive = isGlassAllowed()
-            
+            val fallbackAtmosphere = remember(mediaMetadata?.id, mediaMetadata?.title, useDarkTheme) {
+                com.beatwave.music.utils.LocalArtworkFallback.resolveFallbackAtmosphereColors(
+                    seed = "${mediaMetadata?.id.orEmpty()}_${mediaMetadata?.title.orEmpty()}",
+                    isDark = true,
+                )
+            }
+            val embeddedLocalArt by produceState<android.graphics.Bitmap?>(
+                initialValue = null,
+                key1 = mediaMetadata?.id,
+            ) {
+                val id = mediaMetadata?.id
+                value = if (com.beatwave.music.utils.LocalArtworkFallback.isLocalContentUri(id)) {
+                    com.beatwave.music.utils.LocalArtworkFallback.loadEmbeddedArtworkBitmap(
+                        context = context,
+                        mediaIdOrUri = id,
+                        maxSidePx = 160,
+                    )
+                } else {
+                    null
+                }
+            }
+
+            // Always start from a 100% opaque, clean Apple-Music-grade atmospheric backdrop so
+            // local audio tracks without cover art (or failed MediaStore albumart URIs) NEVER
+            // bleed the underlying Home / Library screen through the full-screen player or
+            // into `playerBackdrop` crystal glass controls.
+            val opaqueBaseModifier = if (playerBackground == PlayerBackgroundStyle.DEFAULT && !useAppleMusicPlayer) {
+                Modifier.background(bottomSheetBackgroundColor)
+            } else {
+                Modifier.background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            fallbackAtmosphere.getOrElse(0) { Color(0xFF1A2142) },
+                            fallbackAtmosphere.getOrElse(1) { Color(0xFF10152B) },
+                            fallbackAtmosphere.getOrElse(2) { Color(0xFF070912) },
+                        ),
+                    ),
+                )
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1220,24 +1266,25 @@ fun BottomSheetPlayer(
                     .graphicsLayer()
                     .layerBackdrop(playerBackdrop, frozen = state.backdropFrozen)
                     .graphicsLayer()
-                    .then(
-                        if (glassActive) {
-                            // Unified Apple Music glass player background:
-                            // Samples appBackdrop (root content) behind the sheet.
-                            // Higher blur than pills to feel like heavy material.
-                            Modifier.liquidGlass(
-                                config = glassConfig,
-                                applyEdgeEffects = false,
-                                blurRadiusDp = (glassConfig.blurRadius * PLAYER_BLUR_MULTIPLIER)
-                                    .coerceAtMost(100f),
-                            )
-                        } else {
-                            Modifier.background(bottomSheetBackgroundColor)
-                        }
-                    )
+                    .then(opaqueBaseModifier)
             ) {
-                // Secondary dynamic layers (Artwork Blur, Mesh, Canvas) render ON TOP 
-                // of the glass material base if enabled.
+                // Subtle ambient radial sheen on the opaque base so no-artwork local tracks
+                // share the same Apple Music depth & tonal richness as online artwork tracks.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    fallbackAtmosphere.getOrElse(0) { Color(0xFF1A2142) }.copy(alpha = 0.55f),
+                                    Color.Transparent,
+                                ),
+                            ),
+                        ),
+                )
+
+                // Secondary dynamic layers (Artwork Blur, Mesh, Canvas) render ON TOP
+                // of the clean opaque atmospheric base whenever valid artwork exists.
                 when (playerBackground) {
                     PlayerBackgroundStyle.BLUR -> {
                         AnimatedContent(
@@ -1247,32 +1294,29 @@ fun BottomSheetPlayer(
                             },
                             label = "blurBackground"
                         ) { thumbnailUrl ->
-                            if (thumbnailUrl != null) {
+                            val bgArtModel: Any? = thumbnailUrl ?: embeddedLocalArt
+                            var thumbFailed by remember(thumbnailUrl) { mutableStateOf(false) }
+                            val effectiveModel: Any? = if (thumbFailed) embeddedLocalArt else bgArtModel
+                            if (effectiveModel != null) {
                                 Box(modifier = Modifier.graphicsLayer { alpha = backgroundAlpha() }) {
                                     // Modifier.blur is a no-op below API 31 (RenderEffect isn't
                                     // available) — without this gate, old Android shows the raw
                                     // 160x160 crop stretched to fill the screen, unblurred and
-                                    // blocky, instead of the intended soft background. Solid
-                                    // black is closer to the intended look than that.
+                                    // blocky, instead of the intended soft background.
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                                         AsyncImage(
                                             model = ImageRequest.Builder(context)
-                                                .data(thumbnailUrl)
-                                                // 48x48 upscaled ~20-30x to fill the screen showed visible
-                                                // blocking even under a heavy blur — 160px matches the
-                                                // decode size HeroArtwork.kt already tuned for "visually
-                                                // identical to full-res once blurred" at a gentler upscale.
+                                                .data(effectiveModel)
                                                 .size(160, 160)
                                                 .allowHardware(false)
                                                 .build(),
+                                            onError = { thumbFailed = true },
                                             contentDescription = null,
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier
                                                 .fillMaxSize()
                                                 .blur(if (useDarkTheme) 150.dp else 100.dp)
                                         )
-                                    } else {
-                                        Box(modifier = Modifier.fillMaxSize().background(Color.Black))
                                     }
                                     Box(
                                         modifier = Modifier
@@ -1482,30 +1526,34 @@ fun BottomSheetPlayer(
                             },
                             label = "appleMusicBackground"
                         ) { thumbnailUrl ->
-                            if (thumbnailUrl != null) {
+                            var appleThumbFailed by remember(thumbnailUrl) { mutableStateOf(false) }
+                            val effectiveAppleModel: Any? = if (appleThumbFailed || thumbnailUrl == null) {
+                                embeddedLocalArt
+                            } else {
+                                thumbnailUrl
+                            }
+                            if (effectiveAppleModel != null) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .graphicsLayer { alpha = backgroundAlpha() }
                                 ) {
                                     // Layer 1: Full-Screen Blurred Background. Modifier.blur is a
-                                    // no-op below API 31 — an unblurred 48x48 crop stretched full
-                                    // screen is blocky, so fall back to solid black there instead.
+                                    // no-op below API 31 — keep the clean opaque atmospheric gradient there.
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                                         AsyncImage(
                                             model = ImageRequest.Builder(context)
-                                                .data(thumbnailUrl)
+                                                .data(effectiveAppleModel)
                                                 .size(48, 48) // Downsample significantly for performance
                                                 .allowHardware(false)
                                                 .build(),
+                                            onError = { appleThumbFailed = true },
                                             contentDescription = null,
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier
                                                 .fillMaxSize()
                                                 .blur(150.dp)
                                         )
-                                    } else {
-                                        Box(modifier = Modifier.fillMaxSize().background(Color.Black))
                                     }
 
                                     // Layer 2: Clear Artwork (Limited to top 60% of screen)
@@ -1543,7 +1591,8 @@ fun BottomSheetPlayer(
                                         MorphingCoverArt(
                                             artworkUri = thumbnailUrl,
                                             contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
+                                            modifier = Modifier.fillMaxSize(),
+                                            mediaId = mediaMetadata?.id,
                                         )
 
 
@@ -1647,7 +1696,13 @@ fun BottomSheetPlayer(
                             },
                             label = "liveMeshBackground"
                         ) { thumbnailUrl ->
-                            if (thumbnailUrl != null) {
+                            var meshThumbFailed by remember(thumbnailUrl) { mutableStateOf(false) }
+                            val effectiveMeshModel: Any? = if (meshThumbFailed || thumbnailUrl == null) {
+                                embeddedLocalArt
+                            } else {
+                                thumbnailUrl
+                            }
+                            if (effectiveMeshModel != null) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -1667,15 +1722,16 @@ fun BottomSheetPlayer(
 
                                     // All 3 layers depend on Modifier.blur, a no-op below API 31 —
                                     // without it these would be 3 overlapping, unblurred, rotating
-                                    // 48x48 crops (glitchy), so fall back to solid black there.
+                                    // 48x48 crops (glitchy), so fall back to the clean atmospheric base.
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                                         // Layer 1: The Anchor (Full Image, Counter-Clockwise)
                                         AsyncImage(
                                             model = ImageRequest.Builder(context)
-                                                .data(thumbnailUrl)
+                                                .data(effectiveMeshModel)
                                                 .size(48, 48) // Downsample significantly for performance
                                                 .allowHardware(false)
                                                 .build(),
+                                            onError = { meshThumbFailed = true },
                                             contentDescription = null,
                                             contentScale = ContentScale.Crop,
                                             colorFilter = colorFilter,
@@ -1688,7 +1744,7 @@ fun BottomSheetPlayer(
                                         // Layer 2: Fast Rotating Crop (Top-Left)
                                         AsyncImage(
                                             model = ImageRequest.Builder(context)
-                                                .data(thumbnailUrl)
+                                                .data(effectiveMeshModel)
                                                 .size(48, 48) // Downsample significantly for performance
                                                 .allowHardware(false)
                                                 .build(),
@@ -1708,7 +1764,7 @@ fun BottomSheetPlayer(
                                         // Layer 3: Slow Rotating Crop (Bottom-Right)
                                         AsyncImage(
                                             model = ImageRequest.Builder(context)
-                                                .data(thumbnailUrl)
+                                                .data(effectiveMeshModel)
                                                 .size(48, 48) // Downsample significantly for performance
                                                 .allowHardware(false)
                                                 .build(),
@@ -1724,8 +1780,6 @@ fun BottomSheetPlayer(
                                                     alpha = 0.5f
                                                 }
                                         )
-                                    } else {
-                                        Box(modifier = Modifier.fillMaxSize().background(Color.Black))
                                     }
 
                                     // Global dark tint to prevent neon look + vertical gradient for depth
@@ -1785,7 +1839,9 @@ fun BottomSheetPlayer(
                 // case, leaving the player fully blank. Center the app's own mark
                 // instead of a void. STATIC/CUSTOM_GRADIENT/DEFAULT never depend on
                 // artwork in the first place, so they're excluded here.
-                if (mediaMetadata?.thumbnailUrl == null &&
+                if (!useAppleMusicPlayer &&
+                    mediaMetadata?.thumbnailUrl == null &&
+                    embeddedLocalArt == null &&
                     playerBackground !in setOf(
                         PlayerBackgroundStyle.STATIC,
                         PlayerBackgroundStyle.CUSTOM_GRADIENT,

@@ -1569,7 +1569,12 @@ class MainActivity : ComponentActivity() {
                 )
                 val activeDownloadSnapshot by downloadUtil.transferSnapshot.collectAsState()
                 val activeExportSnapshot by com.beatwave.music.playback.AudioExportCoordinator.state.collectAsState()
-                val captureTransferBackdrop = (activeDownloadSnapshot != null || activeExportSnapshot != null) &&
+                val menuHostState = LocalMenuState.current
+                val captureTransferBackdrop = (
+                    activeDownloadSnapshot != null ||
+                        activeExportSnapshot != null ||
+                        menuHostState.isVisible
+                    ) &&
                     glassEffectConfig.isEnabledFor(com.beatwave.music.ui.component.GlassComponent.NAV_BAR) &&
                     isGlassAllowed()
 
@@ -2541,17 +2546,21 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // One preference decides the presentation for every long-press menu
-                    // in the app. Both hosts read the same MenuState, so the ~30 call
-                    // sites are untouched either way.
+                    // One preference decides the presentation for every long-press / three-dot
+                    // menu in the app. Provide the live root backdrop so menus render in the
+                    // same Apple-grade Crystal Liquid Glass style as the bottom navigation bar.
                     val (overlayMenuStyle) = rememberPreference(OverlayMenuStyleKey, defaultValue = true)
-                    if (overlayMenuStyle) {
-                        OverlayMenu(state = LocalMenuState.current)
-                    } else {
-                        BottomSheetMenu(
-                            state = LocalMenuState.current,
-                            modifier = Modifier.align(Alignment.BottomCenter)
-                        )
+                    CompositionLocalProvider(
+                        LocalAppBackdrop provides if (captureTransferBackdrop) transferHudBackdrop else appBackdrop,
+                    ) {
+                        if (overlayMenuStyle) {
+                            OverlayMenu(state = LocalMenuState.current)
+                        } else {
+                            BottomSheetMenu(
+                                state = LocalMenuState.current,
+                                modifier = Modifier.align(Alignment.BottomCenter)
+                            )
+                        }
                     }
 
                     BottomSheetPage(

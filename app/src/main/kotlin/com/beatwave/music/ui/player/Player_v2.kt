@@ -236,15 +236,10 @@ fun PlayerV2(
         }
     }
 
-    val storedPlayerBackground by rememberEnumPreference(
+    val playerBackground by rememberEnumPreference(
         key = PlayerBackgroundStyleKey,
-        defaultValue = PlayerBackgroundStyle.DEFAULT
+        defaultValue = PlayerBackgroundStyle.APPLE_MUSIC
     )
-    val playerBackground = if (storedPlayerBackground == PlayerBackgroundStyle.APPLE_MUSIC) {
-        PlayerBackgroundStyle.DEFAULT
-    } else {
-        storedPlayerBackground
-    }
     
     val showPlayerThumbnailShadow by rememberPreference(ShowPlayerThumbnailShadowKey, defaultValue = true)
     val playerThumbnailShadowElevation by rememberPreference(PlayerThumbnailShadowElevationKey, defaultValue = 20f)
@@ -315,8 +310,9 @@ fun PlayerV2(
     LaunchedEffect(Unit) {
         while (isActive) {
             val rawDuration = playerConnection.player.duration
+            val fallbackDurationMs = (currentSong?.song?.duration?.toLong() ?: 0L).coerceAtLeast(0L) * 1000L
             position = playerConnection.player.currentPosition.coerceAtLeast(0L)
-            duration = if (rawDuration == C.TIME_UNSET || rawDuration < 0) 0L else rawDuration
+            duration = if (rawDuration == C.TIME_UNSET || rawDuration <= 0L) fallbackDurationMs else rawDuration
             delay(50)
         }
     }
@@ -381,7 +377,7 @@ fun PlayerV2(
             PlayerBackgroundStyle.APPLE_MUSIC,
             PlayerBackgroundStyle.LIVE_MESH,
             PlayerBackgroundStyle.STATIC,
-            PlayerBackgroundStyle.CUSTOM_GRADIENT -> Color.White.copy(alpha = 0.2f)
+            PlayerBackgroundStyle.CUSTOM_GRADIENT -> Color(0xFF141824)
         },
         label = "adaptiveSurface"
     )
@@ -395,35 +391,48 @@ fun PlayerV2(
 
     LaunchedEffect(mediaMetadata?.id) {
         val currentMetadata = mediaMetadata
-        if (currentMetadata != null && currentMetadata.thumbnailUrl != null) {
+        if (currentMetadata != null) {
             val cached = gradientColorsCache[currentMetadata.id]
             if (cached != null) {
                 gradientColors = cached
                 return@LaunchedEffect
             }
-            withContext(Dispatchers.IO) {
-                val request = ImageRequest.Builder(context)
-                    .data(currentMetadata.thumbnailUrl)
-                    .size(100, 100)
-                    .allowHardware(false)
-                    .build()
-                val result = runCatching { context.imageLoader.execute(request) }.getOrNull()
-                if (result != null) {
-                    val bitmap = result.image?.toBitmap()
-                    if (bitmap != null) {
-                        val palette = Palette.from(bitmap)
-                            .maximumColorCount(8)
-                            .resizeBitmapArea(100 * 100)
-                            .generate()
-                        val fallbackColor = PlayerColorExtractor.NeutralFallbackColor.toArgb()
-                        val extracted = PlayerColorExtractor.extractGradientColors(palette, fallbackColor)
-                        gradientColorsCache[currentMetadata.id] = extracted
-                        withContext(Dispatchers.Main) { gradientColors = extracted }
-                    }
+            val extracted = withContext(Dispatchers.IO) {
+                val bitmapFromUrl = currentMetadata.thumbnailUrl?.let { thumbUrl ->
+                    val request = ImageRequest.Builder(context)
+                        .data(thumbUrl)
+                        .size(100, 100)
+                        .allowHardware(false)
+                        .build()
+                    runCatching { context.imageLoader.execute(request).image?.toBitmap() }.getOrNull()
+                }
+                val bitmap = bitmapFromUrl
+                    ?: com.beatwave.music.utils.LocalArtworkFallback.loadEmbeddedArtworkBitmap(
+                        context = context,
+                        mediaIdOrUri = currentMetadata.id,
+                        maxSidePx = 160,
+                    )
+                if (bitmap != null) {
+                    val palette = Palette.from(bitmap)
+                        .maximumColorCount(8)
+                        .resizeBitmapArea(100 * 100)
+                        .generate()
+                    val fallbackColor = PlayerColorExtractor.NeutralFallbackColor.toArgb()
+                    PlayerColorExtractor.extractGradientColors(palette, fallbackColor)
+                } else {
+                    com.beatwave.music.utils.LocalArtworkFallback.resolveFallbackAtmosphereColors(
+                        seed = "${currentMetadata.id}_${currentMetadata.title}",
+                        isDark = true,
+                    )
                 }
             }
+            gradientColorsCache[currentMetadata.id] = extracted
+            gradientColors = extracted
         } else {
-            gradientColors = listOf(adaptivePrimary, adaptiveSecondary)
+            gradientColors = com.beatwave.music.utils.LocalArtworkFallback.resolveFallbackAtmosphereColors(
+                seed = "default",
+                isDark = true,
+            )
         }
     }
 
@@ -710,6 +719,7 @@ fun PlayerV2(
                                             contentDescription = "Cover Art",
                                             modifier = Modifier.fillMaxSize(),
                                             contentScale = ContentScale.Crop,
+                                            mediaId = mediaMetadata?.id,
                                         )
                                         PlayerV2Canvas(
                                             mediaMetadata = mediaMetadata,
@@ -905,6 +915,7 @@ fun PlayerV2(
                                             contentDescription = "Cover Art",
                                             modifier = Modifier.fillMaxSize(),
                                             contentScale = ContentScale.Crop,
+                                            mediaId = mediaMetadata?.id,
                                         )
 
                                         PlayerV2Canvas(
@@ -1010,32 +1021,39 @@ fun PlayerV2(
                                         }
 
                                         if (targetState == PlayerInternalState.LYRICS) {
-                                            IconButton(
-                                                onClick = {
-                                                    menuState.show {
-                                                        LyricsMenu(
-                                                            lyricsProvider = { currentLyrics },
-                                                            songProvider = { currentSong?.song },
-                                                            mediaMetadataProvider = { mediaMetadata!! },
-                                                            onDismiss = menuState::dismiss,
-                                                            onShowOffsetDialog = {
-                                                                bottomSheetPageState.show {
-                                                                    ShowOffsetDialog(
-                                                                        songProvider = { currentSong?.song },
-                                                                    )
-                                                                }
-                                                            },
-                                                        )
-                                                    }
-                                                },
-                                                modifier = Modifier.size(36.dp),
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .playerCrystalGlass(shape = CircleShape, highlightAlpha = 0.38f),
+                                                contentAlignment = Alignment.Center,
                                             ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.MoreVert,
-                                                    contentDescription = "Lyrics Options",
-                                                    tint = adaptivePrimary,
-                                                    modifier = Modifier.size(20.dp),
-                                                )
+                                                IconButton(
+                                                    onClick = {
+                                                        menuState.show {
+                                                            LyricsMenu(
+                                                                lyricsProvider = { currentLyrics },
+                                                                songProvider = { currentSong?.song },
+                                                                mediaMetadataProvider = { mediaMetadata!! },
+                                                                onDismiss = menuState::dismiss,
+                                                                onShowOffsetDialog = {
+                                                                    bottomSheetPageState.show {
+                                                                        ShowOffsetDialog(
+                                                                            songProvider = { currentSong?.song },
+                                                                        )
+                                                                    }
+                                                                },
+                                                            )
+                                                        }
+                                                    },
+                                                    modifier = Modifier.size(34.dp),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.MoreVert,
+                                                        contentDescription = "Lyrics Options",
+                                                        tint = adaptivePrimary,
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
+                                                }
                                             }
                                         }
                                     }

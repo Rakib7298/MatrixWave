@@ -42,22 +42,28 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.Path
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.beatwave.music.R
+import com.beatwave.music.utils.LocalArtworkFallback
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.draw.drawWithContent
@@ -341,6 +347,7 @@ fun MorphingCoverArt(
     contentScale: ContentScale = ContentScale.Crop,
     contentDescription: String? = "Cover Art",
     animationDurationMillis: Int = 1350,
+    mediaId: String? = null,
 ) {
     val context = LocalContext.current
     val playerConnection = LocalPlayerConnection.current
@@ -392,8 +399,23 @@ fun MorphingCoverArt(
     ) {
         // LAYER 1 (BASE): Incoming artwork layer — expands & ascends into focus!
         val curUrl = currentUrl
-        if (!curUrl.isNullOrBlank()) {
-            var activeCurUrl by remember(curUrl) { mutableStateOf<String?>(curUrl) }
+        var activeCurUrl by remember(curUrl) { mutableStateOf<String?>(curUrl) }
+        var curLoadFailed by remember(curUrl) { mutableStateOf(false) }
+        val shouldTryLocalEmbedded = (activeCurUrl.isNullOrBlank() || curLoadFailed) &&
+            LocalArtworkFallback.isLocalContentUri(mediaId)
+        val embeddedBitmap by produceState<android.graphics.Bitmap?>(
+            initialValue = null,
+            key1 = mediaId,
+            key2 = shouldTryLocalEmbedded,
+        ) {
+            value = if (shouldTryLocalEmbedded) {
+                LocalArtworkFallback.loadEmbeddedArtworkBitmap(context, mediaId)
+            } else {
+                null
+            }
+        }
+
+        if (!activeCurUrl.isNullOrBlank() && !curLoadFailed) {
             val inAlpha = if (outgoingUrl != null && !crossfadeBurnMorph) p.coerceIn(0f, 1f) else 1f
             val inTranslateY = if (outgoingUrl != null && crossfadeBurnMorph) with(LocalDensity.current) { (18.dp * (1f - p)).toPx() } else 0f
             val inScale = if (outgoingUrl != null && crossfadeBurnMorph) (0.94f + (0.06f * p)) else 1f
@@ -464,7 +486,13 @@ fun MorphingCoverArt(
                     .networkCachePolicy(CachePolicy.ENABLED)
                     .build(),
                 onError = {
-                    activeCurUrl = nextThumbnailFallback(activeCurUrl)
+                    val fallback = nextThumbnailFallback(activeCurUrl)
+                    if (fallback != null) {
+                        activeCurUrl = fallback
+                    } else {
+                        activeCurUrl = null
+                        curLoadFailed = true
+                    }
                 },
                 contentDescription = contentDescription,
                 contentScale = contentScale,
@@ -477,19 +505,72 @@ fun MorphingCoverArt(
                         scaleY = inScale
                     }
             )
-        } else if (outgoingUrl.isNullOrBlank()) {
+        } else if (embeddedBitmap != null) {
+            Image(
+                bitmap = embeddedBitmap!!.asImageBitmap(),
+                contentDescription = contentDescription,
+                contentScale = contentScale,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (outgoingUrl.isNullOrBlank() || p >= 0.98f) {
+            val fallbackPalette = remember(mediaId, curUrl) {
+                LocalArtworkFallback.resolveFallbackAtmosphereColors(
+                    seed = mediaId ?: curUrl ?: "matrix_wave_local",
+                    isDark = true,
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                fallbackPalette.getOrElse(0) { Color(0xFF1E2647) },
+                                fallbackPalette.getOrElse(1) { Color(0xFF12172E) },
+                                fallbackPalette.getOrElse(2) { Color(0xFF0A0D19) },
+                            ),
+                        ),
+                    ),
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.beatwave_logo),
-                    contentDescription = contentDescription,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                    modifier = Modifier.size(64.dp)
+                // Soft Apple-grade radial glass halo behind the emblem
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.14f),
+                                    Color.White.copy(alpha = 0.03f),
+                                    Color.Transparent,
+                                ),
+                            ),
+                        ),
                 )
+                Box(
+                    modifier = Modifier
+                        .size(84.dp)
+                        .background(Color.White.copy(alpha = 0.10f), androidx.compose.foundation.shape.CircleShape)
+                        .border(
+                            width = 0.9.dp,
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.45f),
+                                    Color.White.copy(alpha = 0.10f),
+                                    Color.White.copy(alpha = 0.28f),
+                                ),
+                            ),
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.music_note),
+                        contentDescription = contentDescription,
+                        tint = Color.White.copy(alpha = 0.88f),
+                        modifier = Modifier.size(42.dp),
+                    )
+                }
             }
         }
 

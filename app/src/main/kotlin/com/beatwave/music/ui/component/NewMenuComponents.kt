@@ -7,8 +7,14 @@ package com.beatwave.music.ui.component
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -168,10 +174,15 @@ fun NewActionGrid(
     modifier: Modifier = Modifier,
     columns: Int = 3
 ) {
+    val appleGlass = LocalAppleGlassMenu.current
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+
     FlowRow(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(
+            if (appleGlass) 8.dp else ButtonGroupDefaults.ConnectedSpaceBetween,
+        ),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         actions.forEachIndexed { index, action ->
             var performAction by remember { mutableStateOf(false) }
@@ -183,37 +194,116 @@ fun NewActionGrid(
                 }
             }
 
-            val bgColor = if (action.backgroundColor != Color.Unspecified) action.backgroundColor else MaterialTheme.colorScheme.surfaceVariant
-            val contentCol = if (action.contentColor != Color.Unspecified) action.contentColor else MaterialTheme.colorScheme.onSurfaceVariant
+            val defaultGlassBg = if (isDark) Color.White.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.72f)
+            val defaultGlassContent = if (isDark) Color.White else Color(0xFF12141A)
+            val bgColor = when {
+                action.backgroundColor != Color.Unspecified -> action.backgroundColor
+                appleGlass -> defaultGlassBg
+                else -> MaterialTheme.colorScheme.surfaceVariant
+            }
+            val contentCol = when {
+                action.contentColor != Color.Unspecified -> action.contentColor
+                appleGlass -> defaultGlassContent
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            }
 
-            ToggleButton(
-                checked = false,
-                onCheckedChange = { performAction = true },
-                enabled = action.enabled,
-                shapes = when {
-                    actions.size == 1 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    index == actions.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                },
-                colors = ToggleButtonDefaults.toggleButtonColors(
-                    containerColor = bgColor,
-                    contentColor = contentCol,
-                    disabledContainerColor = bgColor.copy(alpha = 0.5f),
-                    disabledContentColor = contentCol.copy(alpha = 0.5f)
-                ),
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { role = Role.Button }
-            ) {
-                action.icon()
-                Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
-                Text(
-                    text = action.text,
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            if (appleGlass) {
+                val pillShape = RoundedCornerShape(18.dp)
+                val rimBrush = if (isDark) {
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.36f),
+                            Color.White.copy(alpha = 0.10f),
+                            Color.White.copy(alpha = 0.24f),
+                        ),
+                    )
+                } else {
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.92f),
+                            Color.Black.copy(alpha = 0.08f),
+                            Color.White.copy(alpha = 0.72f),
+                        ),
+                    )
+                }
+                val sheenBrush = if (isDark) {
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.14f),
+                            Color.White.copy(alpha = 0.04f),
+                        ),
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.78f),
+                            Color.White.copy(alpha = 0.56f),
+                        ),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(pillShape)
+                        .background(bgColor, pillShape)
+                        .background(sheenBrush, pillShape)
+                        .border(width = 0.8.dp, brush = rimBrush, shape = pillShape)
+                        .clickable(enabled = action.enabled) { performAction = true }
+                        .padding(horizontal = 8.dp, vertical = 12.dp)
+                        .semantics { role = Role.Button },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier.size(24.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            action.icon()
+                        }
+                        Text(
+                            text = action.text,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = if (action.enabled) contentCol else contentCol.copy(alpha = 0.5f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            } else {
+                ToggleButton(
+                    checked = false,
+                    onCheckedChange = { performAction = true },
+                    enabled = action.enabled,
+                    shapes = when {
+                        actions.size == 1 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        index == actions.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    },
+                    colors = ToggleButtonDefaults.toggleButtonColors(
+                        containerColor = bgColor,
+                        contentColor = contentCol,
+                        disabledContainerColor = bgColor.copy(alpha = 0.5f),
+                        disabledContentColor = contentCol.copy(alpha = 0.5f)
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { role = Role.Button }
+                ) {
+                    action.icon()
+                    Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
+                    Text(
+                        text = action.text,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
