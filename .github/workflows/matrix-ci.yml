@@ -15,7 +15,7 @@ on:
       - 'README.md'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   test_and_build:
@@ -79,6 +79,7 @@ jobs:
           --tests "com.beatwave.music.ui.player.UpcomingSongsTickerTest"
           --tests "com.beatwave.music.utils.LocalMusicFileManagerTest"
           --tests "com.beatwave.music.utils.LocalArtworkFallbackCrashRegressionTest"
+          --tests "com.beatwave.music.vivimusic.updater.MatrixAutoUpdateEngineTest"
           --no-configuration-cache --console=plain --warning-mode summary
 
       - name: Run Full Upstream + Matrix Unit Test Suite (Report)
@@ -90,7 +91,7 @@ jobs:
         run: ./gradlew :app:lintUniversalFossDebug --no-configuration-cache --console=plain --warning-mode summary
 
       - name: Build Universal FOSS Debug APK
-        run: ./gradlew :app:assembleUniversalFossDebug --no-configuration-cache --console=plain --warning-mode summary -x lint
+        run: ./gradlew :app:assembleUniversalFossDebug -PnightlyRun=${{ github.run_number }} -PcommitSha=${{ github.sha }} --no-configuration-cache --console=plain --warning-mode summary -x lint
 
       - name: Decode release keystore (if configured)
         if: github.event_name == 'push' || inputs.build_release != false
@@ -121,7 +122,88 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :app:assembleArm64GmsRelease --no-configuration-cache --console=plain --warning-mode summary -x lint
+        run: ./gradlew :app:assembleArm64GmsRelease -PnightlyRun=${{ github.run_number }} -PcommitSha=${{ github.sha }} --no-configuration-cache --console=plain --warning-mode summary -x lint
+
+      - name: Publish Auto-Update GitHub Release
+        if: success() && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/matrix-player')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          MAJOR=$(grep '^VERSION_MAJOR=' version.properties | cut -d= -f2 | tr -d '\r')
+          MINOR=$(grep '^VERSION_MINOR=' version.properties | cut -d= -f2 | tr -d '\r')
+          PATCH=$(grep '^VERSION_PATCH=' version.properties | cut -d= -f2 | tr -d '\r')
+          VERSION="${MAJOR}.${MINOR}.${PATCH}"
+          VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
+          RUN_NUM="${{ github.run_number }}"
+          SHORT_SHA="${GITHUB_SHA:0:12}"
+          BRANCH_NAME="${GITHUB_REF_NAME}"
+          TAG="v${VERSION}-r${RUN_NUM}"
+          APK_SRC=$(find app/build/outputs/apk/arm64Gms/release -name "*.apk" | head -n 1 || true)
+          if [ -z "$APK_SRC" ]; then
+            echo "::warning::Release APK not found — skipping GitHub Release publish."
+            exit 0
+          fi
+          OUT_DIR="/tmp/matrix-release-publish"
+          rm -rf "$OUT_DIR" && mkdir -p "$OUT_DIR"
+          APK_NAME="MatrixWavePlayer-v${VERSION}-r${RUN_NUM}-arm64-gms-release.apk"
+          cp "$APK_SRC" "$OUT_DIR/$APK_NAME"
+          APK_SIZE=$(stat -c%s "$OUT_DIR/$APK_NAME")
+          APK_SHA256=$(sha256sum "$OUT_DIR/$APK_NAME" | awk '{print $1}')
+          PUBLISHED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          APK_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${APK_NAME}"
+
+          # Collect recent commit subjects as clean release notes
+          COMMITS_FILE="$OUT_DIR/commits.txt"
+          git log -n 8 --pretty=format:"%s" > "$COMMITS_FILE" || echo "Performance improvements and bug fixes" > "$COMMITS_FILE"
+
+          python3 - "$OUT_DIR/update-manifest.json" "$TAG" "$VERSION" "$VERSION_CODE" "$RUN_NUM" "$SHORT_SHA" "$BRANCH_NAME" "$PUBLISHED_AT" "$APK_NAME" "$APK_SIZE" "$APK_SHA256" "$APK_URL" "$COMMITS_FILE" <<'PYEOF'
+          import json, sys
+          out_path, tag, ver, vcode, run_num, sha, branch, pub_at, apk_name, apk_size, apk_sha, apk_url, commits_file = sys.argv[1:14]
+          with open(commits_file, "r", encoding="utf-8") as f:
+              lines = [l.strip() for l in f if l.strip()]
+          manifest = {
+              "tag": tag,
+              "versionName": ver,
+              "versionCode": int(vcode),
+              "buildNumber": int(run_num),
+              "commitSha": sha,
+              "branch": branch,
+              "publishedAt": pub_at,
+              "apkName": apk_name,
+              "apkSizeBytes": int(apk_size),
+              "apkSha256": apk_sha,
+              "apkUrl": apk_url,
+              "architecture": "arm64-v8a",
+              "variant": "gms",
+              "highlights": lines[:8],
+          }
+          with open(out_path, "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+          PYEOF
+
+          NOTES_FILE="$OUT_DIR/notes.md"
+          {
+            echo "## Matrix Wave Player v${VERSION} (Build #${RUN_NUM})"
+            echo ""
+            echo "Automatic GitHub Release built from \`${BRANCH_NAME}\` (\`${SHORT_SHA}\`)."
+            echo ""
+            echo "### What's New"
+            while IFS= read -r line; do
+              [ -n "$line" ] && echo "- $line"
+            done < "$COMMITS_FILE"
+            echo ""
+            echo "SHA-256: \`${APK_SHA256}\`"
+          } > "$NOTES_FILE"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$OUT_DIR/$APK_NAME" "$OUT_DIR/update-manifest.json" --clobber
+          else
+            gh release create "$TAG" "$OUT_DIR/$APK_NAME" "$OUT_DIR/update-manifest.json" \
+              --title "Matrix Wave v${VERSION} (Build #${RUN_NUM})" \
+              --notes-file "$NOTES_FILE" \
+              --latest
+          fi
 
       - name: Upload Test Reports
         if: always()

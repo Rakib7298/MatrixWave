@@ -655,27 +655,34 @@ class MainActivity : ComponentActivity() {
         val enableHighRefreshRate by rememberPreference(EnableHighRefreshRateKey, defaultValue = true)
         val context = LocalContext.current
 
+        var pendingGitHubUpdate by remember {
+            mutableStateOf<com.beatwave.music.vivimusic.updater.MatrixUpdateReleaseInfo?>(null)
+        }
+
         LaunchedEffect(Unit) {
             if (getAutoUpdateCheckSetting(context)) {
-                // Delay to not block app startup
-                delay(2000L.milliseconds)
-                checkForUpdate(
-                    context = context,
-                    onSuccess = { latestVersion, isAvailable, _, _, _, _, _, _ ->
-                        val currentVersion = BuildConfig.VERSION_NAME
-                        Timber.tag("UpdateCheck").d("Startup check success. Latest: $latestVersion, Current: $currentVersion, isAvailable: $isAvailable")
+                // Short delay so the initial frame settles smoothly before querying GitHub
+                delay(1400L.milliseconds)
+                com.beatwave.music.vivimusic.updater.MatrixAutoUpdateEngine
+                    .checkForGitHubUpdate(context)
+                    .onSuccess { release ->
+                        val isAvailable = release != null && release.isAvailable
+                        Timber.tag("UpdateCheck").d(
+                            "Startup GitHub check: latest=${release?.tag}, current=${BuildConfig.VERSION_NAME}#${BuildConfig.NIGHTLY_RUN}, available=$isAvailable",
+                        )
                         saveUpdateAvailableState(context, isAvailable)
-                        
-                        if (isAvailable && getUpdateNotificationsSetting(context)) {
-                            Timber.tag("UpdateCheck").d("Posting update notification for $latestVersion")
-                            UpdateNotificationHelper.showUpdateNotification(context, latestVersion)
+                        if (isAvailable && release != null) {
+                            if (getUpdateNotificationsSetting(context)) {
+                                UpdateNotificationHelper.showUpdateNotification(context, release.tag)
+                            }
+                            if (!com.beatwave.music.vivimusic.updater.MatrixAutoUpdateEngine.isTagDismissedRecently(context, release.tag)) {
+                                pendingGitHubUpdate = release
+                            }
                         }
-                    },
-                    onError = {
-                        Timber.tag("UpdateCheck").e("Startup check failed")
-                        // Do not clear the state on error, in case of offline launch
                     }
-                )
+                    .onFailure {
+                        Timber.tag("UpdateCheck").w("Startup GitHub check failed (offline or rate-limited)")
+                    }
             }
         }
 
@@ -1573,7 +1580,8 @@ class MainActivity : ComponentActivity() {
                 val captureTransferBackdrop = (
                     activeDownloadSnapshot != null ||
                         activeExportSnapshot != null ||
-                        menuHostState.isVisible
+                        menuHostState.isVisible ||
+                        pendingGitHubUpdate != null
                     ) &&
                     glassEffectConfig.isEnabledFor(com.beatwave.music.ui.component.GlassComponent.NAV_BAR) &&
                     isGlassAllowed()
@@ -2583,6 +2591,18 @@ class MainActivity : ComponentActivity() {
                         com.beatwave.music.ui.component.MatrixTransferMeterOverlay(
                             downloadUtil = downloadUtil,
                             modifier = Modifier.align(Alignment.TopCenter),
+                        )
+
+                        // App-Theme-Based Bottom-Style Liquid Glass Auto-Update Panel
+                        com.beatwave.music.ui.component.MatrixAutoUpdateBottomSheet(
+                            release = if (currentRoute == "update") null else pendingGitHubUpdate,
+                            onDismiss = { pendingGitHubUpdate = null },
+                            onOpenFullScreen = {
+                                pendingGitHubUpdate = null
+                                navController.navigate("update") {
+                                    launchSingleTop = true
+                                }
+                            },
                         )
                     }
 

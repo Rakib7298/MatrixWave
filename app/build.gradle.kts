@@ -110,10 +110,17 @@ android {
 //add nightly build label support
         val isNightly = project.hasProperty("nightly") && project.property("nightly") == "true"
         buildConfigField("Boolean", "IS_NIGHTLY", isNightly.toString())
-        // CI stamps the workflow run number so a nightly build knows which one it is.
-        // 0 for local/stable builds, which makes any published nightly look newer.
-        val nightlyRun = (project.findProperty("nightlyRun") as String?)?.toIntOrNull() ?: 0
+        // CI stamps the workflow run number so a nightly/auto-release build knows which one it is.
+        // 0 for local builds, which makes any published GitHub build look newer.
+        val nightlyRun = (project.findProperty("nightlyRun") as String?)?.toIntOrNull()
+            ?: System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+            ?: 0
         buildConfigField("int", "NIGHTLY_RUN", nightlyRun.toString())
+
+        val buildCommitSha = (project.findProperty("commitSha") as String?)
+            ?: System.getenv("GITHUB_SHA")
+            ?: ""
+        buildConfigField("String", "BUILD_COMMIT_SHA", "\"${buildCommitSha.take(12)}\"")
     }
     
 

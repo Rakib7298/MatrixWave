@@ -1,18 +1,16 @@
 /**
- * BeatWave Project (C) 2026
- * Licensed under GPL-3.0 | See git history for contributors
+ * Matrix Wave Player — Premium GitHub Auto-Update Screen & Updater Preferences (C) 2026
+ * Licensed under GPL-3.0 | Built atop BeatWave / ViviMusic updater
  */
 
 package com.beatwave.music.vivimusic.updater
 
-
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
-import timber.log.Timber
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,23 +19,24 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Error
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,65 +44,32 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import androidx.navigation.NavHostController
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkInfo
-import androidx.work.WorkManager
-import androidx.work.workDataOf
 import com.beatwave.music.BuildConfig
-import com.beatwave.music.R
-import coil3.compose.AsyncImage
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import com.beatwave.music.vivimusic.updater.downloadmanager.UpdateDownloadWorker
+import com.beatwave.music.ui.component.LocalAppBackdrop
+import com.beatwave.music.ui.component.MatrixUpdateBottomGlassPanel
+import com.beatwave.music.ui.component.backdrop.backdrops.layerBackdrop
+import com.beatwave.music.ui.component.backdrop.backdrops.rememberLayerBackdrop
+import com.beatwave.music.ui.theme.rememberGlobalAccentColors
 import com.beatwave.music.vivimusic.updater.downloadmanager.DownloadNotificationManager
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.File
-import java.net.URL
+import timber.log.Timber
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.regex.Pattern
-import com.beatwave.music.ui.component.ChangelogItem
-import com.beatwave.music.ui.component.leadingItemShape
-import com.beatwave.music.ui.component.middleItemShape
-import com.beatwave.music.ui.component.endItemShape
-import com.beatwave.music.ui.component.detachedItemShape
-import com.beatwave.music.ui.component.AnimatedActionButton
-import com.beatwave.music.ui.component.ExpressiveIconButton
-import com.beatwave.music.ui.component.ErrorSnackbar
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LargeTopAppBar
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.res.painterResource
-import androidx.compose.foundation.text.ClickableText
-import androidx.compose.ui.text.style.TextDecoration
 
 data class ChangelogSection(val title: String, val items: List<String>)
 
@@ -117,450 +83,288 @@ sealed class ViviUpdateStatus {
         val releaseDate: String,
         val description: String?,
         val imageUrl: String?,
-        val apkUrl: String?
+        val apkUrl: String?,
     ) : ViviUpdateStatus()
 
     data class NoUpdate(val version: String) : ViviUpdateStatus()
     data class Error(val message: String) : ViviUpdateStatus()
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+/**
+ * Full-screen Matrix Wave GitHub Auto-Update Screen featuring an app-theme atmospheric canvas
+ * and a docked Apple-grade Bottom Liquid Glass Update Panel with centered Matrix Wave orbital
+ * wave meter, internal-style wave download button, and complete OTA update diagrams.
+ */
 @Composable
 fun UpdateScreen(navController: NavHostController) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var status by remember { mutableStateOf<ViviUpdateStatus>(ViviUpdateStatus.NoUpdate(BuildConfig.VERSION_NAME)) }
-    var isDownloading by remember { mutableStateOf(false) }
-    var downloadProgress by remember { mutableStateOf(0f) }
-    var isDownloadComplete by remember { mutableStateOf(false) }
-    var downloadedFile by remember { mutableStateOf<File?>(null) }
-    val snackbarHostState = remember { SnackbarHostState() }
+    val telemetry by MatrixAutoUpdateCoordinator.telemetry.collectAsState()
 
-    val currentVersion = BuildConfig.VERSION_NAME
-    val autoUpdateCheckEnabled = getAutoUpdateCheckSetting(context)
+    var releaseInfo by remember { mutableStateOf<MatrixUpdateReleaseInfo?>(null) }
+    var isChecking by remember { mutableStateOf(true) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var lastChecked by remember { mutableStateOf(getLastCheckedTime(context)) }
+
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val (globalAccent, _) = rememberGlobalAccentColors()
+    val primaryAccent = if (globalAccent != Color.Unspecified) globalAccent else MaterialTheme.colorScheme.primary
+    val secondaryAccent = MaterialTheme.colorScheme.secondary
+    val baseBg = MaterialTheme.colorScheme.background
+    val textPrimary = if (isDark) Color.White else Color(0xFF0F141F)
+    val textSecondary = if (isDark) Color.White.copy(alpha = 0.70f) else Color(0xFF4C5566)
+
+    val screenBackdrop = rememberLayerBackdrop(
+        onDraw = remember(baseBg) {
+            val bg = baseBg
+            {
+                drawRect(bg)
+                drawContent()
+            }
+        },
+    )
+
+    fun runGitHubCheck() {
+        if (isChecking && releaseInfo != null) return
+        scope.launch {
+            isChecking = true
+            errorMessage = null
+            MatrixAutoUpdateCoordinator.resetIfStaleFile()
+            val result = MatrixAutoUpdateEngine.checkForGitHubUpdate(context)
+            val nowFormatted = LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a"))
+            saveLastCheckedTime(context, nowFormatted)
+            lastChecked = nowFormatted
+            result.onSuccess { info ->
+                releaseInfo = info
+                saveUpdateAvailableState(context, info?.isAvailable == true)
+            }.onFailure { err ->
+                errorMessage = err.localizedMessage ?: "Unable to reach GitHub right now"
+            }
+            isChecking = false
+        }
+    }
 
     LaunchedEffect(Unit) {
         DownloadNotificationManager.initialize(context)
+        MatrixAutoUpdateCoordinator.resetIfStaleFile()
+        runGitHubCheck()
     }
 
-    // Observe WorkManager for download progress
-    LaunchedEffect(Unit) {
-        WorkManager.getInstance(context)
-            .getWorkInfosForUniqueWorkLiveData("update_download")
-            .observeForever { workInfos ->
-                val workInfo = workInfos?.firstOrNull() ?: return@observeForever
-
-                when (workInfo.state) {
-                    WorkInfo.State.RUNNING -> {
-                        isDownloading = true
-                        downloadProgress = workInfo.progress.getFloat("progress", 0f)
-                    }
-                    WorkInfo.State.SUCCEEDED -> {
-                        isDownloading = false
-                        isDownloadComplete = true
-                        val filePath = workInfo.outputData.getString("file_path")
-                        if (filePath != null) {
-                            downloadedFile = File(filePath)
-                        }
-                    }
-                    WorkInfo.State.FAILED -> {
-                        isDownloading = false
-                        scope.launch {
-                            snackbarHostState.showSnackbar(context.getString(R.string.download_failed))
-                        }
-                    }
-                    WorkInfo.State.CANCELLED -> {
-                        isDownloading = false
-                        downloadProgress = 0f
-                    }
-                    else -> {}
-                }
-            }
-    }
-
-    // Check if downloaded file still exists
-    LaunchedEffect(isDownloadComplete, downloadedFile) {
-        if (isDownloadComplete && downloadedFile != null) {
-            if (!downloadedFile!!.exists()) {
-                isDownloadComplete = false
-                downloadedFile = null
-                downloadProgress = 0f
-            }
-        }
-    }
-
-    fun triggerUpdateCheck() {
-        status = ViviUpdateStatus.Checking
-        scope.launch {
-            // Add a small delay for visual feedback as in Med
-            delay(1000L)
-            checkForUpdate(
-                context = context,
-                onSuccess = { tag, isAvailable, changelog, size, date, description, imageUrl, apkUrl ->
-                    saveLastCheckedTime(context, LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMMM yyyy, h:mm a")))
-                    saveUpdateAvailableState(context, isAvailable)
-                    status = if (isAvailable) {
-                        ViviUpdateStatus.Available(
-                            version = tag,
-                            changelog = changelog,
-                            size = size,
-                            releaseDate = date,
-                            description = description,
-                            imageUrl = imageUrl,
-                            apkUrl = apkUrl
-                        )
-                    } else {
-                        ViviUpdateStatus.NoUpdate(tag)
-                    }
-                },
-                onError = {
-                    status = ViviUpdateStatus.Error(context.getString(R.string.cant_check_updates))
-                }
-            )
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        if (autoUpdateCheckEnabled) {
-            triggerUpdateCheck()
-        }
-    }
-
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-
-    Scaffold(
-        topBar = {
-            LargeTopAppBar(
-                title = {
-                    val titleText = if (status is ViviUpdateStatus.Available) {
-                        buildAnnotatedString {
-                            append(stringResource(R.string.new_update) + " ")
-                            withStyle(
-                                SpanStyle(
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            ) {
-                                append((status as ViviUpdateStatus.Available).version)
-                            }
-                        }
-                    } else {
-                        AnnotatedString(stringResource(R.string.settings_check_updates_title))
-                    }
-                    Text(text = titleText, maxLines = 1)
-                },
-                navigationIcon = {
-                    Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp)) {
-                        ExpressiveIconButton(
-                            onClick = { navController.navigateUp() },
-                            painter = painterResource(R.drawable.arrow_back),
-                            contentDescription = stringResource(R.string.cancel),
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                },
-                scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.largeTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground
-                )
-            )
-        },
-        bottomBar = {
-            Surface(
-                color = MaterialTheme.colorScheme.background,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(WindowInsets.navigationBars.asPaddingValues())
-                        .padding(horizontal = 24.dp, vertical = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    when (val currentStatus = status) {
-                        is ViviUpdateStatus.Idle, is ViviUpdateStatus.Checking, is ViviUpdateStatus.NoUpdate, is ViviUpdateStatus.Error -> {
-                            AnimatedActionButton(
-                                text = stringResource(R.string.check_for_update),
-                                onClick = { triggerUpdateCheck() },
-                                enabled = currentStatus !is ViviUpdateStatus.Checking && !isDownloading,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-
-                        is ViviUpdateStatus.Available -> {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                AnimatedActionButton(
-                                    text = stringResource(R.string.later),
-                                    onClick = { navController.navigateUp() },
-                                    modifier = Modifier.weight(1f),
-                                    isOutlined = true,
-                                    enabled = !isDownloading
-                                )
-                                AnimatedActionButton(
-                                    text = if (isDownloading) "${(downloadProgress * 100).toInt()}%" else if (isDownloadComplete) stringResource(R.string.install) else stringResource(R.string.update_available),
-                                    onClick = {
-                                        if (isDownloadComplete) {
-                                            val file = downloadedFile
-                                            if (file == null || !file.exists()) {
-                                                isDownloadComplete = false
-                                                downloadedFile = null
-                                                downloadProgress = 0f
-                                                return@AnimatedActionButton
-                                            }
-                                            file.let { f ->
-                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                                    if (!context.packageManager.canRequestPackageInstalls()) {
-                                                        val intent = Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
-                                                            data = Uri.parse("package:${context.packageName}")
-                                                        }
-                                                        context.startActivity(intent)
-                                                        return@let
-                                                    }
-                                                }
-                                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.FileProvider", file)
-                                                val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                                                    setDataAndType(uri, "application/vnd.android.package-archive")
-                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                }
-                                                ContextCompat.startActivity(context, installIntent, null)
-                                            }
-                                        } else {
-                                            val urlToDownload = currentStatus.apkUrl ?: "https://github.com/Rakib7298/MatrixWave/releases/download/${currentStatus.version}/matrixwave-${currentStatus.version}.apk"
-                                            val downloadRequest = OneTimeWorkRequestBuilder<UpdateDownloadWorker>()
-                                                .setInputData(workDataOf("apk_url" to urlToDownload, "version" to currentStatus.version, "file_size" to currentStatus.size))
-                                                .addTag("update_download")
-                                                .build()
-                                            WorkManager.getInstance(context).enqueueUniqueWork("update_download", ExistingWorkPolicy.REPLACE, downloadRequest)
-                                            isDownloading = true
-                                        }
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                    enabled = !isDownloading || isDownloadComplete
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        snackbarHost = { ErrorSnackbar(hostState = snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.background,
-        modifier = Modifier
-            .widthIn(max = 700.dp)
-            .fillMaxSize()
-            .nestedScroll(scrollBehavior.nestedScrollConnection)
-    ) { padding ->
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Atmospheric app-theme backdrop captured by the bottom liquid glass update panel
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .graphicsLayer()
+                .layerBackdrop(screenBackdrop)
+                .graphicsLayer()
+                .background(
+                    Brush.verticalGradient(
+                        colors = if (isDark) {
+                            listOf(
+                                primaryAccent.copy(alpha = 0.24f),
+                                secondaryAccent.copy(alpha = 0.10f),
+                                baseBg,
+                                Color(0xFF070910),
+                            )
+                        } else {
+                            listOf(
+                                primaryAccent.copy(alpha = 0.18f),
+                                secondaryAccent.copy(alpha = 0.08f),
+                                baseBg,
+                                Color(0xFFEDF1FA),
+                            )
+                        },
+                    ),
+                ),
         ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            // Subtle top radial accent orb for rich liquid-glass refraction behind the panel
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(340.dp)
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                primaryAccent.copy(alpha = if (isDark) 0.28f else 0.16f),
+                                Color.Transparent,
+                            ),
+                        ),
+                    ),
+            )
+
+            // Top Glass Header & Current Installation Summary
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
             ) {
-                item {
-                    val contentModifier = if (status is ViviUpdateStatus.Available) {
-                        Modifier.fillMaxWidth()
-                    } else {
-                        Modifier.fillParentMaxSize()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(if (isDark) Color.White.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.72f))
+                            .border(
+                                0.8.dp,
+                                if (isDark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.08f),
+                                CircleShape,
+                            )
+                            .clickable { navController.navigateUp() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = textPrimary,
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
 
-                    Box(
-                        modifier = contentModifier,
-                        contentAlignment = Alignment.Center
-                    ) {
-                        when (val currentStatus = status) {
-                            is ViviUpdateStatus.Checking -> {
-                                androidx.compose.material3.ContainedLoadingIndicator(
-                                    modifier = Modifier.size(64.dp)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "Matrix Wave OTA",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = textPrimary,
+                        )
+                        Text(
+                            text = if (lastChecked.isNotBlank()) "Synced $lastChecked" else "GitHub Auto-Update",
+                            fontSize = 11.sp,
+                            color = textSecondary,
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(if (isDark) Color.White.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.72f))
+                                .border(
+                                    0.8.dp,
+                                    if (isDark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.08f),
+                                    CircleShape,
                                 )
-                            }
+                                .clickable(enabled = !isChecking && !telemetry.isDownloading) { runGitHubCheck() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Check Updates",
+                                tint = primaryAccent,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
 
-                            is ViviUpdateStatus.NoUpdate -> {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.deployed_app_update),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(120.dp),
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                    Spacer(modifier = Modifier.height(24.dp))
-                                    Text(
-                                        text = stringResource(R.string.on_latest_version),
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        textAlign = TextAlign.Center,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = stringResource(R.string.current_version_v, currentStatus.version),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
-                            }
-
-                            is ViviUpdateStatus.Error -> {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.error),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(120.dp),
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
-                                    Spacer(modifier = Modifier.height(24.dp))
-                                    Text(
-                                        text = currentStatus.message,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = MaterialTheme.colorScheme.error,
-                                        textAlign = TextAlign.Center,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-
-                            is ViviUpdateStatus.Available -> {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalAlignment = Alignment.Start
-                                ) {
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    Text(
-                                        text = stringResource(R.string.release_date_v, currentStatus.releaseDate),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    if (currentStatus.size.isNotBlank()) {
-                                        Text(
-                                            text = stringResource(R.string.update_size_v, currentStatus.size),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(if (isDark) Color.White.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.72f))
+                                .border(
+                                    0.8.dp,
+                                    if (isDark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.08f),
+                                    CircleShape,
+                                )
+                                .clickable {
+                                    val url = releaseInfo?.htmlUrl
+                                        ?: "https://github.com/${MatrixAutoUpdateEngine.GITHUB_OWNER}/${MatrixAutoUpdateEngine.GITHUB_REPO}/releases"
+                                    runCatching {
+                                        ContextCompat.startActivity(
+                                            context,
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(url)),
+                                            null,
                                         )
                                     }
-                                    Spacer(modifier = Modifier.height(24.dp))
-                                    if (!currentStatus.imageUrl.isNullOrBlank()) {
-                                        AsyncImage(
-                                            model = currentStatus.imageUrl,
-                                            contentDescription = null,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(200.dp)
-                                                .clip(RoundedCornerShape(24.dp)),
-                                            contentScale = ContentScale.Crop
-                                        )
-                                        Spacer(modifier = Modifier.height(24.dp))
-                                    }
-                                    if (!currentStatus.description.isNullOrBlank()) {
-                                        val urls = currentStatus.description.extractUrls()
-                                        val annotatedText = buildAnnotatedString {
-                                            append(currentStatus.description.trim())
-                                            urls.forEach { (range, url) ->
-                                                addStringAnnotation("URL", url, range.first, range.last + 1)
-                                                addStyle(
-                                                    SpanStyle(
-                                                        color = MaterialTheme.colorScheme.primary,
-                                                        textDecoration = TextDecoration.Underline
-                                                    ),
-                                                    range.first,
-                                                    range.last + 1
-                                                )
-                                            }
-                                        }
-
-                                        ClickableText(
-                                            text = annotatedText,
-                                            onClick = { offset ->
-                                                annotatedText.getStringAnnotations("URL", offset, offset).firstOrNull()?.let {
-                                                    ContextCompat.startActivity(context, Intent(Intent.ACTION_VIEW, Uri.parse(it.item)), null)
-                                                }
-                                            },
-                                            style = MaterialTheme.typography.bodyMedium.copy(
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                lineHeight = 20.sp
-                                            ),
-                                            modifier = Modifier.padding(bottom = 24.dp)
-                                        )
-                                    }
-                                    if (isDownloading) {
-                                        if (downloadProgress > 0f) {
-                                            androidx.compose.material3.LinearProgressIndicator(
-                                                progress = downloadProgress,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(8.dp)
-                                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)),
-                                                color = MaterialTheme.colorScheme.primary,
-                                                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                                            )
-                                        } else {
-                                            androidx.compose.material3.LinearProgressIndicator(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(8.dp)
-                                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)),
-                                                color = MaterialTheme.colorScheme.primary,
-                                                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.height(24.dp))
-                                    }
-                                    currentStatus.changelog.forEach { section ->
-                                        if (section.title.isNotBlank()) {
-                                            Text(
-                                                text = section.title,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp)
-                                            )
-                                        }
-                                        section.items.forEachIndexed { index, item ->
-                                            val shape = when {
-                                                section.items.size == 1 -> com.beatwave.music.ui.component.detachedItemShape()
-                                                index == 0 -> com.beatwave.music.ui.component.leadingItemShape()
-                                                index == section.items.size - 1 -> com.beatwave.music.ui.component.endItemShape()
-                                                else -> com.beatwave.music.ui.component.middleItemShape()
-                                            }
-                                            com.beatwave.music.ui.component.ChangelogItem(
-                                                text = item,
-                                                shape = shape,
-                                                modifier = Modifier.padding(vertical = 1.dp)
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.height(16.dp))
-                                    }
-                                }
-                            }
-                            else -> {}
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.OpenInNew,
+                                contentDescription = "Open GitHub Releases",
+                                tint = textPrimary,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     }
                 }
+
+                if (!errorMessage.isNullOrBlank()) {
+                    Spacer(Modifier.height(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFFFB7185).copy(alpha = 0.16f))
+                            .border(0.8.dp, Color(0xFFFB7185).copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = errorMessage!!,
+                            fontSize = 12.sp,
+                            color = Color(0xFFFB7185),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Docked App-Theme Bottom-Style Liquid Glass Update Panel sampling `screenBackdrop`
+        CompositionLocalProvider(LocalAppBackdrop provides screenBackdrop) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .padding(top = 74.dp)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                MatrixUpdateBottomGlassPanel(
+                    release = releaseInfo,
+                    telemetry = telemetry,
+                    isChecking = isChecking,
+                    showFullScreenButton = false,
+                    onDownloadClick = {
+                        releaseInfo?.let { info ->
+                            MatrixAutoUpdateCoordinator.startDownload(context, info)
+                        }
+                    },
+                    onCancelDownload = {
+                        MatrixAutoUpdateCoordinator.cancelDownload(context)
+                    },
+                    onInstallClick = {
+                        telemetry.downloadedFilePath?.let { path ->
+                            MatrixAutoUpdateCoordinator.launchInstaller(context, path)
+                        }
+                    },
+                    onCheckAgain = { runGitHubCheck() },
+                    modifier = Modifier
+                        .widthIn(max = 600.dp)
+                        .fillMaxWidth(),
+                )
             }
         }
     }
 }
 
-
-// Utility functions for SharedPreferences uses now view model
+// ============================================================================
+// SharedPreferences helpers (Auto-Update & Notifications default ON!)
+// ============================================================================
 const val PREFS_NAME = "settings"
 const val KEY_AUTO_UPDATE_CHECK = "auto_update_check"
 const val KEY_LAST_CHECKED_TIME = "last_checked_time"
 const val KEY_BETA_UPDATES = "beta_updates"
 const val KEY_UPDATE_AVAILABLE = "update_available"
+const val KEY_UPDATE_NOTIFICATIONS = "update_notifications"
 
 fun getUpdateAvailableState(context: Context): Boolean {
     val sharedPrefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -574,7 +378,8 @@ fun saveUpdateAvailableState(context: Context, available: Boolean) {
 
 fun getAutoUpdateCheckSetting(context: Context): Boolean {
     val sharedPrefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    return sharedPrefs.getBoolean(KEY_AUTO_UPDATE_CHECK, false)
+    // Default ON so users are automatically notified & prompted whenever a new update is pushed to GitHub
+    return sharedPrefs.getBoolean(KEY_AUTO_UPDATE_CHECK, true)
 }
 
 fun saveAutoUpdateCheckSetting(context: Context, enabled: Boolean) {
@@ -582,11 +387,9 @@ fun saveAutoUpdateCheckSetting(context: Context, enabled: Boolean) {
     sharedPrefs.edit().putBoolean(KEY_AUTO_UPDATE_CHECK, enabled).apply()
 }
 
-const val KEY_UPDATE_NOTIFICATIONS = "update_notifications"
-
 fun getUpdateNotificationsSetting(context: Context): Boolean {
     val sharedPrefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    return sharedPrefs.getBoolean(KEY_UPDATE_NOTIFICATIONS, false)
+    return sharedPrefs.getBoolean(KEY_UPDATE_NOTIFICATIONS, true)
 }
 
 fun saveUpdateNotificationsSetting(context: Context, enabled: Boolean) {
@@ -614,250 +417,48 @@ fun saveBetaUpdatesSetting(context: Context, enabled: Boolean) {
     sharedPrefs.edit().putBoolean(KEY_BETA_UPDATES, enabled).apply()
 }
 
-private fun formatGitHubDate(githubDate: String): String = try {
-    val githubFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'")
-    val displayFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy, h:mm a")
-    val dateTime = LocalDateTime.parse(githubDate, githubFormatter)
-    dateTime.format(displayFormatter)
-} catch (e: Exception) {
-    githubDate
-}
-
 // Robust version comparison: returns true if latestVersion > currentVersion
 fun isNewerVersion(latestVersion: String, currentVersion: String): Boolean {
-    val latestVersionClean = latestVersion.removePrefix("b").removePrefix("v")
-    val currentVersionClean = currentVersion.removePrefix("b").removePrefix("v")
-
-    val latestParts = latestVersionClean.split(".").map { it.toIntOrNull() ?: 0 }
-    val currentParts = currentVersionClean.split(".").map { it.toIntOrNull() ?: 0 }
-    
-    // Compare version numbers
-    for (i in 0 until maxOf(latestParts.size, currentParts.size)) {
-        val latest = latestParts.getOrElse(i) { 0 }
-        val current = currentParts.getOrElse(i) { 0 }
-        when {
-            latest > current -> return true
-            latest < current -> return false
-        }
-    }
-    
-    // If numbers are equal, check if one is beta and the other is not
-    if (latestVersionClean == currentVersionClean) {
-        val latestIsBeta = latestVersion.startsWith("b")
-        val currentIsBeta = currentVersion.startsWith("b")
-        // Stable is "newer" (better) than beta of the same version
-        if (currentIsBeta && !latestIsBeta) return true
-    }
-    
-    return false
+    val cmp = MatrixAutoUpdateEngine.compareSemanticVersions(latestVersion, currentVersion)
+    if (cmp != 0) return cmp > 0
+    val latestBuild = MatrixAutoUpdateEngine.extractBuildNumberFromTag(latestVersion)
+    val currentBuild = MatrixAutoUpdateEngine.extractBuildNumberFromTag(currentVersion)
+    if (latestBuild > 0 && latestBuild != currentBuild) return latestBuild > currentBuild
+    val latestIsBeta = latestVersion.startsWith("b")
+    val currentIsBeta = currentVersion.startsWith("b")
+    return currentIsBeta && !latestIsBeta
 }
 
-// Real download size of the nightly zip, from the workflow run's artifact listing.
-// Returns "" on failure so the UI simply omits the size rather than lying about it.
-private fun fetchNightlyArtifactSize(runId: Long): String = try {
-    val artifactsUrl =
-        URL("https://api.github.com/repos/Rakib7298/MatrixWave/actions/runs/$runId/artifacts")
-    val artifacts = JSONObject(artifactsUrl.openStream().bufferedReader().use { it.readText() })
-        .optJSONArray("artifacts")
-    val bytes = (0 until (artifacts?.length() ?: 0))
-        .map { artifacts!!.getJSONObject(it) }
-        .firstOrNull { it.optString("name") == "beatwave-gms-nightly" }
-        ?.optLong("size_in_bytes") ?: 0L
-    if (bytes > 0) String.format("%.1f", bytes / (1024.0 * 1024.0)) else ""
-} catch (e: Exception) {
-    Timber.tag("UpdateCheck").e(e, "Error fetching nightly artifact size: ${e.message}")
-    ""
-}
-
-// Fetches ALL releases, finds the latest version > current, and returns its info
+// Legacy callback bridge backed by MatrixAutoUpdateEngine for full backwards compatibility
 suspend fun checkForUpdate(
     context: Context,
     onSuccess: (tag: String, isAvailable: Boolean, changelog: List<ChangelogSection>, size: String, date: String, description: String?, imageUrl: String?, apkUrl: String?) -> Unit,
     onError: () -> Unit,
 ) {
-    withContext(Dispatchers.IO) {
-        try {
-            val url = URL("https://api.github.com/repos/Rakib7298/MatrixWave/releases")
-            val json = url.openStream().bufferedReader().use { it.readText() }
-            val releases = JSONArray(json)
-            
-            val currentVersion = BuildConfig.VERSION_NAME
-            val betaEnabled = getBetaUpdatesSetting(context)
-
-            var isNightlyUpdate = false
-            var nightlyRunObject: JSONObject? = null
-
-            if (betaEnabled) {
-                try {
-                    val nightlyUrl = URL("https://api.github.com/repos/Rakib7298/MatrixWave/actions/workflows/matrix-ci.yml/runs?status=success&per_page=1")
-                    val nightlyJson = nightlyUrl.openStream().bufferedReader().use { it.readText() }
-                    val nightlyData = JSONObject(nightlyJson)
-                    val runs = nightlyData.optJSONArray("workflow_runs")
-                    if (runs != null && runs.length() > 0) {
-                        val firstRun = runs.getJSONObject(0)
-                        val runNumber = firstRun.getInt("run_number")
-
-                        // The running build stamps its own nightly run number at compile time
-                        // (BuildConfig.NIGHTLY_RUN), so "is this newer" is a plain comparison
-                        // instead of a guess from install timestamps or a download-time marker.
-                        // Stable/local builds report 0, so any published nightly counts as newer.
-                        if (runNumber > BuildConfig.NIGHTLY_RUN) {
-                            isNightlyUpdate = true
-                            nightlyRunObject = firstRun
-                        }
-                    }
-                } catch (e: Exception) {
-                    Timber.tag("UpdateCheck").e(e, "Error checking nightly updates: ${e.message}")
-                }
+    val result = MatrixAutoUpdateEngine.checkForGitHubUpdate(context)
+    result.onSuccess { info ->
+        withContext(Dispatchers.Main) {
+            if (info != null && info.isAvailable) {
+                onSuccess(
+                    info.tag,
+                    true,
+                    info.changelog,
+                    info.sizeLabel.removeSuffix(" MB"),
+                    info.releaseDate,
+                    info.description,
+                    null,
+                    info.apkUrl,
+                )
+            } else {
+                onSuccess(BuildConfig.VERSION_NAME, false, emptyList(), "", "", null, null, null)
             }
-
-            if (isNightlyUpdate && nightlyRunObject != null) {
-                val runNumber = nightlyRunObject.getInt("run_number")
-                val runUpdatedAt = nightlyRunObject.getString("updated_at")
-                val displayTag = "nightly-r$runNumber"
-                
-                val changelogList = mutableListOf<ChangelogSection>()
-                val headCommit = nightlyRunObject.optJSONObject("head_commit")
-                val commitMessage = headCommit?.optString("message") ?: "New features and bug fixes"
-                // Only use the subject line (first line) of the commit message.
-                // Git commit bodies (lines after the blank separator) are implementation
-                // details and should not appear as separate changelog bullet points.
-                val subjectLine = commitMessage.lineSequence().firstOrNull { it.isNotBlank() } ?: commitMessage
-                changelogList.add(ChangelogSection(context.getString(R.string.changelog), listOf(subjectLine)))
-                
-                val formattedReleaseDate = formatGitHubDate(runUpdatedAt)
-                val apkDownloadUrl = "https://nightly.link/Rakib7298/MatrixWave/workflows/matrix-ci.yml/matrix-player/matrix-wave-arm64-gms-release.zip"
-                val apkSize = fetchNightlyArtifactSize(nightlyRunObject.getLong("id"))
-                withContext(Dispatchers.Main) {
-                    onSuccess(displayTag, true, changelogList, apkSize, formattedReleaseDate, "Bleeding-edge nightly build from main branch.", null, apkDownloadUrl)
-                }
-                return@withContext
-            }
-
-            var bestStableRelease: JSONObject? = null
-            var bestOverallRelease: JSONObject? = null
-
-            for (i in 0 until releases.length()) {
-                val release = releases.getJSONObject(i)
-                val tagName = release.getString("tag_name")
-                val isBeta = tagName.startsWith("b")
-                
-                // Track best stable
-                if (!isBeta) {
-                    if (bestStableRelease == null || isNewerVersion(tagName, bestStableRelease.getString("tag_name"))) {
-                        bestStableRelease = release
-                    }
-                }
-                
-                // Track best overall
-                if (bestOverallRelease == null || isNewerVersion(tagName, bestOverallRelease.getString("tag_name"))) {
-                    bestOverallRelease = release
-                }
-            }
-
-            // Select the target release based on user preference
-            val targetRelease = if (betaEnabled) bestOverallRelease else bestStableRelease
-
-            if (targetRelease != null) {
-                val targetTagName = targetRelease.getString("tag_name")
-                val isNewer = isNewerVersion(targetTagName, currentVersion)
-                
-                // Track Switch Logic:
-                // If the user has disabled beta updates, we should offer the latest stable release
-                // even if it's technically a lower version number than their current beta/custom build.
-                // This allows users to correctly "roll back" to the stable track.
-                val currentIsBeta = currentVersion.startsWith("b")
-                val targetIsStable = targetTagName.startsWith("v")
-                
-                // Compare version numbers ignoring prefixes
-                val currentClean = currentVersion.removePrefix("b").removePrefix("v")
-                val targetClean = targetTagName.removePrefix("b").removePrefix("v")
-                val isDifferentVersion = currentClean != targetClean
-                
-                var shouldShow = isNewer
-                if (!shouldShow && !betaEnabled) {
-                    // Logic: If I'm on a Beta (b5.0.7) and latest stable is v5.0.6, 
-                    // and I just turned OFF beta, I want to see v5.0.6.
-                    if (currentIsBeta && targetIsStable) {
-                        shouldShow = true
-                    } else if (isDifferentVersion && targetIsStable) {
-                        // Also show if current is a newer unofficial stable (e.g. built locally as 5.0.7)
-                        // but user wants the official stable 5.0.6.
-                        shouldShow = true
-                    }
-                }
-
-                if (shouldShow) {
-                    val tagWithPrefix = targetRelease.getString("tag_name")
-                    val displayTag = tagWithPrefix
-
-                    // FETCH CHANGELOG.JSON FROM RELEASE ASSETS
-                    val changelogList = mutableListOf<ChangelogSection>()
-                    var description: String? = null
-                    var imageUrl: String? = null
-                    try {
-                        val changelogUrl =
-                            URL("https://github.com/Rakib7298/MatrixWave/releases/download/$tagWithPrefix/changelog.json")
-                        val changelogJson = changelogUrl.openStream().bufferedReader().use { it.readText() }
-                        val changelogData = JSONObject(changelogJson)
-
-                        description = changelogData.optString("description").takeIf { it.isNotEmpty() }
-                        imageUrl = changelogData.optString("image").takeIf { it.isNotEmpty() }
-
-                        val changelogArray = changelogData.getJSONArray("changelog")
-                        for (j in 0 until changelogArray.length()) {
-                            val sectionObj = changelogArray.getJSONObject(j)
-                            val title = sectionObj.getString("title")
-                            val itemsArray = sectionObj.getJSONArray("items")
-                            val itemsList = mutableListOf<String>()
-                            for (k in 0 until itemsArray.length()) {
-                                itemsList.add(itemsArray.getString(k))
-                            }
-                            changelogList.add(ChangelogSection(title, itemsList))
-                        }
-                    } catch (e: Exception) {
-                        // Fallback: Parse body as a single list if it starts with characters or split by lines
-                        val body = targetRelease.optString("body", context.getString(R.string.no_changelog_available))
-                        val fallbackItems = body.split("\n").filter { it.isNotBlank() }
-                        changelogList.add(ChangelogSection(context.getString(R.string.changelog), fallbackItems))
-                    }
-
-                    val publishedAt = targetRelease.getString("published_at")
-                    val formattedReleaseDate = formatGitHubDate(publishedAt)
-                    val assets = targetRelease.getJSONArray("assets")
-
-                    var apkSizeInMB = ""
-                    var apkDownloadUrl = ""
-                    for (j in 0 until assets.length()) {
-                        val asset = assets.getJSONObject(j)
-                        val assetName = asset.getString("name")
-                        if (assetName.endsWith(".apk")) {
-                            val apkSizeInBytes = asset.getLong("size")
-                            apkSizeInMB = String.format("%.1f", apkSizeInBytes / (1024.0 * 1024.0))
-                            apkDownloadUrl = asset.getString("browser_download_url")
-                            break
-                        }
-                    }
-
-                    if (apkDownloadUrl.isNotEmpty()) {
-                        withContext(Dispatchers.Main) {
-                            onSuccess(displayTag, true, changelogList, apkSizeInMB, formattedReleaseDate, description, imageUrl, apkDownloadUrl)
-                        }
-                        return@withContext
-                    }
-                }
-            }
-
-            // No update found or APK missing
-            withContext(Dispatchers.Main) {
-                onSuccess(currentVersion, false, emptyList(), "", "", null, null, null)
-            }
-        } catch (e: Exception) {
-            Timber.tag("UpdateCheck").e(e, "Error checking for updates: ${e.message}")
-            withContext(Dispatchers.Main) { onError() }
         }
+    }.onFailure { err ->
+        Timber.tag("UpdateCheck").e(err, "Error checking for updates")
+        withContext(Dispatchers.Main) { onError() }
     }
 }
+
 fun String.extractUrls(): List<Pair<IntRange, String>> {
     val urlPattern = Pattern.compile(
         "(?:^|[\\s])((https?://|www\\.|pic\\.)[\\w-]+(\\.[\\w-]+)+([/?].*)?)"
@@ -868,7 +469,6 @@ fun String.extractUrls(): List<Pair<IntRange, String>> {
     while (matcher.find()) {
         val url = matcher.group(1)?.trim() ?: continue
         val range = IntRange(matcher.start(1), matcher.end(1) - 1)
-        // Ensure URL has proper scheme
         val fullUrl = if (url.startsWith("http")) url else "https://$url"
         urlList.add(range to fullUrl)
     }
