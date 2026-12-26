@@ -13,10 +13,69 @@ import android.net.Uri
 import android.os.Build
 import android.util.Size
 import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
+
+/**
+ * Result of looking up a key in [SafeNullableCache].
+ * Distinguishes between a missing key ([Miss]) and a cached entry whose resolved value was
+ * absent/null ([Hit] with `value = null`), without ever putting a raw `null` into
+ * [ConcurrentHashMap] (which throws [NullPointerException] on null keys or values).
+ */
+internal sealed interface CacheLookup<out V> {
+    data object Miss : CacheLookup<Nothing>
+    data class Hit<V>(val value: V?) : CacheLookup<V>
+}
+
+/**
+ * Thread-safe bounded cache backed by [ConcurrentHashMap] that safely represents absent (`null`)
+ * values using a non-null sentinel object so [ConcurrentHashMap.put] can NEVER throw
+ * [NullPointerException] on null keys or null values.
+ */
+internal class SafeNullableCache<V : Any>(
+    private val maxEntries: Int = 24,
+) {
+    private sealed interface Entry<out V> {
+        data class Present<V : Any>(val value: V) : Entry<V>
+        data object Absent : Entry<Nothing>
+    }
+
+    private val map = ConcurrentHashMap<String, Entry<V>>()
+
+    fun get(key: String?): CacheLookup<V> {
+        val safeKey = key?.trim()?.takeIf { it.isNotEmpty() } ?: return CacheLookup.Miss
+        return when (val entry = map[safeKey]) {
+            null -> CacheLookup.Miss
+            is Entry.Present -> CacheLookup.Hit(entry.value)
+            Entry.Absent -> CacheLookup.Hit(null)
+        }
+    }
+
+    fun put(key: String?, value: V?) {
+        val safeKey = key?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        if (map.size >= maxEntries && !map.containsKey(safeKey)) {
+            map.clear()
+        }
+        val entry: Entry<V> = if (value != null) Entry.Present(value) else Entry.Absent
+        map[safeKey] = entry
+    }
+
+    fun remove(key: String?) {
+        val safeKey = key?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        map.remove(safeKey)
+    }
+
+    fun clear() {
+        map.clear()
+    }
+
+    val size: Int get() = map.size
+}
 
 /**
  * Resolves embedded artwork for on-device local audio files (where MediaStore's legacy
@@ -26,8 +85,13 @@ import kotlin.math.abs
  */
 object LocalArtworkFallback {
 
-    private val embeddedCache = ConcurrentHashMap<String, Bitmap?>()
     private const val MAX_CACHE_ENTRIES = 24
+    private val embeddedCache = SafeNullableCache<Bitmap>(maxEntries = MAX_CACHE_ENTRIES)
+
+    /** Clears cached embedded artwork entries (e.g. after media rescan or memory trim). */
+    fun clearCache() {
+        embeddedCache.clear()
+    }
 
     /** True when the URI/id points to a local device content or file resource. */
     fun isLocalContentUri(uri: String?): Boolean {
@@ -39,7 +103,11 @@ object LocalArtworkFallback {
     /**
      * Attempts to load embedded album art directly from a local audio `content://` or `file://` URI
      * using Android 10+ `ContentResolver.loadThumbnail` first and `MediaMetadataRetriever.embeddedPicture`
-     * as a universal fallback. Returns null cleanly when the audio file genuinely has no embedded art.
+     * as a universal fallback.
+     *
+     * - Safely handles missing, moved, deleted, or corrupted local URIs from persisted state.
+     * - Never stores raw `null` into [ConcurrentHashMap] (uses [SafeNullableCache] sentinel).
+     * - Respects coroutine cancellation and does not write to shared cache after cancellation.
      */
     suspend fun loadEmbeddedArtworkBitmap(
         context: Context,
@@ -47,47 +115,64 @@ object LocalArtworkFallback {
         maxSidePx: Int = 720,
     ): Bitmap? {
         if (!isLocalContentUri(mediaIdOrUri)) return null
-        val key = mediaIdOrUri!!
-        if (embeddedCache.containsKey(key)) {
-            val cached = embeddedCache[key]
-            if (cached == null || !cached.isRecycled) return cached
+        val key = mediaIdOrUri?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+
+        when (val lookup = embeddedCache.get(key)) {
+            is CacheLookup.Hit -> {
+                val cached = lookup.value
+                if (cached == null) return null
+                if (!cached.isRecycled) return cached
+                embeddedCache.remove(key)
+            }
+            CacheLookup.Miss -> Unit
         }
 
+        val appContext = context.applicationContext
         val bitmap = withContext(Dispatchers.IO) {
+            currentCoroutineContext().ensureActive()
             val uri = runCatching { Uri.parse(key) }.getOrNull() ?: return@withContext null
 
             // 1. Modern Android 10+ scoped-storage thumbnail loader (reads embedded MP3/FLAC/M4A art)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val thumb = runCatching {
-                    context.contentResolver.loadThumbnail(uri, Size(maxSidePx, maxSidePx), null)
-                }.getOrNull()
-                if (thumb != null && thumb.width > 0 && thumb.height > 0) {
+                val thumb = try {
+                    appContext.contentResolver.loadThumbnail(uri, Size(maxSidePx, maxSidePx), null)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Exception) {
+                    null
+                }
+                if (thumb != null && !thumb.isRecycled && thumb.width > 0 && thumb.height > 0) {
                     return@withContext thumb
                 }
             }
 
+            currentCoroutineContext().ensureActive()
+
             // 2. Universal MediaMetadataRetriever embedded picture extraction
             val retriever = MediaMetadataRetriever()
             try {
-                retriever.setDataSource(context, uri)
+                retriever.setDataSource(appContext, uri)
                 val picture = retriever.embeddedPicture
                 if (picture != null && picture.isNotEmpty()) {
                     decodeSampledBitmap(picture, maxSidePx)
                 } else {
                     null
                 }
-            } catch (_: Throwable) {
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
                 null
             } finally {
                 runCatching { retriever.release() }
             }
         }
 
-        if (embeddedCache.size >= MAX_CACHE_ENTRIES) {
-            embeddedCache.clear()
-        }
-        embeddedCache[key] = bitmap
-        return bitmap
+        // Do not mutate shared cache if the caller's coroutine was cancelled while IO ran.
+        currentCoroutineContext().ensureActive()
+
+        val validBitmap = bitmap?.takeIf { !it.isRecycled }
+        embeddedCache.put(key, validBitmap)
+        return validBitmap
     }
 
     private fun decodeSampledBitmap(data: ByteArray, maxSidePx: Int): Bitmap? {
@@ -147,7 +232,9 @@ object LocalArtworkFallback {
         val palettes = if (isDark) DarkAtmosphericPalettes else LightAtmosphericPalettes
         val safeSeed = seed?.trim().orEmpty()
         if (safeSeed.isEmpty()) return palettes[0]
-        val index = abs(safeSeed.hashCode()) % palettes.size
+        val hash = safeSeed.hashCode()
+        // abs(Int.MIN_VALUE) stays negative in Kotlin/JVM; mask sign bit to guarantee >= 0
+        val index = (hash and Int.MAX_VALUE) % palettes.size
         return palettes[index]
     }
 }

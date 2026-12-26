@@ -74,6 +74,7 @@ import com.beatwave.music.constants.CrossfadeBurnMorphKey
 import com.beatwave.music.utils.rememberPreference
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.isActive
 
 /**
  * Registered bounds of the mini player's own artwork and the full player's own artwork,
@@ -407,10 +408,13 @@ fun MorphingCoverArt(
             key1 = mediaId,
             key2 = shouldTryLocalEmbedded,
         ) {
-            value = if (shouldTryLocalEmbedded) {
+            val loaded = if (shouldTryLocalEmbedded) {
                 LocalArtworkFallback.loadEmbeddedArtworkBitmap(context, mediaId)
             } else {
                 null
+            }
+            if (isActive) {
+                value = loaded
             }
         }
 

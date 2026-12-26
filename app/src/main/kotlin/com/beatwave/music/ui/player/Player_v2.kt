@@ -426,8 +426,10 @@ fun PlayerV2(
                     )
                 }
             }
-            gradientColorsCache[currentMetadata.id] = extracted
-            gradientColors = extracted
+            if (isActive) {
+                gradientColorsCache[currentMetadata.id] = extracted
+                gradientColors = extracted
+            }
         } else {
             gradientColors = com.beatwave.music.utils.LocalArtworkFallback.resolveFallbackAtmosphereColors(
                 seed = "default",

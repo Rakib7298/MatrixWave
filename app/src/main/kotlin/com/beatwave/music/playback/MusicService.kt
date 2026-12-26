@@ -1219,13 +1219,18 @@ class MusicService :
                         // mid-crossfade holds a zero (or near-zero) *effective*
                         // volume. Restoring it overrides the real PlayerVolumeKey
                         // value and boots playback silent until the slider moves.
-                        if (playerState.volume > 0f) {
+                        if (playerState.volume.isFinite() && playerState.volume in 0.01f..1f) {
                             playerVolume.value = playerState.volume
                         }
 
-                        // Restore position if it's still valid
-                        if (playerState.currentMediaItemIndex < player.mediaItemCount) {
-                            player.seekTo(playerState.currentMediaItemIndex, playerState.currentPosition)
+                        // Restore position if it's still valid (guards stale/corrupted saved indices)
+                        if (playerState.currentMediaItemIndex in 0 until player.mediaItemCount) {
+                            runCatching {
+                                player.seekTo(
+                                    playerState.currentMediaItemIndex,
+                                    playerState.currentPosition.coerceAtLeast(0L),
+                                )
+                            }
                         }
                     }
                 }.onFailure { error ->

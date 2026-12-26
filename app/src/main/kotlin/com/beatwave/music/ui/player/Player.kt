@@ -717,8 +717,10 @@ fun BottomSheetPlayer(
                         )
                     }
                 }
-                gradientColorsCache[currentMetadata.id] = extractedColors
-                gradientColors = extractedColors
+                if (isActive) {
+                    gradientColorsCache[currentMetadata.id] = extractedColors
+                    gradientColors = extractedColors
+                }
             }
         } else {
             gradientColors = emptyList()
@@ -1226,7 +1228,7 @@ fun BottomSheetPlayer(
                 key1 = mediaMetadata?.id,
             ) {
                 val id = mediaMetadata?.id
-                value = if (com.beatwave.music.utils.LocalArtworkFallback.isLocalContentUri(id)) {
+                val loaded = if (com.beatwave.music.utils.LocalArtworkFallback.isLocalContentUri(id)) {
                     com.beatwave.music.utils.LocalArtworkFallback.loadEmbeddedArtworkBitmap(
                         context = context,
                         mediaIdOrUri = id,
@@ -1234,6 +1236,9 @@ fun BottomSheetPlayer(
                     )
                 } else {
                     null
+                }
+                if (isActive) {
+                    value = loaded
                 }
             }
 
